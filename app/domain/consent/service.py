@@ -11,11 +11,13 @@
   PUT /v1/guests/me/consent, 폐기(게스트 행 삭제와 한 트랜잭션) (app/domain/guest)
 
 다음 약관 예고(CONSENT_NEXT_*)는 앱이 기동할 때 consent_announcement에 기록한다(record_announcement, app/main.py).
+회원이 예고를 확인하면 consent_notice_seen에 (sub, version, 예고 내용의 digest)마다 처음 확인한 시각을 남긴다
+(PUT /v1/users/me/consent-notice). 같은 버전의 예고 내용이 바뀌면 프로필의 consent_notice.seen_at은 다시 null이다.
 
 함수는 받은 세션에 쓰고 커밋하지 않는다.
 
 테스트: tests/domain/consent/test_service.py, tests/domain/consent/test_required_version.py,
-tests/domain/consent/test_announcement.py
+tests/domain/consent/test_announcement.py, tests/domain/consent/test_notice_seen.py
 """
 import hashlib
 import json
@@ -27,9 +29,14 @@ from sqlmodel import Session
 
 import app.core.config as app_config
 from app.crud import consent as crud
-from app.domain.consent.exceptions import ConsentVersionMismatchError
-from app.domain.consent.model import Consent, ConsentAnnouncement
-from app.domain.consent.schema.dto import ConsentAnnouncementCreate, ConsentCreate, ConsentNoticeRead
+from app.domain.consent.exceptions import ConsentNoticeVersionMismatchError, ConsentVersionMismatchError
+from app.domain.consent.model import Consent, ConsentAnnouncement, ConsentNoticeSeen
+from app.domain.consent.schema.dto import (
+    ConsentAnnouncementCreate,
+    ConsentCreate,
+    ConsentNoticeRead,
+    ConsentNoticeSeenCreate,
+)
 from app.models.base import utc_now_naive
 
 
@@ -56,7 +63,8 @@ def required_version() -> str:
 
 
 def notice() -> ConsentNoticeRead | None:
-    """예고한 다음 약관. 예고가 없으면 None. 시행 뒤에도 예고 설정을 지울 때까지 in_effect=True로 돌려준다"""
+    """예고한 다음 약관. 예고가 없으면 None. 시행 뒤에도 예고 설정을 지울 때까지 in_effect=True로 돌려준다.
+    seen_at은 null이다 (회원의 확인 시각은 member_notice)"""
     settings = app_config.settings
     if settings.CONSENT_NEXT_VERSION is None:
         return None
@@ -70,15 +78,23 @@ def notice() -> ConsentNoticeRead | None:
     )
 
 
+def member_notice(session: Session, sub: str) -> ConsentNoticeRead | None:
+    """notice()에 sub가 지금의 예고 내용을 처음 확인한 시각(seen_at)을 더한다"""
+    result = notice()
+    if result is None:
+        return None
+    data, digest = _announcement()
+    seen = crud.get_notice_seen(session, sub, data.version, digest)
+    result.seen_at = seen.first_seen_at if seen is not None else None
+    return result
+
+
 def _utc_naive(value: datetime) -> datetime:
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def record_announcement(session: Session) -> ConsentAnnouncement | None:
-    """예고한 다음 약관을 기록한다. 예고가 없으면 None.
-
-    같은 내용의 행이 이미 있으면 그 행을 두고(first_announced_at을 바꾸지 않는다) 돌려준다. 내용이 바뀌면 새 행을 더한다.
-    """
+def _announcement() -> tuple[ConsentAnnouncementCreate, str] | None:
+    """예고 설정의 내용과 그 digest(SHA-256). 예고가 없으면 None"""
     settings = app_config.settings
     if settings.CONSENT_NEXT_VERSION is None:
         return None
@@ -90,7 +106,18 @@ def record_announcement(session: Session) -> ConsentAnnouncement | None:
         message=settings.CONSENT_NEXT_MESSAGE,
     )
     content = [data.version, data.effective_at.isoformat(), data.url, data.requires_reconsent, data.message]
-    digest = hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
+    return data, hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
+
+
+def record_announcement(session: Session) -> ConsentAnnouncement | None:
+    """예고한 다음 약관을 기록한다. 예고가 없으면 None.
+
+    같은 내용의 행이 이미 있으면 그 행을 두고(first_announced_at을 바꾸지 않는다) 돌려준다. 내용이 바뀌면 새 행을 더한다.
+    """
+    announced = _announcement()
+    if announced is None:
+        return None
+    data, digest = announced
     existing = crud.get_announcement(session, data.version, digest)
     if existing is not None:
         return existing
@@ -105,6 +132,34 @@ def record_announcement(session: Session) -> ConsentAnnouncement | None:
     except IntegrityError:
         # 같이 기동한 다른 인스턴스가 먼저 기록했다
         existing = crud.get_announcement(session, data.version, digest)
+        if existing is None:
+            raise
+        return existing
+
+
+def record_notice_seen(session: Session, sub: str, data: ConsentNoticeSeenCreate) -> ConsentNoticeSeen:
+    """sub가 지금의 예고 내용을 확인한 기록을 남긴다. 예고한 버전이 아니면(예고가 없으면) ConsentNoticeVersionMismatchError.
+
+    같은 내용을 이미 기록했으면 처음 행(first_seen_at)을 그대로 돌려준다.
+    """
+    announced = _announcement()
+    if announced is None or data.version != announced[0].version:
+        raise ConsentNoticeVersionMismatchError()
+    digest = announced[1]
+    existing = crud.get_notice_seen(session, sub, data.version, digest)
+    if existing is not None:
+        return existing
+
+    # 앞서 쌓인 변경은 SAVEPOINT 밖에서 먼저 flush해, 그 변경의 IntegrityError를 여기서 삼키지 않는다
+    session.flush()
+    try:
+        with session.begin_nested():
+            return crud.create_notice_seen(session, ConsentNoticeSeen.model_validate(
+                data, update={"sub": sub, "digest": digest, "first_seen_at": _utc_naive(clock())}
+            ))
+    except IntegrityError:
+        # 같은 확인을 다른 요청이 먼저 기록했다
+        existing = crud.get_notice_seen(session, sub, data.version, digest)
         if existing is None:
             raise
         return existing
@@ -161,5 +216,5 @@ def _apply_analytics(session: Session, consent: Consent, data: ConsentCreate) ->
 
 
 def delete_consents(session: Session, subs: Iterable[str]) -> None:
-    """subs의 동의 기록을 모두 지운다 (계정을 지울 때)"""
+    """subs의 동의 기록과 예고 확인 기록을 모두 지운다 (계정을 지울 때)"""
     crud.delete_consents(session, subs)

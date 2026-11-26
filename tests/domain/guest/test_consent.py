@@ -286,6 +286,8 @@ def test_이름_찾기는_예고가_없으면_consent_notice가_null이고_있�
     monkeypatch.setattr(consent_service, "clock", lambda: EFFECTIVE_AT - timedelta(seconds=1))
     notice = _lookup(guest_client, resource)["consent_notice"]
     assert (notice["version"], notice["effective_at"], notice["in_effect"]) == (NEXT, "2099-05-31T15:00:00+0000", False)
+    assert set(notice) == {"version", "effective_at", "url", "requires_reconsent", "message", "in_effect", "seen_at"}
+    assert notice["seen_at"] is None
 
 
 def test_시행_뒤에는_이전_버전에_동의한_게스트가_428이고_예고한_버전에_동의하면_통과한다(

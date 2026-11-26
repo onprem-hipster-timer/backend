@@ -153,6 +153,7 @@ DORMANT_ALLOWED_ROUTES = frozenset({
 CONSENT_ALLOWED_ROUTES = frozenset({
     ("GET", "/v1/users/me"),
     ("PUT", "/v1/users/me/consent"),
+    ("PUT", "/v1/users/me/consent-notice"),
     ("POST", "/v1/users/me/deletion"),
     ("DELETE", "/v1/users/me/deletion"),
 })

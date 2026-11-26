@@ -29,6 +29,7 @@ class ConsentNoticeRead(CustomModel):
     requires_reconsent: bool  # 시행 뒤 이 버전에 다시 동의해야 하면 True
     message: str | None  # 운영자가 쓴 안내 문구
     in_effect: bool  # 시행 시각이 지났으면 True
+    seen_at: datetime | None = None  # 회원이 지금의 예고 내용을 처음 확인한 시각 (UTC). 확인하지 않았거나 게스트면 null
 
 
 class ConsentAnnouncementCreate(CustomModel):
@@ -38,3 +39,8 @@ class ConsentAnnouncementCreate(CustomModel):
     url: str | None
     requires_reconsent: bool
     message: str | None
+
+
+class ConsentNoticeSeenCreate(CustomModel):
+    """예고 확인 (PUT /v1/users/me/consent-notice의 본문)"""
+    version: str  # 확인한 예고의 버전. 프로필의 consent_notice.version과 같아야 한다

@@ -175,6 +175,7 @@ def test_시행_전_프로필은_예고를_알리고_아직_시행되지_않았�
         "requires_reconsent": True,
         "message": "보관 기간이 바뀝니다.\n자세한 내용은 링크를 보세요.",
         "in_effect": False,
+        "seen_at": None,
     }
 
 

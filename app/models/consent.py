@@ -1,7 +1,7 @@
 """
 Consent 모델
 
-약관 동의 기록(Consent)과 다음 약관 예고 기록(ConsentAnnouncement). 동의 항목(만 14세 이상, 이용약관, 개인정보처리방침)은 셋 모두 동의해야 기록되므로 따로 두지 않는다.
+약관 동의 기록(Consent), 다음 약관 예고 기록(ConsentAnnouncement), 회원이 예고를 확인한 기록(ConsentNoticeSeen). 동의 항목(만 14세 이상, 이용약관, 개인정보처리방침)은 셋 모두 동의해야 기록되므로 따로 두지 않는다.
 선택 동의인 사용성 분석(analytics)은 같은 행에 둔다.
 키 sub는 Kratos identity id(JWT sub)이고 회원과 게스트가 함께 쓴다 (app/domain/consent).
 """
@@ -37,3 +37,17 @@ class ConsentAnnouncement(SQLModel, table=True):
     requires_reconsent: bool
     message: str | None = Field(default=None, nullable=True)
     first_announced_at: NaiveDatetime = Field(default_factory=utc_now_naive)  # 이 내용으로 처음 기동한 시각(UTC)
+
+
+class ConsentNoticeSeen(SQLModel, table=True):
+    """회원이 다음 약관 예고를 확인한 기록 ((sub, version, digest)마다 한 행, 처음 확인한 시각을 둔다)
+
+    digest는 확인한 예고 내용의 ConsentAnnouncement.digest다. 같은 버전의 예고 내용이 바뀌면 다시 확인해야 하고,
+    이전 내용을 확인한 행은 그대로 남는다.
+    """
+    __tablename__ = "consent_notice_seen"
+
+    sub: str = Field(primary_key=True)
+    version: str = Field(primary_key=True)  # 확인한 예고의 약관 버전 (CONSENT_NEXT_VERSION)
+    digest: str = Field(primary_key=True)  # 확인한 예고 내용 (ConsentAnnouncement.digest)
+    first_seen_at: NaiveDatetime = Field(default_factory=utc_now_naive)  # 처음 확인한 시각(UTC)
