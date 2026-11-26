@@ -154,3 +154,52 @@ def test_운영자가_예고한_버전을_CONSENT_VERSION으로_올리고_예고
     monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_EFFECTIVE_AT", None)
 
     assert before == observed() == (NEXT, 200, 428)
+
+
+# ============ 프로필의 consent_notice ============
+
+def test_예고가_없으면_프로필의_consent_notice는_null이다(client):
+    assert _profile(client)["consent_notice"] is None
+
+
+def test_시행_전_프로필은_예고를_알리고_아직_시행되지_않았다고_표시한다(client, announce, at, monkeypatch):
+    announce()
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_URL", "https://example.com/terms/2027-01-01")
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_MESSAGE", "보관 기간이 바뀝니다.\n자세한 내용은 링크를 보세요.")
+    at(EFFECTIVE_AT - timedelta(seconds=1))
+
+    assert _profile(client)["consent_notice"] == {
+        "version": NEXT,
+        "effective_at": "2026-12-31T15:00:00+0000",
+        "url": "https://example.com/terms/2027-01-01",
+        "requires_reconsent": True,
+        "message": "보관 기간이 바뀝니다.\n자세한 내용은 링크를 보세요.",
+        "in_effect": False,
+    }
+
+
+def test_시행_시각은_설정한_시간대와_상관없이_UTC로_알린다(client, announce, monkeypatch):
+    announce()
+    kst = timezone(timedelta(hours=9))
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_EFFECTIVE_AT", datetime(2027, 1, 1, 0, 0, tzinfo=kst))
+
+    assert _profile(client)["consent_notice"]["effective_at"] == "2026-12-31T15:00:00+0000"
+
+
+@pytest.mark.parametrize("requires_reconsent", [True, False])
+def test_시행_뒤에도_예고를_지울_때까지_알리고_시행되었다고_표시한다(client, announce, at, requires_reconsent):
+    announce(requires_reconsent=requires_reconsent)
+    at(EFFECTIVE_AT)
+
+    notice = _profile(client)["consent_notice"]
+    assert notice["in_effect"] is True
+    assert notice["requires_reconsent"] is requires_reconsent
+    assert notice["url"] is None and notice["message"] is None
+
+
+def test_동의_응답에도_예고가_담긴다(client, announce, at):
+    announce()
+    at(EFFECTIVE_AT - timedelta(seconds=1))
+    r = _agree(client, CURRENT)
+    assert r.status_code == 200
+    assert r.json()["consent_notice"]["version"] == NEXT

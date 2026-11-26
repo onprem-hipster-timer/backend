@@ -45,6 +45,7 @@ async def lookup_guest(data: GuestLookup):
     """
     리소스에서 이름이 같은 게스트의 로그인 식별자(handle)를 찾는다. 없으면 handle은 null.
     `consent_version`은 현재 약관 시행일이다. 게스트를 만들 때 `consent.version`으로 보낸다.
+    `consent_notice`는 예고한 다음 약관이고, 예고가 없으면 null이다.
 
     리소스가 없거나 지금 게스트를 받지 않으면 403.
     X-Turnstile-Token 헤더의 토큰이 확인을 통과하지 못하면 403, 확인할 수 없으면 503 (다른 확인보다 먼저다).

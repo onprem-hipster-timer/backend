@@ -290,12 +290,13 @@ async def _require_open(resource_type: ResourceType, resource_id: UUID) -> None:
 
 async def lookup(data: GuestLookup) -> GuestLookupRead:
     """리소스에서 이름이 data.name인 게스트의 로그인 식별자(handle). 없으면 handle이 None.
-    현재 약관 버전(consent_version)을 함께 돌려준다"""
+    현재 약관 버전(consent_version)과 예고한 다음 약관(consent_notice)을 함께 돌려준다"""
     await _require_open(data.resource_type, data.resource_id)
     guest = await run_in_threadpool(_read_named_guest, data.resource_type, data.resource_id, data.name)
     return GuestLookupRead(
         handle=guest_handle(guest.id) if guest is not None else None,
         consent_version=consent_service.required_version(),
+        consent_notice=consent_service.notice(),
     )
 
 

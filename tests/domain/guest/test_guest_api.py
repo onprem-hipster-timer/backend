@@ -54,14 +54,16 @@ def test_lookup_returns_handle_of_named_guest(guest_client, resource):
     r = guest_client.post(LOOKUP, headers=TOKEN, json=_lookup_body(resource))
 
     assert r.status_code == 200, r.text
-    assert r.json() == {"handle": created["handle"], "consent_version": app_config.settings.CONSENT_VERSION}
+    assert r.json() == {"handle": created["handle"], "consent_version": app_config.settings.CONSENT_VERSION,
+                        "consent_notice": None}
 
 
 def test_lookup_without_guest_returns_null_handle(guest_client, resource):
     guest_client.post(CREATE, headers=TOKEN, json=_body(resource, name="민수"))
     r = guest_client.post(LOOKUP, headers=TOKEN, json=_lookup_body(resource, name="영희"))
     assert r.status_code == 200
-    assert r.json() == {"handle": None, "consent_version": app_config.settings.CONSENT_VERSION}
+    assert r.json() == {"handle": None, "consent_version": app_config.settings.CONSENT_VERSION,
+                        "consent_notice": None}
 
 
 def test_lookup_takes_no_password(guest_client, resource):

@@ -1,6 +1,7 @@
 """
 Consent Domain DTO
 """
+from datetime import datetime
 from typing import Literal
 
 from pydantic import StrictBool
@@ -18,3 +19,13 @@ class ConsentCreate(CustomModel):
     terms: Literal[True]
     privacy: Literal[True]
     analytics: StrictBool | None = None  # 사용성 분석 동의. 빠졌거나 null이면 고르지 않음(저장된 값을 두고 바꾸지 않는다)
+
+
+class ConsentNoticeRead(CustomModel):
+    """예고한 다음 약관 (CONSENT_NEXT_*). 예고가 없으면 응답의 consent_notice는 null이다"""
+    version: str  # CONSENT_NEXT_VERSION
+    effective_at: datetime  # 시행 시각 (UTC)
+    url: str | None  # 바뀐 문서 주소
+    requires_reconsent: bool  # 시행 뒤 이 버전에 다시 동의해야 하면 True
+    message: str | None  # 운영자가 쓴 안내 문구
+    in_effect: bool  # 시행 시각이 지났으면 True

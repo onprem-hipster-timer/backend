@@ -19,7 +19,7 @@ from app.core.audit import log_account_access
 from app.core.auth import CurrentUser, get_current_user
 from app.db.session import CommittingSession, get_db_transactional
 from app.domain.consent.schema.dto import ConsentCreate
-from app.domain.consent.service import current_consent, required_version
+from app.domain.consent.service import current_consent, notice, required_version
 from app.domain.user.model import UserProfile
 from app.domain.user.schema.dto import MyProfileRead
 from app.domain.user.service import UserProfileService, deletion_scheduled_at
@@ -111,4 +111,5 @@ def _to_read(session: Session, profile: UserProfile) -> MyProfileRead:
         deletion_scheduled_at=deletion_scheduled_at(profile),
         analytics_consent=consent.analytics if consent else None,
         analytics_consent_updated_at=consent.analytics_updated_at if consent else None,
+        consent_notice=notice(),
     )

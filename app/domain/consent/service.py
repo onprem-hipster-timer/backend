@@ -24,7 +24,7 @@ import app.core.config as app_config
 from app.crud import consent as crud
 from app.domain.consent.exceptions import ConsentVersionMismatchError
 from app.domain.consent.model import Consent
-from app.domain.consent.schema.dto import ConsentCreate
+from app.domain.consent.schema.dto import ConsentCreate, ConsentNoticeRead
 from app.models.base import utc_now_naive
 
 
@@ -48,6 +48,21 @@ def required_version() -> str:
     if settings.CONSENT_NEXT_REQUIRES_RECONSENT and next_in_effect():
         return settings.CONSENT_NEXT_VERSION
     return settings.CONSENT_VERSION
+
+
+def notice() -> ConsentNoticeRead | None:
+    """예고한 다음 약관. 예고가 없으면 None. 시행 뒤에도 예고 설정을 지울 때까지 in_effect=True로 돌려준다"""
+    settings = app_config.settings
+    if settings.CONSENT_NEXT_VERSION is None:
+        return None
+    return ConsentNoticeRead(
+        version=settings.CONSENT_NEXT_VERSION,
+        effective_at=settings.CONSENT_NEXT_EFFECTIVE_AT.astimezone(timezone.utc),
+        url=settings.CONSENT_NEXT_URL,
+        requires_reconsent=settings.CONSENT_NEXT_REQUIRES_RECONSENT,
+        message=settings.CONSENT_NEXT_MESSAGE,
+        in_effect=next_in_effect(),
+    )
 
 
 def check_version(data: ConsentCreate) -> None:

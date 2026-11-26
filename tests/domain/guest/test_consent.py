@@ -268,10 +268,24 @@ def announced(monkeypatch):
     return at
 
 
-def _lookup_version(client, resource) -> str:
+def _lookup(client, resource) -> dict:
     r = client.post(LOOKUP, headers=TOKEN, json={"resource_type": "meeting", "resource_id": str(resource), "name": "민수"})
     assert r.status_code == 200, r.text
-    return r.json()["consent_version"]
+    return r.json()
+
+
+def _lookup_version(client, resource) -> str:
+    return _lookup(client, resource)["consent_version"]
+
+
+def test_이름_찾기는_예고가_없으면_consent_notice가_null이고_있으면_예고를_알린다(guest_client, resource, monkeypatch):
+    assert _lookup(guest_client, resource)["consent_notice"] is None
+
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_VERSION", NEXT)
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_EFFECTIVE_AT", EFFECTIVE_AT)
+    monkeypatch.setattr(consent_service, "clock", lambda: EFFECTIVE_AT - timedelta(seconds=1))
+    notice = _lookup(guest_client, resource)["consent_notice"]
+    assert (notice["version"], notice["effective_at"], notice["in_effect"]) == (NEXT, "2099-05-31T15:00:00+0000", False)
 
 
 def test_시행_뒤에는_이전_버전에_동의한_게스트가_428이고_예고한_버전에_동의하면_통과한다(
