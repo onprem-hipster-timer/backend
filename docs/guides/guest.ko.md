@@ -481,10 +481,10 @@ flowchart TD
 }
 ```
 
-응답 (200): 그 이름의 게스트가 있으면 `handle`이 `"<guest_id>@guest.invalid"`, 없으면 `null`입니다. `consent_version`은 현재 약관 시행일(`CONSENT_VERSION`)이고, 생성과 동의 기록에 그대로 보냅니다.
+응답 (200): 그 이름의 게스트가 있으면 `handle`이 `"<guest_id>@guest.invalid"`, 없으면 `null`입니다. `consent_version`은 지금 동의해야 하는 약관 시행일이고, 생성과 동의 기록에 그대로 보냅니다. `consent_notice`는 예고한 다음 약관이고 모양은 회원 프로필의 `consent_notice`와 같습니다([REST API](../api/rest-api.ko.md)). 게스트는 확인 기록이 없어 `seen_at`은 항상 `null`입니다. 예고가 없으면 `null`입니다. 다시 동의를 받는 예고는 시행 시각부터 `consent_version`이 예고한 버전으로 바뀌고, 그 전에 동의한 게스트는 `PUT /v1/guests/me/consent`로 다시 동의할 때까지 `428`입니다.
 
 ```json
-{"handle": null, "consent_version": "2026-11-19"}
+{"handle": null, "consent_version": "2026-11-19", "consent_notice": null}
 ```
 
 | 상태 | 뜻 |

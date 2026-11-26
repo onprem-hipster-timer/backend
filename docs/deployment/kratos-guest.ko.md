@@ -362,7 +362,7 @@ R="\"resource_type\":\"$RESOURCE_TYPE\",\"resource_id\":\"$RESOURCE_ID\",\"name\
 
 FOUND=$(curl -s -X POST "$API/v1/guests/lookup" -H 'content-type: application/json' -H "X-Turnstile-Token: $TS_TOKEN1" -d "{$R}")
 echo "$FOUND"
-# {"handle":null,"consent_version":"<CONSENT_VERSION>"}
+# {"handle":null,"consent_version":"<CONSENT_VERSION>","consent_notice":null}
 VERSION=$(echo "$FOUND" | python3 -c 'import json,sys; print(json.load(sys.stdin)["consent_version"])')
 C="\"consent\":{\"version\":\"$VERSION\",\"age_over_14\":true,\"terms\":true,\"privacy\":true}"
 
