@@ -13,7 +13,7 @@ class ConsentCreate(CustomModel):
 
     PUT /v1/users/me/consent·PUT /v1/guests/me/consent의 본문이고 POST /v1/guests의 consent다.
     """
-    version: str  # 동의한 약관 시행일. 현재 CONSENT_VERSION과 같아야 한다
+    version: str  # 동의한 약관 시행일. 지금 동의해야 하는 버전(프로필의 consent_version)과 같아야 한다
     age_over_14: Literal[True]
     terms: Literal[True]
     privacy: Literal[True]

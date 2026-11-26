@@ -6,9 +6,12 @@
 
 import json
 import logging
+import re
+import unicodedata
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import ConfigDict, field_validator, model_validator
+from pydantic import AwareDatetime, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
@@ -55,6 +58,13 @@ class Settings(BaseSettings):
     # True면 현재 버전에 동의하지 않은 사용자는 프로필 조회·동의 기록 외의 인증 요청이 428
     # (게스트는 동의 기록·자기 삭제 외의 게스트 경로가 428)
     CONSENT_ENFORCED: bool = True
+    # 다음 약관 예고. CONSENT_NEXT_EFFECTIVE_AT(시간대 포함 ISO-8601)부터 동의할 버전이 CONSENT_NEXT_VERSION으로 바뀐다
+    # (CONSENT_NEXT_REQUIRES_RECONSENT가 False면 바뀌지 않고 알리기만 한다). 그 전에는 프로필 응답의 consent_notice로 알린다
+    CONSENT_NEXT_VERSION: str | None = None
+    CONSENT_NEXT_EFFECTIVE_AT: AwareDatetime | None = None
+    CONSENT_NEXT_URL: str | None = None  # 바뀐 문서(또는 변경 내역) 주소. http(s)만 받는다
+    CONSENT_NEXT_REQUIRES_RECONSENT: bool = True
+    CONSENT_NEXT_MESSAGE: str | None = Field(default=None, max_length=1000)  # 운영자가 쓴 안내 문구. 그대로 내보낸다
 
     # 회원 탈퇴. 신청하면 휴면이 되고, 이 기간이 지난 뒤 다음 파기 실행(하루 한 번)이 데이터를 지운다
     ACCOUNT_DELETION_GRACE_DAYS: int = 3
@@ -153,6 +163,49 @@ class Settings(BaseSettings):
         if not keys:
             logger.warning("OIDC_JWKS에 키가 없습니다. 공개 키를 넣기 전까지 모든 토큰이 401로 거부됩니다.")
         return value
+
+    @field_validator(
+        "CONSENT_NEXT_VERSION", "CONSENT_NEXT_EFFECTIVE_AT", "CONSENT_NEXT_URL", "CONSENT_NEXT_MESSAGE", mode="before"
+    )
+    @classmethod
+    def blank_consent_next_is_unset(cls, value):
+        """빈 값과 공백만 있는 값은 설정하지 않은 것으로 본다 (환경 변수를 비워 예고를 끈다)"""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("CONSENT_NEXT_VERSION", "CONSENT_NEXT_URL", mode="before")
+    @classmethod
+    def strip_consent_next(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("CONSENT_NEXT_EFFECTIVE_AT", mode="before")
+    @classmethod
+    def consent_next_effective_at_is_iso(cls, value):
+        """숫자(유닉스 시각)는 받지 않는다. 시간대를 포함한 ISO-8601만 받는다"""
+        if isinstance(value, (int, float)) or (isinstance(value, str) and re.fullmatch(r"\s*[+-]?\d+(\.\d*)?\s*", value)):
+            raise ValueError("CONSENT_NEXT_EFFECTIVE_AT은 시간대를 포함한 ISO-8601 시각이어야 합니다 (예: 2027-01-01T00:00:00+09:00)")
+        return value
+
+    @model_validator(mode="after")
+    def validate_consent_next(self) -> Self:
+        """다음 약관 예고 설정이 맞지 않으면 기동 실패"""
+        if (self.CONSENT_NEXT_VERSION is None) != (self.CONSENT_NEXT_EFFECTIVE_AT is None):
+            raise ValueError("CONSENT_NEXT_VERSION과 CONSENT_NEXT_EFFECTIVE_AT은 함께 설정해야 합니다")
+        if self.CONSENT_NEXT_VERSION is None:
+            if self.CONSENT_NEXT_URL is not None or self.CONSENT_NEXT_MESSAGE is not None:
+                raise ValueError("CONSENT_NEXT_URL과 CONSENT_NEXT_MESSAGE는 CONSENT_NEXT_VERSION과 함께 설정해야 합니다")
+            return self
+        if self.CONSENT_NEXT_VERSION == self.CONSENT_VERSION:
+            raise ValueError("CONSENT_NEXT_VERSION은 CONSENT_VERSION과 달라야 합니다")
+        if self.CONSENT_NEXT_URL is not None:
+            url = urlsplit(self.CONSENT_NEXT_URL)
+            # 클라이언트가 링크로 그리므로 공백·제어 문자가 섞인 주소는 받지 않는다
+            if any(c.isspace() or unicodedata.category(c).startswith("C") for c in self.CONSENT_NEXT_URL):
+                raise ValueError("CONSENT_NEXT_URL에는 공백이나 제어 문자를 넣을 수 없습니다")
+            if url.scheme.lower() not in ("http", "https") or not url.netloc:
+                raise ValueError("CONSENT_NEXT_URL은 http:// 또는 https:// 주소여야 합니다")
+        return self
 
     @model_validator(mode="after")
     def apply_production_defaults(self) -> Self:

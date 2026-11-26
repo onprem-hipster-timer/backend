@@ -295,7 +295,7 @@ async def lookup(data: GuestLookup) -> GuestLookupRead:
     guest = await run_in_threadpool(_read_named_guest, data.resource_type, data.resource_id, data.name)
     return GuestLookupRead(
         handle=guest_handle(guest.id) if guest is not None else None,
-        consent_version=app_config.settings.CONSENT_VERSION,
+        consent_version=consent_service.required_version(),
     )
 
 

@@ -14,13 +14,12 @@ POST /internal/accounts/purge가 파기한다. 테스트: tests/test_account_del
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlmodel import Session
 
-import app.core.config as app_config
 from app.core import kratos_admin
 from app.core.audit import log_account_access
 from app.core.auth import CurrentUser, get_current_user
 from app.db.session import CommittingSession, get_db_transactional
 from app.domain.consent.schema.dto import ConsentCreate
-from app.domain.consent.service import current_consent
+from app.domain.consent.service import current_consent, required_version
 from app.domain.user.model import UserProfile
 from app.domain.user.schema.dto import MyProfileRead
 from app.domain.user.service import UserProfileService, deletion_scheduled_at
@@ -106,7 +105,7 @@ def _to_read(session: Session, profile: UserProfile) -> MyProfileRead:
         display_name=profile.display_name,
         avatar_url=profile.avatar_url,
         friend_code=profile.friend_code,
-        consent_version=app_config.settings.CONSENT_VERSION,
+        consent_version=required_version(),
         consent_required=consent is None,
         deletion_requested_at=profile.deletion_requested_at,
         deletion_scheduled_at=deletion_scheduled_at(profile),

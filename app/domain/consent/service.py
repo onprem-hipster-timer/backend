@@ -1,8 +1,9 @@
 """
 약관 동의 서비스
 
-회원과 게스트가 함께 쓴다. 키는 Kratos identity id(JWT sub)이고, 현재 시행 중인 버전(settings.CONSENT_VERSION)에
-동의한 행이 있으면 동의한 것이다. 버전마다 한 행을 남기고, 같은 버전에 다시 동의하면 처음 행을 그대로 둔다.
+회원과 게스트가 함께 쓴다. 키는 Kratos identity id(JWT sub)이고, 지금 동의해야 하는 버전(required_version)에
+동의한 행이 있으면 동의한 것이다. 그 버전은 CONSENT_VERSION이고, 예고한 CONSENT_NEXT_VERSION이 시행되면
+(CONSENT_NEXT_EFFECTIVE_AT 이후, CONSENT_NEXT_REQUIRES_RECONSENT일 때) 재배포 없이 그 버전으로 바뀐다. 버전마다 한 행을 남기고, 같은 버전에 다시 동의하면 처음 행을 그대로 둔다.
 선택 동의인 사용성 분석(analytics)은 그 행에 두고, 같은 버전에 다시 동의하며 다른 값을 보내면 그 값과 시각만 바꾼다.
 
 - 회원: 인증 의존성(app/core/auth/dependencies.py)과 GraphQL 컨텍스트의 428, PUT /v1/users/me/consent, 파기(app/domain/user/purge.py)
@@ -11,8 +12,9 @@
 
 함수는 받은 세션에 쓰고 커밋하지 않는다.
 
-테스트: tests/domain/consent/test_service.py
+테스트: tests/domain/consent/test_service.py, tests/domain/consent/test_required_version.py
 """
+from datetime import datetime, timezone
 from typing import Iterable
 
 from sqlalchemy.exc import IntegrityError
@@ -26,15 +28,37 @@ from app.domain.consent.schema.dto import ConsentCreate
 from app.models.base import utc_now_naive
 
 
+def clock() -> datetime:
+    """지금 시각 (UTC, 시간대 포함). 테스트가 바꿔 끼운다"""
+    return datetime.now(timezone.utc)
+
+
+def next_in_effect() -> bool:
+    """예고한 다음 약관(CONSENT_NEXT_VERSION)의 시행 시각이 지났으면 True. 예고가 없으면 False"""
+    effective_at = app_config.settings.CONSENT_NEXT_EFFECTIVE_AT
+    return effective_at is not None and clock() >= effective_at
+
+
+def required_version() -> str:
+    """지금 동의해야 하는 약관 버전.
+
+    다음 약관이 시행되었고 다시 동의를 받으면(CONSENT_NEXT_REQUIRES_RECONSENT) CONSENT_NEXT_VERSION, 아니면 CONSENT_VERSION
+    """
+    settings = app_config.settings
+    if settings.CONSENT_NEXT_REQUIRES_RECONSENT and next_in_effect():
+        return settings.CONSENT_NEXT_VERSION
+    return settings.CONSENT_VERSION
+
+
 def check_version(data: ConsentCreate) -> None:
-    """현재 약관 버전이 아니면 ConsentVersionMismatchError"""
-    if data.version != app_config.settings.CONSENT_VERSION:
+    """지금 동의해야 하는 약관 버전이 아니면 ConsentVersionMismatchError"""
+    if data.version != required_version():
         raise ConsentVersionMismatchError()
 
 
 def current_consent(session: Session, sub: str) -> Consent | None:
-    """sub가 현재 약관 버전에 동의한 행. 동의하지 않았으면 None"""
-    return crud.get_consent(session, sub, app_config.settings.CONSENT_VERSION)
+    """sub가 지금 동의해야 하는 약관 버전에 동의한 행. 동의하지 않았으면 None"""
+    return crud.get_consent(session, sub, required_version())
 
 
 def consent_pending(session: Session, sub: str) -> bool:

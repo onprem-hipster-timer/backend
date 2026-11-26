@@ -10,6 +10,7 @@
 428은 테스트 전용 라우트로 확인한다 (게스트 경로 중 동의 없이 부를 수 없는 경로가 아직 없다).
 """
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import Depends, FastAPI
@@ -247,6 +248,64 @@ def test_member_and_guest_consents_are_separate(routes, guest_client, kratos, to
 
     other = make_guest(kratos, resource, name="다른 게스트")
     assert routes.get("/test/guest", headers=tokens.guest(other.identity_id)).status_code == 428
+
+
+# ============ 예고한 다음 약관의 시행 (CONSENT_NEXT_*) ============
+
+NEXT = "2099-06-01"
+EFFECTIVE_AT = datetime(2099, 5, 31, 15, 0, tzinfo=timezone.utc)
+LOOKUP = "/v1/guests/lookup"
+
+
+@pytest.fixture
+def announced(monkeypatch):
+    """다음 약관을 예고하고, 시각을 바꾸는 함수를 돌려준다"""
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_VERSION", NEXT)
+    monkeypatch.setattr(app_config.settings, "CONSENT_NEXT_EFFECTIVE_AT", EFFECTIVE_AT)
+
+    def at(when: datetime):
+        monkeypatch.setattr(consent_service, "clock", lambda: when)
+    return at
+
+
+def _lookup_version(client, resource) -> str:
+    r = client.post(LOOKUP, headers=TOKEN, json={"resource_type": "meeting", "resource_id": str(resource), "name": "민수"})
+    assert r.status_code == 200, r.text
+    return r.json()["consent_version"]
+
+
+def test_시행_뒤에는_이전_버전에_동의한_게스트가_428이고_예고한_버전에_동의하면_통과한다(
+        routes, guest_client, kratos, tokens, resource, enforced, announced
+):
+    guest = make_guest(kratos, resource)
+    headers = tokens.guest(guest.identity_id)
+    current = app_config.settings.CONSENT_VERSION
+    announced(EFFECTIVE_AT - timedelta(seconds=1))
+    _agree(guest.identity_id)
+    assert routes.get("/test/guest", headers=headers).status_code == 200
+    assert _lookup_version(guest_client, resource) == current
+
+    announced(EFFECTIVE_AT)
+    assert routes.get("/test/guest", headers=headers).status_code == 428
+    assert _lookup_version(guest_client, resource) == NEXT
+    assert _put(guest_client, headers, consent_body(current)).status_code == 409
+
+    assert _put(guest_client, headers, consent_body(NEXT)).status_code == 204
+    assert routes.get("/test/guest", headers=headers).status_code == 200
+
+
+def test_시행_뒤에_만드는_게스트는_예고한_버전에_동의해야_한다(guest_client, resource, announced):
+    announced(EFFECTIVE_AT + timedelta(days=1))
+    body = {"resource_type": "meeting", "resource_id": str(resource), "name": "민수", "password": "1234"}
+
+    r = guest_client.post(CREATE, headers=TOKEN, json={**body, "consent": consent_body()})
+    assert r.status_code == 409
+    assert guest_rows() == []
+
+    r = guest_client.post(CREATE, headers=TOKEN, json={**body, "consent": consent_body(NEXT)})
+    assert r.status_code == 201, r.text
+    [row] = guest_rows()
+    assert consent_rows() == {(row.identity_id, NEXT)}
 
 
 # ============ 폐기 ============

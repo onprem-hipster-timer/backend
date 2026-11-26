@@ -16,7 +16,7 @@ class Consent(SQLModel, table=True):
     __tablename__ = "consent"
 
     sub: str = Field(primary_key=True)
-    version: str = Field(primary_key=True)  # 동의한 약관 시행일 (settings.CONSENT_VERSION)
+    version: str = Field(primary_key=True)  # 동의한 약관 시행일 (app/domain/consent/service.py required_version)
     consented_at: NaiveDatetime = Field(default_factory=utc_now_naive)  # 그 버전에 처음 동의한 시각(UTC)
     analytics: bool | None = Field(default=None, nullable=True)  # 사용성 분석 동의(선택). 고르지 않았으면 None
     analytics_updated_at: NaiveDatetime | None = Field(default=None, nullable=True)  # analytics를 마지막으로 정한 시각(UTC)
