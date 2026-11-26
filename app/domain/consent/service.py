@@ -10,10 +10,15 @@
 - 게스트: 생성(Kratos를 부르기 전에 버전을 확인하고, 동의를 게스트 행과 한 트랜잭션에 기록), 게스트 의존성의 428,
   PUT /v1/guests/me/consent, 폐기(게스트 행 삭제와 한 트랜잭션) (app/domain/guest)
 
+다음 약관 예고(CONSENT_NEXT_*)는 앱이 기동할 때 consent_announcement에 기록한다(record_announcement, app/main.py).
+
 함수는 받은 세션에 쓰고 커밋하지 않는다.
 
-테스트: tests/domain/consent/test_service.py, tests/domain/consent/test_required_version.py
+테스트: tests/domain/consent/test_service.py, tests/domain/consent/test_required_version.py,
+tests/domain/consent/test_announcement.py
 """
+import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Iterable
 
@@ -23,8 +28,8 @@ from sqlmodel import Session
 import app.core.config as app_config
 from app.crud import consent as crud
 from app.domain.consent.exceptions import ConsentVersionMismatchError
-from app.domain.consent.model import Consent
-from app.domain.consent.schema.dto import ConsentCreate, ConsentNoticeRead
+from app.domain.consent.model import Consent, ConsentAnnouncement
+from app.domain.consent.schema.dto import ConsentAnnouncementCreate, ConsentCreate, ConsentNoticeRead
 from app.models.base import utc_now_naive
 
 
@@ -63,6 +68,46 @@ def notice() -> ConsentNoticeRead | None:
         message=settings.CONSENT_NEXT_MESSAGE,
         in_effect=next_in_effect(),
     )
+
+
+def _utc_naive(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def record_announcement(session: Session) -> ConsentAnnouncement | None:
+    """예고한 다음 약관을 기록한다. 예고가 없으면 None.
+
+    같은 내용의 행이 이미 있으면 그 행을 두고(first_announced_at을 바꾸지 않는다) 돌려준다. 내용이 바뀌면 새 행을 더한다.
+    """
+    settings = app_config.settings
+    if settings.CONSENT_NEXT_VERSION is None:
+        return None
+    data = ConsentAnnouncementCreate(
+        version=settings.CONSENT_NEXT_VERSION,
+        effective_at=_utc_naive(settings.CONSENT_NEXT_EFFECTIVE_AT),
+        url=settings.CONSENT_NEXT_URL,
+        requires_reconsent=settings.CONSENT_NEXT_REQUIRES_RECONSENT,
+        message=settings.CONSENT_NEXT_MESSAGE,
+    )
+    content = [data.version, data.effective_at.isoformat(), data.url, data.requires_reconsent, data.message]
+    digest = hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
+    existing = crud.get_announcement(session, data.version, digest)
+    if existing is not None:
+        return existing
+
+    # 앞서 쌓인 변경은 SAVEPOINT 밖에서 먼저 flush해, 그 변경의 IntegrityError를 여기서 삼키지 않는다
+    session.flush()
+    try:
+        with session.begin_nested():
+            return crud.create_announcement(session, ConsentAnnouncement.model_validate(
+                data, update={"digest": digest, "first_announced_at": _utc_naive(clock())}
+            ))
+    except IntegrityError:
+        # 같이 기동한 다른 인스턴스가 먼저 기록했다
+        existing = crud.get_announcement(session, data.version, digest)
+        if existing is None:
+            raise
+        return existing
 
 
 def check_version(data: ConsentCreate) -> None:

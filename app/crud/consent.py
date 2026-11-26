@@ -9,7 +9,7 @@ from typing import Iterable
 from sqlalchemy import delete, update
 from sqlmodel import Session
 
-from app.models.consent import Consent
+from app.models.consent import Consent, ConsentAnnouncement
 
 
 def get_consent(session: Session, sub: str, version: str) -> Consent | None:
@@ -47,3 +47,14 @@ def delete_consents(session: Session, subs: Iterable[str]) -> None:
     subs = list(subs)
     if subs:
         session.execute(delete(Consent).where(Consent.sub.in_(subs)))
+
+
+def get_announcement(session: Session, version: str, digest: str) -> ConsentAnnouncement | None:
+    return session.get(ConsentAnnouncement, (version, digest))
+
+
+def create_announcement(session: Session, announcement: ConsentAnnouncement) -> ConsentAnnouncement:
+    session.add(announcement)
+    session.flush()
+    session.refresh(announcement)
+    return announcement

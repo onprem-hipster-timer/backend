@@ -4,7 +4,7 @@ Consent Domain DTO
 from datetime import datetime
 from typing import Literal
 
-from pydantic import StrictBool
+from pydantic import NaiveDatetime, StrictBool
 
 from app.core.base_model import CustomModel
 
@@ -29,3 +29,12 @@ class ConsentNoticeRead(CustomModel):
     requires_reconsent: bool  # 시행 뒤 이 버전에 다시 동의해야 하면 True
     message: str | None  # 운영자가 쓴 안내 문구
     in_effect: bool  # 시행 시각이 지났으면 True
+
+
+class ConsentAnnouncementCreate(CustomModel):
+    """다음 약관 예고 기록 (CONSENT_NEXT_*에서 만든다)"""
+    version: str
+    effective_at: NaiveDatetime  # 시행 시각(UTC)
+    url: str | None
+    requires_reconsent: bool
+    message: str | None
