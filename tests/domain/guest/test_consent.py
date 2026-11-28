@@ -9,7 +9,7 @@
   게스트 경로가 428. 동의는 sub마다 따로라 회원과 게스트가 서로의 동의로 통과하지 않는다
 - 게스트를 폐기하면(자기 삭제, 리소스 단위 폐기) 동의 기록도 지운다
 
-428은 테스트 전용 라우트로 확인한다 (게스트 경로 중 동의 없이 부를 수 없는 경로가 아직 없다).
+428은 테스트 전용 라우트로 확인한다. 미팅 경로의 428은 tests/domain/guest/test_meeting_access.py에 있다.
 """
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -248,6 +248,39 @@ def test_동의_상태_읽기는_게스트_토큰이_있어야_한다(guest_clie
     r = guest_client.get(CONSENT, headers=tokens.member())
     assert r.status_code == 403
     assert r.json()["error_type"] == _put(guest_client, tokens.member()).json()["error_type"]
+
+
+def test_동의를_강제하지_않아도_동의_상태는_동의_여부를_그대로_알린다(guest_client, kratos, tokens, resource, monkeypatch):
+    monkeypatch.setattr(app_config.settings, "CONSENT_ENFORCED", False)
+    guest = make_guest(kratos, resource)
+    headers = tokens.guest(guest.identity_id)
+
+    assert _get(guest_client, headers)["consent_required"] is True
+    assert _put(guest_client, headers).status_code == 204
+    assert _get(guest_client, headers)["consent_required"] is False
+
+
+def test_같은_동의를_다시_보내도_동의_상태는_그대로다(guest_client, kratos, tokens, resource, enforced):
+    guest = make_guest(kratos, resource)
+    headers = tokens.guest(guest.identity_id)
+
+    assert _put(guest_client, headers).status_code == 204
+    assert _put(guest_client, headers).status_code == 204
+
+    assert _get(guest_client, headers)["consent_required"] is False
+    assert consent_rows() == {(guest.identity_id, app_config.settings.CONSENT_VERSION)}
+
+
+def test_스스로_나간_게스트의_토큰으로_동의_상태를_읽으면_403이다(guest_client, kratos, tokens, resource, enforced):
+    guest = make_guest(kratos, resource)
+    headers = tokens.guest(guest.identity_id)
+    assert guest_client.delete(ME, headers={**headers, **TOKEN}).status_code == 204
+
+    r = guest_client.get(CONSENT, headers=headers)
+
+    assert r.status_code == 403
+    assert r.json()["error_type"] == "GuestAccessDeniedError"
+    assert consent_rows() == set()
 
 
 @pytest.mark.asyncio
