@@ -30,6 +30,7 @@ from app.models.visibility import ResourceType
 
 # 현재 약관 버전에 동의하지 않은 게스트도 부를 수 있는 경로 (동의하지 않으면 자기를 폐기할 수 있어야 한다)
 GUEST_CONSENT_ALLOWED_ROUTES = frozenset({
+    ("GET", "/v1/guests/me/consent"),
     ("PUT", "/v1/guests/me/consent"),
     ("DELETE", "/v1/guests/me"),
 })

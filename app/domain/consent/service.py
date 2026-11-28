@@ -7,8 +7,7 @@
 선택 동의인 사용성 분석(analytics)은 그 행에 두고, 같은 버전에 다시 동의하며 다른 값을 보내면 그 값과 시각만 바꾼다.
 
 - 회원: 인증 의존성(app/core/auth/dependencies.py)과 GraphQL 컨텍스트의 428, PUT /v1/users/me/consent, 파기(app/domain/user/purge.py)
-- 게스트: 생성(Kratos를 부르기 전에 버전을 확인하고, 동의를 게스트 행과 한 트랜잭션에 기록), 게스트 의존성의 428,
-  PUT /v1/guests/me/consent, 폐기(게스트 행 삭제와 한 트랜잭션) (app/domain/guest)
+- 게스트: 게스트 의존성의 428, GET·PUT /v1/guests/me/consent, 폐기(게스트 행 삭제와 한 트랜잭션) (app/domain/guest)
 
 다음 약관 예고(CONSENT_NEXT_*)는 앱이 기동할 때 consent_announcement에 기록한다(record_announcement, app/main.py).
 회원이 예고를 확인하면 consent_notice_seen에 (sub, version, 예고 내용의 digest)마다 처음 확인한 시각을 남긴다

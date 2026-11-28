@@ -46,7 +46,7 @@ def guest_rows() -> list[Guest]:
 
 
 def consent_body(version: str | None = None) -> dict:
-    """POST /v1/guests의 consent, PUT /v1/guests/me/consent의 본문 (기본은 현재 약관 버전)"""
+    """PUT /v1/guests/me/consent의 본문 (기본은 현재 약관 버전)"""
     return {
         "version": version or app_config.settings.CONSENT_VERSION,
         "age_over_14": True,
