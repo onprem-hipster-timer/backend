@@ -121,13 +121,14 @@ DELETE /v1/users/me/deletion              # Cancel account deletion
 Only answered when `GUEST_ENABLED=true` (404 otherwise).
 
 ```http
-POST   /v1/guests/lookup                  # Find the login identifier (handle) of the guest with that name in a resource (no authentication). Also returns the current consent version
-POST   /v1/guests                         # Create a guest (no authentication, consent required). Returns the handle
+POST   /v1/guests/lookup                  # Find the login identifier (handle) of the guest with that name in a resource (no authentication)
+POST   /v1/guests                         # Create a guest (no authentication). Returns the handle
 DELETE /v1/guests/me                      # The guest deletes itself (guest JWT)
+GET    /v1/guests/me/consent              # The guest's consent status (guest JWT). consent_version, consent_required, consent_notice
 PUT    /v1/guests/me/consent              # Record the guest's consent (guest JWT)
 ```
 
-Guests sign in with `handle` and their password through `/auth`, like members, and get JWTs the same way. Lookup, creation, self-deletion, a guest's login submission and a settings submission from a guest session need a Turnstile token (`X-Turnstile-Token` header), and each token is accepted once. Recording consent takes no token. The `consent` of creation and the body of recording consent are the same as the member's `PUT /v1/users/me/consent`, so the optional `analytics` item is recorded by the same rules. With `CONSENT_ENFORCED`, a guest that has not consented to the current version gets `428` (`message: "consent_required"`) on guest routes other than recording consent and self-deletion. Guest tokens get `403` on every authenticated route other than the ones above and the guest routes of the resource they belong to. See the [Guest guide](../guides/guest.ko.md).
+Guests sign in with `handle` and their password through `/auth`, like members, and get JWTs the same way. Lookup, creation, self-deletion, a guest's login submission and a settings submission from a guest session need a Turnstile token (`X-Turnstile-Token` header), and each token is accepted once. Reading and recording consent take no token. Like members, guests create the account and sign in first, then consent. `consent_version`, `consent_required` and `consent_notice` of the consent status mean the same as the fields of the member profile (a guest's `consent_notice.seen_at` is always `null`), and the body of recording consent is the same as the member's `PUT /v1/users/me/consent`, so the optional `analytics` item is recorded by the same rules. With `CONSENT_ENFORCED`, a guest that has not consented to the current version, including a guest just created, gets `428` (`message: "consent_required"`) on guest routes other than reading or recording consent and self-deletion. Guest tokens get `403` on every authenticated route other than the ones above and the guest routes of the resource they belong to. See the [Guest guide](../guides/guest.ko.md).
 
 ### Holidays
 
