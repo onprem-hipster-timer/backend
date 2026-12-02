@@ -211,8 +211,11 @@ class TestGuestSettings:
     REQUIRED = {
         "KRATOS_PUBLIC_URL": "http://127.0.0.1:4433",
         "KRATOS_ADMIN_URL": "http://127.0.0.1:4434",
-        "KRATOS_HOOK_API_KEY": "hook-key",
+        "KRATOS_HOOK_JWT_AUDIENCE": "kratos-hooks",
+        "KRATOS_HOOK_JWT_SUBJECTS": "hook-client",
         "TURNSTILE_SECRET_KEY": "turnstile-secret",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+        "OIDC_AUDIENCE": "https://api.example.com",
     }
 
     def test_guest_is_off_by_default(self):
@@ -232,9 +235,42 @@ class TestGuestSettings:
 
     @pytest.mark.parametrize(
         "name",
-        ["KRATOS_PUBLIC_URL", "KRATOS_ADMIN_URL", "KRATOS_HOOK_API_KEY", "KRATOS_GUEST_SCHEMA_ID", "TURNSTILE_SECRET_KEY"],
+        [
+            "KRATOS_PUBLIC_URL",
+            "KRATOS_ADMIN_URL",
+            "KRATOS_HOOK_JWT_AUDIENCE",
+            "KRATOS_HOOK_JWT_SUBJECTS",
+            "KRATOS_GUEST_SCHEMA_ID",
+            "TURNSTILE_SECRET_KEY",
+            "OIDC_ISSUER_URL",
+            "OIDC_AUDIENCE",
+        ],
     )
     def test_on_without_required_setting_fails(self, name):
         values = {**self.REQUIRED, name: ""}
         with pytest.raises(ValidationError, match=name):
             Settings(GUEST_ENABLED=True, **values)
+
+
+    def test_허용_sub가_빈_값뿐이면_기동하지_않는다(self):
+        with pytest.raises(ValidationError, match="KRATOS_HOOK_JWT_SUBJECTS"):
+            Settings(GUEST_ENABLED=True, **{**self.REQUIRED, "KRATOS_HOOK_JWT_SUBJECTS": " , "})
+
+    def test_허용_sub는_콤마로_나누고_공백과_빈_값을_뺀다(self):
+        settings = Settings(GUEST_ENABLED=True, **{**self.REQUIRED, "KRATOS_HOOK_JWT_SUBJECTS": " a , ,b,"})
+        assert settings.kratos_hook_jwt_subjects == ["a", "b"]
+
+    def test_훅_aud가_OIDC_AUDIENCE와_같으면_기동하지_않는다(self):
+        values = {**self.REQUIRED, "KRATOS_HOOK_JWT_AUDIENCE": self.REQUIRED["OIDC_AUDIENCE"]}
+        with pytest.raises(ValidationError, match="OIDC_AUDIENCE와 달라야"):
+            Settings(GUEST_ENABLED=True, **values)
+
+    def test_게스트를_끄면_훅_설정을_보지_않는다(self):
+        settings = Settings(GUEST_ENABLED=False, KRATOS_HOOK_JWT_AUDIENCE="x", OIDC_AUDIENCE="x")
+        assert settings.GUEST_ENABLED is False
+
+    def test_공유_키_설정은_더_받지_않는다(self, monkeypatch):
+        """환경 변수에 남은 KRATOS_HOOK_API_KEY는 읽지 않는다"""
+        monkeypatch.setenv("KRATOS_HOOK_API_KEY", "hook-key")
+        settings = Settings(GUEST_ENABLED=True, **self.REQUIRED)
+        assert not hasattr(settings, "KRATOS_HOOK_API_KEY")

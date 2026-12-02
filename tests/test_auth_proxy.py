@@ -333,7 +333,9 @@ GUEST_RENAME = {"method": "profile", "traits": {"handle": "h", "name": "철수"}
 def guest_enabled(monkeypatch):
     monkeypatch.setattr(auth_proxy, "settings", Settings(KRATOS_PUBLIC_URL=UPSTREAM, GUEST_ENABLED=True,
                                                          KRATOS_ADMIN_URL="http://admin.test",
-                                                         KRATOS_HOOK_API_KEY="k", TURNSTILE_SECRET_KEY="s"))
+                                                         KRATOS_HOOK_JWT_AUDIENCE="hooks", KRATOS_HOOK_JWT_SUBJECTS="c",
+                                                         OIDC_ISSUER_URL="http://issuer.test/", OIDC_AUDIENCE="api",
+                                                         TURNSTILE_SECRET_KEY="s"))
 
 
 def test_settings_profile_of_guest_session_without_identity_id_is_rejected(client, upstream, guest_enabled):
@@ -1571,7 +1573,9 @@ def base_path(request, upstream, monkeypatch):
     base_url, prefix = request.param
     monkeypatch.setattr(auth_proxy, "settings", Settings(KRATOS_PUBLIC_URL=base_url, GUEST_ENABLED=True,
                                                          KRATOS_ADMIN_URL="http://admin.test",
-                                                         KRATOS_HOOK_API_KEY="k", TURNSTILE_SECRET_KEY="s"))
+                                                         KRATOS_HOOK_JWT_AUDIENCE="hooks", KRATOS_HOOK_JWT_SUBJECTS="c",
+                                                         OIDC_ISSUER_URL="http://issuer.test/", OIDC_AUDIENCE="api",
+                                                         TURNSTILE_SECRET_KEY="s"))
     monkeypatch.setattr(
         auth_proxy,
         "_make_client",

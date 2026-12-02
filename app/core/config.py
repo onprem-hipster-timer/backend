@@ -88,8 +88,11 @@ class Settings(BaseSettings):
     # 토큰에는 schema_id 클레임이 있어야 한다)
     GUEST_ENABLED: bool = False
     KRATOS_GUEST_SCHEMA_ID: str = "guest"  # Kratos의 게스트 identity schema id (JWT schema_id 클레임과 비교)
-    # Kratos web_hook이 X-Kratos-Hook-Key 헤더로 보내는 값. /internal/kratos/hooks/*는 이 값이 맞아야 응답한다
-    KRATOS_HOOK_API_KEY: str = ""
+    # /internal/kratos/hooks/*는 Authorization: Bearer <JWT>로 호출을 확인한다 (app/api/kratos_hooks.py). 발급자와 서명 키는
+    # 회원 토큰과 같고, aud에 KRATOS_HOOK_JWT_AUDIENCE가 있고 sub가 KRATOS_HOOK_JWT_SUBJECTS(콤마 구분) 중 하나여야 한다.
+    # KRATOS_HOOK_JWT_AUDIENCE는 OIDC_AUDIENCE와 달라야 한다 (훅 토큰과 회원·게스트 토큰을 aud로 가른다)
+    KRATOS_HOOK_JWT_AUDIENCE: str = ""
+    KRATOS_HOOK_JWT_SUBJECTS: str = ""
     # Cloudflare Turnstile. 게스트 단계의 X-Turnstile-Token 토큰을 이 비밀 키로 확인한다 (app/middleware/guest_gate.py).
     # 게스트를 켜면 필요하다
     TURNSTILE_SECRET_KEY: str = ""
@@ -197,22 +200,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_guest(self) -> Self:
-        """GUEST_ENABLED인데 Kratos 주소·훅 키·Turnstile 비밀 키가 없으면 기동 실패 (게스트 생성·로그인·훅이 요청마다 실패하기 전에)"""
+        """GUEST_ENABLED인데 Kratos 주소·훅 토큰 설정·Turnstile 비밀 키가 없으면 기동 실패 (게스트 생성·로그인·훅이 요청마다 실패하기 전에).
+        훅 토큰은 회원 토큰과 같은 발급자로 확인하므로 OIDC_ISSUER_URL과, 훅 aud와 다른 OIDC_AUDIENCE가 있어야 한다
+        """
         if not self.GUEST_ENABLED:
             return self
-        missing = [
-            name
-            for name in (
-                "KRATOS_PUBLIC_URL",
-                "KRATOS_ADMIN_URL",
-                "KRATOS_HOOK_API_KEY",
-                "KRATOS_GUEST_SCHEMA_ID",
-                "TURNSTILE_SECRET_KEY",
-            )
-            if not getattr(self, name)
-        ]
+        required = {
+            "KRATOS_PUBLIC_URL": self.KRATOS_PUBLIC_URL,
+            "KRATOS_ADMIN_URL": self.KRATOS_ADMIN_URL,
+            "KRATOS_HOOK_JWT_AUDIENCE": self.KRATOS_HOOK_JWT_AUDIENCE,
+            "KRATOS_HOOK_JWT_SUBJECTS": self.kratos_hook_jwt_subjects,
+            "KRATOS_GUEST_SCHEMA_ID": self.KRATOS_GUEST_SCHEMA_ID,
+            "TURNSTILE_SECRET_KEY": self.TURNSTILE_SECRET_KEY,
+            "OIDC_ISSUER_URL": self.OIDC_ISSUER_URL,
+            "OIDC_AUDIENCE": self.OIDC_AUDIENCE,
+        }
+        missing = [name for name, value in required.items() if not value]
         if missing:
             raise ValueError(f"GUEST_ENABLED=true에는 {', '.join(missing)} 값이 필요합니다")
+        if self.KRATOS_HOOK_JWT_AUDIENCE == self.OIDC_AUDIENCE:
+            raise ValueError("KRATOS_HOOK_JWT_AUDIENCE는 OIDC_AUDIENCE와 달라야 합니다")
         return self
 
     @property
@@ -235,6 +242,11 @@ class Settings(BaseSettings):
         if self.CORS_ALLOW_HEADERS == "*":
             return ["*"]
         return [header.strip() for header in self.CORS_ALLOW_HEADERS.split(",") if header.strip()]
+
+    @property
+    def kratos_hook_jwt_subjects(self) -> list[str]:
+        """KRATOS_HOOK_JWT_SUBJECTS를 리스트로 반환"""
+        return [subject.strip() for subject in self.KRATOS_HOOK_JWT_SUBJECTS.split(",") if subject.strip()]
 
     @property
     def trusted_proxy_ips(self) -> list[str]:

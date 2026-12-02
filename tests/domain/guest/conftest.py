@@ -30,7 +30,9 @@ from tests.domain.guest.fakes import (
     FakeTurnstile,
 )
 
-HOOK_KEY = "test-hook-key"
+# 훅 토큰의 aud와 sub (Tokens.hook)
+HOOK_AUDIENCE = "kratos-hooks"
+HOOK_SUBJECT = "kratos-hook-client"
 
 
 @pytest.fixture
@@ -72,7 +74,8 @@ def kratos(monkeypatch, turnstile):
     monkeypatch.setattr(app_config.settings, "GUEST_ENABLED", True)
     monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "KRATOS_PUBLIC_URL", KRATOS_PUBLIC)
-    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_API_KEY", HOOK_KEY)
+    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
+    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
     monkeypatch.setattr(
         kratos_admin,
         "_make_client",
@@ -150,6 +153,11 @@ class Tokens:
     def guest(self, identity_id: str) -> dict:
         return {"Authorization": f"Bearer {self.make(identity_id, 'guest', name='게스트')}"}
 
+    def hook(self, **claims) -> dict:
+        """인증 서버가 훅 호출에 싣는 토큰 (같은 발급자, aud와 sub만 훅용)"""
+        token = self.make(claims.pop("sub", HOOK_SUBJECT), None, **{"aud": HOOK_AUDIENCE, **claims})
+        return {"Authorization": f"Bearer {token}"}
+
     def member(self, sub: str = "member-1") -> dict:
         token = self.make(sub, "default", email=f"{sub}@example.com", email_verified=True)
         return {"Authorization": f"Bearer {token}"}
@@ -199,7 +207,8 @@ def guest_client(monkeypatch, guest_db, kratos, host, tokens):
         monkeypatch.setattr(obj, "GUEST_ENABLED", True)
         monkeypatch.setattr(obj, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
         monkeypatch.setattr(obj, "KRATOS_PUBLIC_URL", KRATOS_PUBLIC)
-        monkeypatch.setattr(obj, "KRATOS_HOOK_API_KEY", HOOK_KEY)
+        monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
+        monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
         monkeypatch.setattr(obj, "RATE_LIMIT_ENABLED", False)
     oidc_client._jwks_cache.clear()
     yield TestClient(app)
