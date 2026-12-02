@@ -5,7 +5,7 @@ import pytest
 
 from app.domain.guest import service
 from app.domain.guest.host import GuestHostStatus
-from tests.domain.guest.helpers import consent_body, guest_rows, make_guest
+from tests.domain.guest.helpers import guest_rows, make_guest
 
 CREATE = "/v1/guests"
 LOOKUP = "/v1/guests/lookup"
@@ -25,7 +25,6 @@ def _body(resource, name, password="1234") -> dict:
         "resource_id": str(resource),
         "name": name,
         "password": password,
-        "consent": consent_body(),
     }
 
 

@@ -115,6 +115,7 @@ DELETE /v1/friends/block/{user_id}        # 차단 해제
 ```http
 GET    /v1/users/me                       # 본인 표시정보 + 친구코드(공유용)
 PUT    /v1/users/me/consent               # 약관 동의 기록 (사용성 분석 동의는 선택)
+PUT    /v1/users/me/consent-notice        # 다음 약관 예고 확인 기록
 POST   /v1/users/me/deletion              # 회원 탈퇴 신청 (휴면)
 DELETE /v1/users/me/deletion              # 회원 탈퇴 신청 취소
 ```
@@ -124,6 +125,12 @@ DELETE /v1/users/me/deletion              # 회원 탈퇴 신청 취소
     같은 버전에 다시 보내면 처음 동의 기록은 그대로 두고 `analytics`만 바꿉니다. 생략·`null`이거나 저장된 값과 같으면 바꾸지 않습니다. 동의 기록은 약관 버전마다 따로라, 약관 버전이 바뀌면 새 버전에 동의할 때 보낸 `analytics`부터 시작합니다.
     프로필 응답의 `analytics_consent`는 현재 약관 버전에 동의할 때 고른 값(`true`, `false`, 고르지 않았으면 `null`)이고 `analytics_consent_updated_at`은 그 값을 마지막으로 정한 시각입니다. 현재 버전에 동의하지 않았으면(`consent_required: true`) 둘 다 `null`입니다. `CONSENT_ENFORCED`면 동의하지 않은 회원도 이 경로를 부를 수 있고, 휴면 계정은 `423`입니다. 계정을 파기하면 동의 기록과 함께 지웁니다.
 
+!!! info "다음 약관 예고"
+    운영자가 다음 약관을 예고하면(`CONSENT_NEXT_*`, [설정](../getting-started/configuration.ko.md#약관-동의)) 프로필 응답의 `consent_notice`가 `{"version": "2027-01-01", "effective_at": "2026-12-31T15:00:00+0000", "url": "https://...", "requires_reconsent": true, "message": "...", "in_effect": false, "seen_at": null}`입니다. 예고가 없으면 `null`입니다. `effective_at`은 UTC이고, `in_effect`는 시행 시각이 지났으면 `true`입니다. `url`과 `message`는 설정하지 않았으면 `null`이고, `message`는 운영자가 쓴 그대로입니다. `seen_at`은 이 회원이 지금의 예고 내용을 처음 확인한 시각(UTC)이고, 확인하지 않았으면 `null`입니다.
+    `requires_reconsent`가 `true`면 시행 시각부터 `consent_version`이 예고한 버전으로 바뀌어 다시 동의해야 합니다(`consent_required: true`). 그 전에는 예고한 버전으로 동의하면 `409`입니다. `false`면 `consent_version`은 바뀌지 않습니다.
+    클라이언트는 `consent_notice`가 있고 `seen_at`이 `null`이면 예고를 눈에 띄게 보여 주고, 회원이 닫으면 `PUT /v1/users/me/consent-notice`에 `{"version": "<consent_notice.version>"}`을 보냅니다. `consent_notice`가 있는 동안에는 예고를 다시 열어 볼 자리를 조용히 둡니다. 확인은 기기와 상관없이 회원마다 한 번입니다.
+    `PUT /v1/users/me/consent-notice`는 지금의 예고 내용을 처음 확인한 시각을 기록하고 `204`로 답하며, 다음 프로필 응답의 `seen_at`이 그 시각입니다. 다시 보내도 처음 시각을 둡니다. 운영자가 같은 버전의 시행 시각·주소·재동의 여부·안내 문구를 바꾸면 `seen_at`은 다시 `null`이 되고, 다시 확인하면 새 내용의 시각을 따로 기록합니다(이전 기록은 남습니다). 예고한 버전이 아니거나 예고가 없으면 `409`(`ConsentNoticeVersionMismatchError`)입니다. 동의가 필요한 회원도 부를 수 있고, 휴면 계정은 `423`입니다. 계정을 파기하면 동의 기록과 함께 지웁니다.
+
 !!! info "회원 탈퇴"
     신청하면 계정이 휴면이 되고 모든 기기의 로그인 세션이 끊깁니다. 휴면 계정의 데이터는 다른 사용자에게 보이지 않고, 프로필 조회와 탈퇴 신청·취소 외의 인증 요청은 `423`(`message: "account_deletion_pending"`)입니다. 다시 로그인해 취소할 수 있으며, 응답의 `deletion_scheduled_at`(신청 + `ACCOUNT_DELETION_GRACE_DAYS`일)이 지나면 다음 파기 실행이 모든 데이터와 로그인 계정을 지웁니다. 파기한 계정의 토큰은 `401`(`message: "account_deleted"`)입니다.
 
@@ -132,13 +139,14 @@ DELETE /v1/users/me/deletion              # 회원 탈퇴 신청 취소
 `GUEST_ENABLED=true`일 때만 응답합니다(꺼져 있으면 404).
 
 ```http
-POST   /v1/guests/lookup                  # 리소스에서 그 이름의 게스트 로그인 식별자(handle) 찾기 (인증 없음). 현재 약관 버전도 반환
-POST   /v1/guests                         # 게스트 생성 (인증 없음, 약관 동의 consent 필요). handle 반환
+POST   /v1/guests/lookup                  # 리소스에서 그 이름의 게스트 로그인 식별자(handle) 찾기 (인증 없음)
+POST   /v1/guests                         # 게스트 생성 (인증 없음). handle 반환
 DELETE /v1/guests/me                      # 게스트가 자기를 폐기 (게스트 JWT)
+GET    /v1/guests/me/consent              # 게스트의 약관 동의 상태 (게스트 JWT). consent_version, consent_required, consent_notice
 PUT    /v1/guests/me/consent              # 게스트의 약관 동의 기록 (게스트 JWT)
 ```
 
-게스트는 `handle`과 비밀번호로 회원처럼 `/auth`에서 로그인하고 JWT를 받습니다. 이름 찾기·생성·자기 삭제와 게스트의 로그인 제출, 게스트 세션의 설정 제출에는 Turnstile 토큰(`X-Turnstile-Token` 헤더)이 필요하고, 토큰은 한 번만 쓸 수 있습니다. 약관 동의 기록은 토큰을 받지 않습니다. 생성의 `consent`와 동의 기록의 본문은 회원의 `PUT /v1/users/me/consent`와 같아 선택 항목 `analytics`도 같은 규칙으로 기록합니다. `CONSENT_ENFORCED`면 현재 약관 버전에 동의하지 않은 게스트는 동의 기록과 자기 삭제 밖의 게스트 경로가 `428`(`message: "consent_required"`)입니다. 게스트 토큰은 위 경로와 게스트를 받는 리소스 경로(미팅의 조회·참여·가능 시간·결과, [미팅 가이드](../guides/meeting.ko.md#접근-권한)) 외의 모든 인증 경로에서 `403`입니다. 자세한 내용은 [게스트 가이드](../guides/guest.ko.md)를 봅니다.
+게스트는 `handle`과 비밀번호로 회원처럼 `/auth`에서 로그인하고 JWT를 받습니다. 이름 찾기·생성·자기 삭제와 게스트의 로그인 제출, 게스트 세션의 설정 제출에는 Turnstile 토큰(`X-Turnstile-Token` 헤더)이 필요하고, 토큰은 한 번만 쓸 수 있습니다. 약관 동의 조회·기록은 토큰을 받지 않습니다. 게스트는 회원처럼 계정을 만들고 로그인한 뒤 동의합니다. 동의 상태의 `consent_version`·`consent_required`·`consent_notice`는 회원 프로필의 같은 필드와 뜻이 같고(게스트의 `consent_notice.seen_at`은 항상 `null`), 동의 기록의 본문은 회원의 `PUT /v1/users/me/consent`와 같아 선택 항목 `analytics`도 같은 규칙으로 기록합니다. `CONSENT_ENFORCED`면 현재 약관 버전에 동의하지 않은 게스트(방금 만든 게스트 포함)는 동의 조회·기록과 자기 삭제 밖의 게스트 경로가 `428`(`message: "consent_required"`)입니다. 게스트 토큰은 위 경로와 게스트를 받는 리소스 경로(미팅의 조회·참여·가능 시간·결과, [미팅 가이드](../guides/meeting.ko.md#접근-권한)) 외의 모든 인증 경로에서 `403`입니다. 자세한 내용은 [게스트 가이드](../guides/guest.ko.md)를 봅니다.
 
 ### 공휴일 (Holidays)
 

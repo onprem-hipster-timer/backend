@@ -39,6 +39,16 @@ _keepalive_asyncio_task: asyncio.Task | None = None
 _publisher: Publisher | None = None
 
 
+def record_consent_announcement() -> None:
+    """예고한 다음 약관을 consent_announcement에 기록하고 커밋한다 (app/domain/consent/service.py record_announcement)"""
+    from app.db.session import _session_manager
+    from app.domain.consent.service import record_announcement
+
+    with _session_manager.get_session() as session:
+        if record_announcement(session) is not None:
+            session.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -101,6 +111,9 @@ async def lifespan(app: FastAPI):
         # 5. 비동기 DB 초기화 (새로운 holiday 테이블)
         await init_db_async()
         logger.info("✅ Database tables initialized (async)")
+
+        # 5-1. 예고한 다음 약관(CONSENT_NEXT_*)을 기록
+        record_consent_announcement()
 
         # 6. 공휴일 배경 태스크 시작
         _asyncio_task = asyncio.create_task(holiday_task.run())

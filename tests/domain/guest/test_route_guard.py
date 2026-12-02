@@ -18,6 +18,7 @@ GUEST_TOKEN_NOT_REFUSED = {
     ("POST", "/v1/guests"),  # 인증 없음 (생성)
     ("POST", "/v1/guests/lookup"),  # 인증 없음 (이름 찾기)
     ("DELETE", "/v1/guests/me"),  # 게스트 토큰 전용
+    ("GET", "/v1/guests/me/consent"),  # 게스트 토큰 전용
     ("PUT", "/v1/guests/me/consent"),  # 게스트 토큰 전용
     # 미팅: 회원과 그 미팅의 게스트 (tests/domain/guest/test_meeting_access.py)
     ("GET", "/v1/meetings/{meeting_id}"),

@@ -11,16 +11,15 @@ Users Router
 인증 요청은 403이다(app/core/auth/dependencies.py). ACCOUNT_DELETION_GRACE_DAYS가 지나면
 POST /internal/accounts/purge가 파기한다. 테스트: tests/test_account_deletion_e2e.py
 """
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlmodel import Session
 
-import app.core.config as app_config
 from app.core import kratos_admin
 from app.core.audit import log_account_access
 from app.core.auth import CurrentUser, get_current_user
 from app.db.session import CommittingSession, get_db_transactional
-from app.domain.consent.schema.dto import ConsentCreate
-from app.domain.consent.service import current_consent
+from app.domain.consent.schema.dto import ConsentCreate, ConsentNoticeSeenCreate
+from app.domain.consent.service import current_consent, member_notice, required_version
 from app.domain.user.model import UserProfile
 from app.domain.user.schema.dto import MyProfileRead
 from app.domain.user.service import UserProfileService, deletion_scheduled_at
@@ -56,6 +55,22 @@ async def put_my_consent(
     """
     profile = UserProfileService(session, current_user).record_consent(data)
     return _to_read(session, profile)
+
+
+@router.put("/me/consent-notice", status_code=status.HTTP_204_NO_CONTENT)
+async def put_my_consent_notice(
+        data: ConsentNoticeSeenCreate,
+        session: Session = Depends(get_db_transactional),
+        current_user: CurrentUser = Depends(get_current_user),
+) -> Response:
+    """
+    다음 약관 예고(`consent_notice`)를 확인한 기록. 지금의 예고 내용을 처음 확인한 시각을 남기고(프로필의
+    `consent_notice.seen_at`), 다시 보내도 바꾸지 않는다. 같은 버전의 예고 내용이 바뀌면 다시 확인할 수 있다.
+
+    `version`은 프로필 응답의 `consent_notice.version`이어야 한다(다르거나 예고가 없으면 409).
+    """
+    UserProfileService(session, current_user).record_notice_seen(data)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/me/deletion", response_model=MyProfileRead)
@@ -106,10 +121,11 @@ def _to_read(session: Session, profile: UserProfile) -> MyProfileRead:
         display_name=profile.display_name,
         avatar_url=profile.avatar_url,
         friend_code=profile.friend_code,
-        consent_version=app_config.settings.CONSENT_VERSION,
+        consent_version=required_version(),
         consent_required=consent is None,
         deletion_requested_at=profile.deletion_requested_at,
         deletion_scheduled_at=deletion_scheduled_at(profile),
         analytics_consent=consent.analytics if consent else None,
         analytics_consent_updated_at=consent.analytics_updated_at if consent else None,
+        consent_notice=member_notice(session, profile.sub),
     )

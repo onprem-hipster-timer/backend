@@ -109,6 +109,20 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 
 > 📖 **Detailed Guide**: [Authentication Guide](../guides/auth.ko.md)
 
+## Terms Consent
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `CONSENT_VERSION` | Version (effective date) of the terms and privacy policy users consent to. Changing it asks every member and guest to consent again | `2026-11-19` |
+| `CONSENT_ENFORCED` | Members and guests who have not consented to the version required now get `428` | `True` |
+| `CONSENT_NEXT_VERSION` | Version of the announced next terms. Set together with `CONSENT_NEXT_EFFECTIVE_AT`; must differ from `CONSENT_VERSION` | - |
+| `CONSENT_NEXT_EFFECTIVE_AT` | When the next terms take effect, as ISO-8601 with a time zone (e.g. `2027-01-01T00:00:00+09:00`, `2026-12-31T15:00:00Z`; a space between date and time is accepted). Numbers (Unix timestamps) are refused | - |
+| `CONSENT_NEXT_URL` | Link to the changed document (or its change history). Only `http://` and `https://` are accepted, without whitespace or control characters | - |
+| `CONSENT_NEXT_REQUIRES_RECONSENT` | When `True`, consent to `CONSENT_NEXT_VERSION` is required from the effective time. When `False`, the change is only announced and nobody is blocked | `True` |
+| `CONSENT_NEXT_MESSAGE` | Notice text shown to clients as written (up to 1000 characters) | - |
+
+An announced change is exposed as `consent_notice` in profile responses (`GET /v1/users/me`) and in the guest consent status (`GET /v1/guests/me/consent`). With `CONSENT_NEXT_REQUIRES_RECONSENT`, the required version switches to `CONSENT_NEXT_VERSION` at the effective time without a redeploy. The notice period is the operator's choice. The first startup with an announcement records its content and that time in `consent_announcement`; changing the content for the same version adds a row and keeps the earlier one. After the effective time, setting `CONSENT_VERSION` to the announced version and clearing `CONSENT_NEXT_*` gives the same result. Inconsistent settings (only one of version and time, a time without a time zone, a numeric time, the same version as `CONSENT_VERSION`, a URL that is not http(s) or contains whitespace or control characters, a URL or message without a version) fail startup. Empty and whitespace-only values count as unset, and surrounding whitespace is removed from the version and URL. The message is used as written.
+
 ## Realtime Delivery
 
 | Variable | Description | Default |

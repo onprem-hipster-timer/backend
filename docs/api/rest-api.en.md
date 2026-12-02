@@ -97,6 +97,7 @@ DELETE /v1/friends/block/{user_id}        # Unblock user
 ```http
 GET    /v1/users/me                       # Own display info + friend code (for sharing)
 PUT    /v1/users/me/consent               # Record consent to the terms (usability analytics consent is optional)
+PUT    /v1/users/me/consent-notice        # Record that the announced next terms were seen
 POST   /v1/users/me/deletion              # Request account deletion (dormant)
 DELETE /v1/users/me/deletion              # Cancel account deletion
 ```
@@ -106,6 +107,12 @@ DELETE /v1/users/me/deletion              # Cancel account deletion
     Sending the same version again keeps the first consent record and changes only `analytics`; leaving it out, `null` or the stored value changes nothing. Consent is recorded per terms version, so after the terms version changes the choice starts from the `analytics` sent with the consent to the new version.
     In profile responses, `analytics_consent` is the value chosen with the consent to the current terms version (`true`, `false`, or `null` when not chosen) and `analytics_consent_updated_at` is when that value was last set. Both are `null` while the member has not consented to the current version (`consent_required: true`). With `CONSENT_ENFORCED`, a member who has not consented can still call this path; dormant accounts get `423`. Purging the account deletes it with the consent records.
 
+!!! info "Announced next terms"
+    When the operator announces the next terms (`CONSENT_NEXT_*`, [Configuration](../getting-started/configuration.en.md#terms-consent)), `consent_notice` in profile responses is `{"version": "2027-01-01", "effective_at": "2026-12-31T15:00:00+0000", "url": "https://...", "requires_reconsent": true, "message": "...", "in_effect": false, "seen_at": null}`, and `null` when nothing is announced. `effective_at` is UTC and `in_effect` is `true` once the effective time has passed. `url` and `message` are `null` when not set; `message` is the operator's text as written. `seen_at` is when this member first saw the current notice content (UTC), or `null` if they have not.
+    With `requires_reconsent: true`, `consent_version` switches to the announced version at the effective time and the member has to consent again (`consent_required: true`); before that, consenting to the announced version returns `409`. With `false`, `consent_version` does not change.
+    Clients show the notice prominently while `consent_notice` is present and `seen_at` is `null`, and when the member dismisses it send `PUT /v1/users/me/consent-notice` with `{"version": "<consent_notice.version>"}`. While `consent_notice` is present, keep a quiet way to open it again. A member sees it once, across devices.
+    `PUT /v1/users/me/consent-notice` records when the member first saw the current notice content and returns `204`; the next profile response has that time in `seen_at`. Sending it again keeps the first time. If the operator changes the effective time, link, re-consent flag or message for the same version, `seen_at` is `null` again, and confirming again records the new content separately (earlier records are kept). A version other than the announced one, or no announcement, returns `409` (`ConsentNoticeVersionMismatchError`). Members who still have to consent can call it; dormant accounts get `423`. Purging the account deletes it with the consent records.
+
 !!! info "Account deletion"
     A request makes the account dormant and ends every login session. A dormant account's data is hidden from other users, and any authenticated request other than reading the profile and requesting or cancelling deletion returns `423` (`message: "account_deletion_pending"`). The user can log in again and cancel; once `deletion_scheduled_at` (request + `ACCOUNT_DELETION_GRACE_DAYS` days) has passed, the next purge run deletes all data and the login identity. Tokens of a purged account get `401` (`message: "account_deleted"`).
 
@@ -114,13 +121,14 @@ DELETE /v1/users/me/deletion              # Cancel account deletion
 Only answered when `GUEST_ENABLED=true` (404 otherwise).
 
 ```http
-POST   /v1/guests/lookup                  # Find the login identifier (handle) of the guest with that name in a resource (no authentication). Also returns the current consent version
-POST   /v1/guests                         # Create a guest (no authentication, consent required). Returns the handle
+POST   /v1/guests/lookup                  # Find the login identifier (handle) of the guest with that name in a resource (no authentication)
+POST   /v1/guests                         # Create a guest (no authentication). Returns the handle
 DELETE /v1/guests/me                      # The guest deletes itself (guest JWT)
+GET    /v1/guests/me/consent              # The guest's consent status (guest JWT). consent_version, consent_required, consent_notice
 PUT    /v1/guests/me/consent              # Record the guest's consent (guest JWT)
 ```
 
-Guests sign in with `handle` and their password through `/auth`, like members, and get JWTs the same way. Lookup, creation, self-deletion, a guest's login submission and a settings submission from a guest session need a Turnstile token (`X-Turnstile-Token` header), and each token is accepted once. Recording consent takes no token. The `consent` of creation and the body of recording consent are the same as the member's `PUT /v1/users/me/consent`, so the optional `analytics` item is recorded by the same rules. With `CONSENT_ENFORCED`, a guest that has not consented to the current version gets `428` (`message: "consent_required"`) on guest routes other than recording consent and self-deletion. Guest tokens get `403` on every authenticated route other than the ones above and the guest routes of the resource they belong to. See the [Guest guide](../guides/guest.ko.md).
+Guests sign in with `handle` and their password through `/auth`, like members, and get JWTs the same way. Lookup, creation, self-deletion, a guest's login submission and a settings submission from a guest session need a Turnstile token (`X-Turnstile-Token` header), and each token is accepted once. Reading and recording consent take no token. Like members, guests create the account and sign in first, then consent. `consent_version`, `consent_required` and `consent_notice` of the consent status mean the same as the fields of the member profile (a guest's `consent_notice.seen_at` is always `null`), and the body of recording consent is the same as the member's `PUT /v1/users/me/consent`, so the optional `analytics` item is recorded by the same rules. With `CONSENT_ENFORCED`, a guest that has not consented to the current version, including a guest just created, gets `428` (`message: "consent_required"`) on guest routes other than reading or recording consent and self-deletion. Guest tokens get `403` on every authenticated route other than the ones above and the guest routes of the resource they belong to. See the [Guest guide](../guides/guest.ko.md).
 
 ### Holidays
 

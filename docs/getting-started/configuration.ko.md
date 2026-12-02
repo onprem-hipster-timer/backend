@@ -109,6 +109,20 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 
 > 📖 **상세 가이드**: [인증 가이드](../guides/auth.ko.md)
 
+## 약관 동의
+
+| 변수 | 설명 | 기본값 |
+|------|------|--------|
+| `CONSENT_VERSION` | 동의받는 이용약관·개인정보처리방침의 버전(시행일). 바꾸면 모든 회원과 게스트가 다시 동의해야 한다 | `2026-11-19` |
+| `CONSENT_ENFORCED` | 지금 동의해야 하는 버전에 동의하지 않은 회원과 게스트의 요청을 `428`로 막는다 | `True` |
+| `CONSENT_NEXT_VERSION` | 예고하는 다음 약관의 버전. `CONSENT_NEXT_EFFECTIVE_AT`과 함께 설정하고 `CONSENT_VERSION`과 달라야 한다 | - |
+| `CONSENT_NEXT_EFFECTIVE_AT` | 다음 약관의 시행 시각. 시간대를 포함한 ISO-8601(예: `2027-01-01T00:00:00+09:00`, `2026-12-31T15:00:00Z`, 날짜와 시각 사이 공백도 받는다)이어야 한다. 숫자(유닉스 시각)는 받지 않는다 | - |
+| `CONSENT_NEXT_URL` | 바뀐 문서(또는 변경 내역) 주소. `http://`·`https://`만 받고, 공백이나 제어 문자가 든 주소는 받지 않는다 | - |
+| `CONSENT_NEXT_REQUIRES_RECONSENT` | `True`면 시행 시각부터 `CONSENT_NEXT_VERSION`에 다시 동의해야 한다. `False`면 알리기만 하고 아무도 막지 않는다 | `True` |
+| `CONSENT_NEXT_MESSAGE` | 클라이언트에 그대로 보여 줄 안내 문구 (1000자까지) | - |
+
+다음 약관을 예고하면 시행 전에는 프로필 응답(`GET /v1/users/me`)과 게스트 동의 상태(`GET /v1/guests/me/consent`)의 `consent_notice`로 알리고, `CONSENT_NEXT_REQUIRES_RECONSENT`면 시행 시각부터 재배포 없이 동의할 버전이 `CONSENT_NEXT_VERSION`으로 바뀝니다. 예고 기간은 운영자가 정합니다. 앱은 예고 설정으로 처음 기동할 때 예고 내용과 그 시각을 `consent_announcement`에 남기고, 같은 버전의 내용을 바꾸면 이전 행을 두고 새 행을 더합니다. 시행 뒤에는 `CONSENT_VERSION`을 예고한 버전으로 바꾸고 `CONSENT_NEXT_*`를 지워도 결과가 같습니다. 맞지 않는 조합(버전과 시각 중 하나만, 시간대 없는 시각, 숫자 시각, 현재와 같은 버전, http(s)가 아니거나 공백·제어 문자가 든 주소, 버전 없이 주소·안내)은 기동을 실패시킵니다. 빈 값과 공백만 있는 값은 설정하지 않은 것으로 보고, 버전과 주소의 앞뒤 공백은 지웁니다. 안내 문구는 그대로 씁니다.
+
 ## 실시간 전달
 
 | 변수 | 설명 | 기본값 |
