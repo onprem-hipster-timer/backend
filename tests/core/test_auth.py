@@ -425,6 +425,42 @@ class TestOIDCClient:
 
                 assert exc_info.value.status_code == 401
 
+    @pytest.mark.parametrize(
+        "aud, audience, accepted",
+        [
+            ("hook-audience", "hook-audience", True),
+            (["other", "hook-audience"], "hook-audience", True),
+            ("test-client-id", "hook-audience", False),
+            ("anything", "", True),
+        ],
+        ids=["문자열_aud가_넘긴_값", "목록_aud에_넘긴_값", "넘긴_값이_aud에_없음", "빈_값이면_aud를_보지_않음"],
+    )
+    @pytest.mark.asyncio
+    async def test_넘긴_audience로_aud를_확인한다(self, aud, audience, accepted):
+        """audience를 넘기면 OIDC_AUDIENCE 대신 그 값으로 aud를 본다"""
+        from app.core.auth import OIDCClient
+
+        token = create_test_token(iss="https://issuer.example.com", aud=aud)
+
+        with patch("app.core.auth.client.settings") as mock_settings:
+            mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
+            mock_settings.OIDC_DISCOVERY_URL = None
+            mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.OIDC_AUDIENCE = "test-client-id"
+
+            client = OIDCClient()
+
+            jwks = KeySet.import_key_set(TEST_JWKS)
+            with patch.object(client, "get_jwks", new_callable=AsyncMock) as mock_get_jwks:
+                mock_get_jwks.return_value = jwks
+
+                if accepted:
+                    assert (await client.verify_token(token, audience=audience))["sub"] == "test-user-123"
+                else:
+                    with pytest.raises(HTTPException) as exc_info:
+                        await client.verify_token(token, audience=audience)
+                    assert exc_info.value.status_code == 401
+
     @pytest.mark.asyncio
     async def test_verify_token_http_error(self):
         """JWKS 조회 실패 시 503 반환"""

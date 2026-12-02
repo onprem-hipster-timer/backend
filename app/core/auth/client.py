@@ -27,6 +27,16 @@ ALLOWED_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
 _claims_registry = JWTClaimsRegistry()
 
 
+def token_audiences(claims: dict[str, Any]) -> list[str]:
+    """aud 클레임을 목록으로 (문자열 하나 또는 목록이다. 그 밖의 값은 빈 목록)"""
+    aud = claims.get("aud")
+    if isinstance(aud, str):
+        return [aud]
+    if isinstance(aud, list):
+        return aud
+    return []
+
+
 class OIDCClient:
     """
     외부 OIDC Provider와 통신하는 클라이언트
@@ -111,12 +121,13 @@ class OIDCClient:
         logger.info(f"JWKS loaded from {jwks_uri}")
         return jwks
 
-    async def verify_token(self, token: str) -> dict[str, Any]:
+    async def verify_token(self, token: str, audience: str | None = None) -> dict[str, Any]:
         """
         JWT Access Token 검증
 
         Args:
             token: Bearer 토큰 문자열
+            audience: aud에 있어야 하는 값. None이면 OIDC_AUDIENCE, 빈 문자열이면 aud를 보지 않는다
 
         Returns:
             검증된 JWT 클레임
@@ -141,14 +152,9 @@ class OIDCClient:
                     detail=f"Invalid issuer: {claims.get('iss')}",
                 )
 
-            # audience 검증 (aud는 문자열 또는 리스트일 수 있음)
-            aud = claims.get("aud")
-            if isinstance(aud, str):
-                aud_list = [aud]
-            else:
-                aud_list = aud or []
-
-            if settings.OIDC_AUDIENCE and settings.OIDC_AUDIENCE not in aud_list:
+            # audience 검증
+            expected_audience = settings.OIDC_AUDIENCE if audience is None else audience
+            if expected_audience and expected_audience not in token_audiences(claims):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid audience",
