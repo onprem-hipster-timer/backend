@@ -64,7 +64,7 @@ flowchart TB
     GT -->|"비밀 키 + 토큰"| TS
     G -->|"내부 망"| KA
     AP -->|"세션 토큰"| KP
-    KP -->|"X-Kratos-Hook-Key"| HK
+    KP -->|"훅 토큰<br/>(Authorization: Bearer)"| HK
     G --- DB
     HK --- DB
 
@@ -81,7 +81,7 @@ flowchart TB
 | 앞단 프록시 → backend | `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET` (설정했을 때) | `403` |
 | backend → Kratos admin API | 망 분리(밖에 열지 않는다) | — |
 | backend → Turnstile | `TURNSTILE_SECRET_KEY` | 게스트 단계 `403`/`503` |
-| Kratos → backend 훅 | `X-Kratos-Hook-Key` = `KRATOS_HOOK_API_KEY`. 출처 확인을 설정했으면 `web_hook`의 `headers`로 그 헤더도 | 훅 키 `401`, 출처 헤더 `403`. Kratos는 그 요청을 거절 |
+| Kratos → backend 훅 | 인증 서버가 발급한 훅 토큰 (`Authorization: Bearer`, `aud`는 `KRATOS_HOOK_JWT_AUDIENCE`, `sub`는 `KRATOS_HOOK_JWT_SUBJECTS` 중 하나). 앞단을 거치지 않고 출처 확인을 쓰는 backend에 바로 닿으면 그 헤더도 | 토큰 없음·서명·발급자·만료 `401`, `aud`·`sub` `403`, 출처 헤더 `403`. Kratos는 그 요청을 거절 |
 
 - 게스트의 비밀번호는 backend에 저장되지 않습니다. 생성 요청에서는 backend가 받아 Kratos admin API로 넘기고, 로그인 제출에서는 `/auth` 프록시가 본문째 Kratos 공개 API로 넘깁니다.
 - backend는 게스트 대신 로그인하지 않습니다. 세션 토큰과 JWT는 클라이언트가 `/auth/*`로 직접 받습니다.
@@ -202,7 +202,7 @@ sequenceDiagram
     P->>K: 넘김 (토큰 헤더는 넘기지 않는다)
     K->>K: 비밀번호 확인<br/>(틀리면 400)
     opt identity의 schema가 guest일 때만
-        K->>H: 로그인 훅<br/>(identity id, schema_id)<br/>+ X-Kratos-Hook-Key
+        K->>H: 로그인 훅<br/>(identity id, schema_id)<br/>+ 훅 토큰
         H->>D: guest 행이 있는가
         H->>H: 호스트 상태가 OPEN인가<br/>(EXPIRED · MISSING이면 폐기)
         H-->>K: 200 허용<br/>또는 403 거절
@@ -225,7 +225,7 @@ sequenceDiagram
 |------|------|--------|
 | `/auth` 제출의 한도·쿼리 문자열 | `app/middleware/guest_gate.py`, `app/api/auth_proxy.py`, `app/ratelimit/config.py` | `tests/test_auth_proxy.py`, `tests/domain/guest/test_rate_limits.py` |
 | 게스트 로그인 제출의 Turnstile 토큰 | `app/api/auth_proxy.py` (게스트 handle 판정), `app/middleware/guest_gate.py`, `app/core/turnstile.py` | `tests/domain/guest/test_guest_login_turnstile.py`, `test_turnstile.py` |
-| 훅 키 | `app/api/kratos_hooks.py` (`_authorize`) | `tests/domain/guest/test_kratos_hooks.py` |
+| 훅 토큰 | `app/api/kratos_hooks.py` (`_authorize`), `app/core/auth/client.py` (`verify_token`) | `tests/domain/guest/test_kratos_hook_token.py` |
 | 로그인 판정 | `app/domain/guest/service.py` (`login_allowed`) | `tests/domain/guest/test_hook_decisions.py`, `test_client_login.py` |
 | Kratos 설정(훅 순서, 게스트만 호출, 클레임) | `dev/kratos/kratos.guest.yml`, `hook.login.jsonnet`, `api-jwt.claims.jsonnet` | `tests/domain/guest/test_kratos_config.py` |
 
@@ -619,7 +619,7 @@ sequenceDiagram
     P->>D: 같은 리소스의 다른 게스트가<br/>그 이름인가 (맞으면 409)
     P->>K: 넘김<br/>(검사한 세션 토큰만)
     K->>K: traits를<br/>guest schema로 검증
-    K->>H: 설정 훅<br/>(identity id, schema_id, 바뀔 traits)<br/>+ X-Kratos-Hook-Key
+    K->>H: 설정 훅<br/>(identity id, schema_id, 바뀔 traits)<br/>+ 훅 토큰
     H->>D: guest 행<br/>호스트 상태 OPEN
     H->>H: handle이 그대로인가<br/>이름이 정규형인가
     H->>D: guest.name 변경<br/>(UNIQUE 위반이면 거절)<br/>+ GuestRenamed

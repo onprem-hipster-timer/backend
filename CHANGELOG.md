@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **Kratos hooks take a bearer token (breaking)**: `POST /internal/kratos/hooks/login` and `POST /internal/kratos/hooks/settings/{profile,password,oidc}` accept only `Authorization: Bearer <JWT>`, an access token from the same issuer and signing keys as member tokens (`OIDC_ISSUER_URL`, `OIDC_JWKS` or discovery). A missing token or a wrong signature, issuer or expiry returns 401; an `aud` without `KRATOS_HOOK_JWT_AUDIENCE` or a `sub` not in `KRATOS_HOOK_JWT_SUBJECTS` (comma-separated) returns 403; these responses have no `messages` body. With `GUEST_ENABLED=false` the paths still return 404 without reading the token. A hook token is not a signed-in user on `/v1`, and member and guest tokens get 403 on the hook paths. Guide: `docs/deployment/kratos-guest.ko.md`.
+  - With `GUEST_ENABLED=true`, operators must now set `KRATOS_HOOK_JWT_AUDIENCE` (a value different from `OIDC_AUDIENCE`), `KRATOS_HOOK_JWT_SUBJECTS` (the id of the hook client on the authentication server), `OIDC_ISSUER_URL` and `OIDC_AUDIENCE`; otherwise startup fails. The authentication server must send that token on its hook requests.
+
+### Removed
+
+- **Shared hook key (breaking)**: `KRATOS_HOOK_API_KEY` and the `X-Kratos-Hook-Key` header are no longer read; a hook request with only that header gets 401. An environment variable of that name is ignored, but the key left in a `.env` file stops startup, so remove it there. The repository's local Kratos overlay (`dev/kratos/kratos.guest.yml`, `compose.kratos.guest.yaml`) still sends the key, so guest sign-in through it is refused.
 
 ---
 

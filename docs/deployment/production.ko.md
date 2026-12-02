@@ -166,11 +166,12 @@ Kratos의 클레임 매퍼는 모든 identity의 JWT에 `schema_id`를 넣어야
 
 #### 게스트 계정
 
-게스트 계정은 `GUEST_ENABLED=true`, Kratos 설정(게스트 schema, 클레임 매퍼의 `schema_id`, 로그인·설정 훅, 출처 확인을 쓰는 배포에서는 훅의 `headers`), Cloudflare Turnstile을 함께 갖춰야 켜집니다. 설정 전체와 확인 절차는 [게스트 계정 설정 (Kratos)](kratos-guest.ko.md)에 있습니다.
+게스트 계정은 `GUEST_ENABLED=true`, Kratos 설정(게스트 schema, 클레임 매퍼의 `schema_id`, 로그인·설정 훅, 앞단을 거치지 않고 출처 확인을 쓰는 backend에 닿는 배포에서는 훅의 `headers`), 인증 서버가 훅 요청에 싣는 훅 토큰, Cloudflare Turnstile을 함께 갖춰야 켜집니다. 설정 전체와 확인 절차는 [게스트 계정 설정 (Kratos)](kratos-guest.ko.md)에 있습니다.
 
 ```bash
 GUEST_ENABLED=true
-KRATOS_HOOK_API_KEY=<무작위 값>   # Kratos web_hook의 X-Kratos-Hook-Key와 같은 값
+KRATOS_HOOK_JWT_AUDIENCE=kratos-hooks   # 훅 토큰의 aud. OIDC_AUDIENCE와 다른 값
+KRATOS_HOOK_JWT_SUBJECTS=<훅 호출용 클라이언트의 id>
 TURNSTILE_SECRET_KEY=<Turnstile 비밀 키>   # 없으면 기동하지 않는다
 ```
 

@@ -2,12 +2,13 @@
 
 이 backend를 배포하고 Kratos를 직접 운영하는 조직이 게스트 계정을 켜는 데 필요한 설정 전체입니다. Ory Kratos v26.2.0에서 확인한 설정입니다. 게스트가 무엇이고 API와 요청 흐름이 어떻게 생겼는지는 [게스트 계정 가이드](../guides/guest.ko.md)에 있습니다.
 
-게스트를 켜려면 아래 세 쪽을 모두 갖춥니다. Kratos와 backend 중 한쪽만 바꾸면 게스트 생성·로그인이 실패하거나, 모든 회원 토큰이 `401`이 됩니다.
+게스트를 켜려면 아래 네 쪽을 모두 갖춥니다. Kratos와 backend 중 한쪽만 바꾸면 게스트 생성·로그인이 실패하거나, 모든 회원 토큰이 `401`이 됩니다.
 
 | 어디 | 무엇 |
 |------|------|
-| backend | 환경 변수 `GUEST_ENABLED`, `KRATOS_HOOK_API_KEY`, `KRATOS_ADMIN_URL`, `KRATOS_PUBLIC_URL`, `TURNSTILE_SECRET_KEY` |
+| backend | 환경 변수 `GUEST_ENABLED`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_ADMIN_URL`, `KRATOS_PUBLIC_URL`, `TURNSTILE_SECRET_KEY` |
 | Kratos | 게스트 identity schema, JWT 클레임 매퍼의 `schema_id`, 로그인 훅, 설정 훅, backend가 닿는 admin API |
+| 인증 서버 | 훅 요청에 싣는 액세스 토큰. 회원 토큰과 같은 발급자가 발급한다 (1.3) |
 | Cloudflare Turnstile | 위젯(사이트 키는 클라이언트, 비밀 키는 backend). 게스트를 켜면 반드시 쓴다 |
 
 게스트를 켜도 회원 로그인의 Kratos 판정은 그대로입니다. Kratos가 훅으로 backend에 묻는 것은 게스트의 로그인과 설정 변경뿐입니다. 로그인·설정 요청 자체는 회원과 게스트 모두 backend의 `/auth` 프록시를 지납니다.
@@ -19,18 +20,22 @@
 | 변수 | 값 | 설명 |
 |------|----|------|
 | `GUEST_ENABLED` | `true` | 게스트 기능을 켠다. 기본 `false` |
-| `KRATOS_HOOK_API_KEY` | 무작위 값 (32자 이상 권장) | Kratos 훅 요청의 `X-Kratos-Hook-Key` 헤더와 같아야 한다 |
+| `KRATOS_HOOK_JWT_AUDIENCE` | 예: `kratos-hooks` | 훅 토큰의 `aud`에 있어야 하는 값. `OIDC_AUDIENCE`와 달라야 한다 (1.3) |
+| `KRATOS_HOOK_JWT_SUBJECTS` | 훅 호출용 클라이언트의 id | 훅 토큰의 `sub`로 받는 값. 여럿이면 콤마로 나눈다 (1.3) |
 | `KRATOS_ADMIN_URL` | 예: `http://127.0.0.1:4434` | backend가 게스트 identity를 만들고 지운다 |
 | `KRATOS_PUBLIC_URL` | 예: `http://127.0.0.1:4433` | `/auth` 프록시가 넘기는 곳. 게스트도 회원처럼 `/auth`로 로그인하고 JWT를 받는다 |
 | `TURNSTILE_SECRET_KEY` | Turnstile 위젯의 비밀 키 | 게스트 단계 요청의 `X-Turnstile-Token` 토큰을 확인한다 (1.1) |
 | `TURNSTILE_VERIFY_URL` | 기본 `https://challenges.cloudflare.com/turnstile/v0/siteverify` | 토큰 확인 주소. 보통 바꾸지 않는다 |
 | `KRATOS_GUEST_SCHEMA_ID` | `guest` (기본값) | Kratos의 게스트 identity schema id. 바꾸면 아래 Kratos 설정의 `'guest'`도 모두 바꾼다 |
 
-`GUEST_ENABLED=true`인데 `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_API_KEY`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY` 중 하나라도 비어 있으면 backend가 기동하지 않습니다.
+`GUEST_ENABLED=true`인데 `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE` 중 하나라도 비어 있으면 backend가 기동하지 않습니다.
+
+`KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같아도 backend가 기동하지 않습니다.
 
 ```bash
 GUEST_ENABLED=true
-KRATOS_HOOK_API_KEY=<무작위 값>
+KRATOS_HOOK_JWT_AUDIENCE=kratos-hooks
+KRATOS_HOOK_JWT_SUBJECTS=<훅 호출용 클라이언트의 id>
 KRATOS_PUBLIC_URL=http://127.0.0.1:4433
 KRATOS_ADMIN_URL=http://127.0.0.1:4434
 TURNSTILE_SECRET_KEY=<Turnstile 비밀 키>
@@ -59,9 +64,35 @@ backend는 `GUEST_ENABLED`와 상관없이 `schema_id` 클레임이 없는 토�
 
 - backend 앞에 프록시가 있으면 프록시가 `X-Forwarded-For`를 방문자 주소로 덮어쓰고, backend는 그 프록시의 요청만 받아야 합니다(`ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`, 또는 `TRUSTED_PROXY_IPS`·`PROXY_FORCE`). 설정은 [환경 변수](../getting-started/configuration.ko.md)와 [레이트 리밋](../development/rate-limit.ko.md)에 있습니다.
 - uvicorn의 `FORWARDED_ALLOW_IPS`를 `*`로 두면서 프록시를 거치지 않은 요청도 받으면, 요청이 적어 넣은 `X-Forwarded-For`가 그대로 방문자 주소가 됩니다.
-- `/internal/kratos/hooks/*`는 Kratos만 부릅니다. 앞단에서 밖으로 열지 않는 것을 권합니다.
-- `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`을 설정하면 backend는 `/health` 밖의 모든 요청에 그 헤더를 요구합니다. Kratos의 훅 요청도 같습니다. 훅 요청에 그 헤더가 없으면 backend가 `403`으로 답하고, Kratos는 게스트의 로그인과 설정 변경을 거절합니다(회원은 영향이 없다). 훅 요청이 그 헤더를 갖게 하려면 `web_hook`의 `headers`에 넣습니다(2.4).
+- `/internal/kratos/hooks/*`는 인증 서버의 Kratos가 backend의 공개 주소로 부릅니다. 앞단 프록시는 이 경로와 `Authorization` 헤더를 그대로 backend에 넘깁니다.
+- `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`을 설정하면 backend는 `/health` 밖의 모든 요청에 그 헤더를 요구합니다. 훅 요청도 같습니다.
+- 앞단 프록시가 모든 요청에 출처 헤더를 붙이면, 앞단을 거친 훅 요청은 출처 확인을 통과합니다.
+- 앞단을 거치지 않고 backend에 바로 온 훅 요청에 출처 헤더가 없으면 backend가 `403`으로 답하고, Kratos는 게스트의 로그인과 설정 변경을 거절합니다(회원은 영향이 없다). 이런 배치에서는 `web_hook`의 `headers`에 그 헤더를 넣습니다(2.4).
+- 요청 한도와 `PROXY_FORCE`는 `/internal/kratos/hooks/*`에 적용되지 않습니다. backend의 요청 한도는 `/v1`과 `/auth` 제출만 세고, `PROXY_FORCE`는 요청 한도가 방문자 주소를 구할 때만 확인합니다.
 - Kratos 공개 API와 admin API는 backend만 닿는 주소에 둡니다. 공개 API에 backend를 거치지 않고 닿을 수 있으면 `/auth` 프록시의 확인(요청 한도, 게스트 로그인·설정 제출의 Turnstile 등)이 적용되지 않습니다([`/auth` 프록시](../guides/auth-proxy.ko.md#kratos-공개-api를-backend-뒤에-두기)).
+
+### 1.3 훅 호출 확인
+
+Kratos의 훅 요청은 `Authorization: Bearer <JWT>`를 싣습니다. 토큰은 회원 토큰을 발급하는 인증 서버가 훅 호출용 클라이언트에 발급한 액세스 토큰입니다. 훅 요청에 토큰을 싣는 설정은 인증 서버 문서를 따릅니다.
+
+backend는 회원 토큰과 같은 발급자(`OIDC_ISSUER_URL`)와 서명 키(`OIDC_JWKS` 또는 discovery)로 훅 토큰을 검증합니다.
+
+훅 토큰의 `aud`에는 `KRATOS_HOOK_JWT_AUDIENCE`가 있어야 하고, `sub`는 `KRATOS_HOOK_JWT_SUBJECTS`의 값 중 하나여야 합니다.
+
+`KRATOS_HOOK_JWT_AUDIENCE`는 `OIDC_AUDIENCE`와 다른 값입니다. 그래서 훅 토큰으로는 `/v1`에서 로그인한 사용자가 되지 않고, 회원·게스트의 토큰은 훅 경로에서 `403`입니다.
+
+인증 서버는 훅 토큰의 `aud`에 `OIDC_AUDIENCE`를 함께 넣지 않습니다. 함께 넣은 토큰은 회원 경로에서도 검증을 통과합니다.
+
+| 요청 | 응답 |
+|------|------|
+| `GUEST_ENABLED=false` | `404` (토큰을 보지 않는다) |
+| 토큰이 없다 (`X-Kratos-Hook-Key`만 있는 요청도 같다) | `401` |
+| 서명, 발급자, 만료 시각이 맞지 않다 | `401` |
+| `aud`에 `KRATOS_HOOK_JWT_AUDIENCE`가 없거나, `sub`가 `KRATOS_HOOK_JWT_SUBJECTS`에 없다 | `403` |
+| backend가 discovery나 JWKS 주소에 닿지 않는다 (`OIDC_JWKS`를 쓰지 않는 배포) | `503` |
+| 토큰이 맞다 | 훅 판정. 허용은 `200` `{}`, 거절은 `403`과 Kratos 메시지(`messages`) |
+
+토큰 확인의 `401`·`403` 응답 본문에는 `messages`가 없습니다.
 
 ## 2. Kratos 설정
 
@@ -181,18 +212,13 @@ selfservice:
           hooks:
             - hook: web_hook
               config:
-                url: http://127.0.0.1:2614/internal/kratos/hooks/login
+                url: https://api.example.com/internal/kratos/hooks/login
                 method: POST
                 body: file:///etc/config/kratos/hook.login.jsonnet
                 response:
                   parse: true
-                auth:
-                  type: api_key
-                  config:
-                    name: X-Kratos-Hook-Key
-                    value: <KRATOS_HOOK_API_KEY와 같은 값>
-                    in: header
-                # backend가 ORIGIN_VERIFY_HEADER를 쓰는 배포에서만 넣는다
+                # Authorization: Bearer <훅 토큰>은 인증 서버가 싣는다 (1.3)
+                # 앞단을 거치지 않고 backend에 바로 닿고, backend가 ORIGIN_VERIFY_HEADER를 쓰는 배포에서만 넣는다
                 # headers:
                 #   X-Origin-Verify: <ORIGIN_VERIFY_SECRET과 같은 값>
             - hook: require_verified_address
@@ -211,10 +237,10 @@ function(ctx)
 - `error 'cancel'`: 게스트가 아닌 identity는 훅을 부르지 않는다. 회원 로그인은 `require_verified_address`가 지금과 같이 판정한다(미인증 회원은 `session_verified_address_required`와 `continue_with`의 인증 플로우)
 - backend는 게스트 행이 있고 리소스가 `OPEN`일 때만 게스트 로그인을 허용한다. 게스트가 아닌 요청이 오면 허용한다
 - `require_verified_address`: 순서대로 실행되므로 게스트 훅 뒤에 둔다. 게스트는 handle이 인증된 주소라 통과한다
-- `url`: Kratos에서 닿는 backend 주소(위 예는 같은 호스트의 backend). backend는 `/internal/kratos/hooks/login`에서 받는다
+- `url`: 인증 서버의 Kratos에서 닿는 backend 주소(위 예는 backend의 공개 주소). backend는 `/internal/kratos/hooks/login`에서 받는다
 - `response.parse: true`: backend의 `403` 응답이 로그인을 멈춘다. 이 값이 없으면 거절이 무시된다
-- `auth`: backend는 `X-Kratos-Hook-Key`가 `KRATOS_HOOK_API_KEY`와 다르면 `401`이고, Kratos는 그 로그인을 거절한다
-- `headers`: backend가 출처 확인(`ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`)을 쓰는 배포에서 훅 요청에 싣는 헤더다. 이름은 `ORIGIN_VERIFY_HEADER`의 값, 값은 `ORIGIN_VERIFY_SECRET`이다. 없으면 backend가 훅 요청을 `403`으로 거절한다(1.2). 출처 확인을 쓰지 않으면 넣지 않는다
+- `Authorization`: 인증 서버가 훅 토큰을 싣는다. 토큰이 없거나 맞지 않으면 backend가 `401`·`403`으로 답하고(1.3), Kratos는 그 로그인을 거절한다
+- `headers`: 훅 요청이 앞단 프록시를 거치지 않고 출처 확인(`ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`)을 쓰는 backend에 바로 닿을 때 싣는 헤더다. 이름은 `ORIGIN_VERIFY_HEADER`의 값, 값은 `ORIGIN_VERIFY_SECRET`이다. 없으면 backend가 훅 요청을 `403`으로 거절한다(1.2). 앞단을 거치거나 출처 확인을 쓰지 않으면 넣지 않는다
 - `'guest'`: `KRATOS_GUEST_SCHEMA_ID`와 같은 값
 
 ### 2.5 설정 훅
@@ -230,48 +256,30 @@ selfservice:
           hooks:
             - hook: web_hook
               config:
-                url: http://127.0.0.1:2614/internal/kratos/hooks/settings/profile
+                url: https://api.example.com/internal/kratos/hooks/settings/profile
                 method: POST
                 body: file:///etc/config/kratos/hook.settings.jsonnet
                 response:
                   parse: true
-                auth:
-                  type: api_key
-                  config:
-                    name: X-Kratos-Hook-Key
-                    value: <KRATOS_HOOK_API_KEY와 같은 값>
-                    in: header
         password:
           hooks:
             - hook: web_hook
               config:
-                url: http://127.0.0.1:2614/internal/kratos/hooks/settings/password
+                url: https://api.example.com/internal/kratos/hooks/settings/password
                 method: POST
                 body: file:///etc/config/kratos/hook.settings.jsonnet
                 response:
                   parse: true
-                auth:
-                  type: api_key
-                  config:
-                    name: X-Kratos-Hook-Key
-                    value: <KRATOS_HOOK_API_KEY와 같은 값>
-                    in: header
             - hook: revoke_active_sessions # 기존 훅을 그대로 둔다
         oidc:
           hooks:
             - hook: web_hook
               config:
-                url: http://127.0.0.1:2614/internal/kratos/hooks/settings/oidc
+                url: https://api.example.com/internal/kratos/hooks/settings/oidc
                 method: POST
                 body: file:///etc/config/kratos/hook.settings.jsonnet
                 response:
                   parse: true
-                auth:
-                  type: api_key
-                  config:
-                    name: X-Kratos-Hook-Key
-                    value: <KRATOS_HOOK_API_KEY와 같은 값>
-                    in: header
 ```
 
 훅 본문 (`dev/kratos/hook.settings.jsonnet`):
@@ -290,7 +298,7 @@ function(ctx)
 - backend는 게스트의 `profile` 변경 중 `handle`이 그대로이고 이름이 [정규형](../guides/guest.ko.md#이름과-비밀번호-규칙)이며 같은 리소스의 다른 게스트가 쓰지 않는 것만 허용하고, `password`·`oidc` 변경은 거절한다
 - 이름이 바뀌는 변경을 허용할 때 backend는 `guest.name`을 먼저 바꾼다. 이름 중복은 `guest` 테이블의 UNIQUE 제약이 막는다. 훅 판정은 Kratos를 부르지 않는다
 - 기존 `password` 훅(`revoke_active_sessions` 등)은 목록에 다시 적는다
-- 출처 확인을 쓰는 배포에서는 세 훅 모두 2.4처럼 `headers`를 넣는다
+- 세 훅 모두 2.4와 같이 인증 서버가 훅 토큰을 싣는다. `headers`가 필요한 배치도 2.4와 같다
 
 ### 2.6 admin API
 
@@ -302,19 +310,6 @@ backend가 `KRATOS_ADMIN_URL`로 admin API에 닿아야 합니다. backend가 �
 | `DELETE /admin/identities/{id}` | 게스트 폐기 |
 
 admin API는 backend 밖으로 열지 않습니다.
-
-### 2.7 훅 키를 환경 변수로 넣기
-
-설정 파일에 키를 적지 않으려면 Kratos 환경 변수로 덮습니다. 목록 항목은 0부터 센 위치로 적습니다(v26.2.0에서 로그인 훅으로 확인).
-
-```bash
-SELFSERVICE_FLOWS_LOGIN_AFTER_PASSWORD_HOOKS_0_CONFIG_AUTH_CONFIG_VALUE=<키>
-SELFSERVICE_FLOWS_SETTINGS_AFTER_PROFILE_HOOKS_0_CONFIG_AUTH_CONFIG_VALUE=<키>
-SELFSERVICE_FLOWS_SETTINGS_AFTER_PASSWORD_HOOKS_0_CONFIG_AUTH_CONFIG_VALUE=<키>
-SELFSERVICE_FLOWS_SETTINGS_AFTER_OIDC_HOOKS_0_CONFIG_AUTH_CONFIG_VALUE=<키>
-```
-
-저장소의 `dev/kratos/kratos.guest.yml`에 있는 키(`dev-only-kratos-hook-key`)는 로컬 전용입니다. 운영에서는 새 무작위 값을 씁니다.
 
 ## 3. 게스트를 끈 상태
 
@@ -332,7 +327,7 @@ SELFSERVICE_FLOWS_SETTINGS_AFTER_OIDC_HOOKS_0_CONFIG_AUTH_CONFIG_VALUE=<키>
 
 ## 4. 설정 후 확인
 
-`API`는 backend 주소, `KRATOS_PUBLIC`은 Kratos 공개 API 주소, `KEY`는 훅 키입니다. 4.3은 게스트를 받는 미팅이 하나 있어야 합니다. 회원으로 미팅을 만들고 공개 범위를 `public`으로 정한 뒤 `allow_guests`를 켜고, `RESOURCE_TYPE`은 `meeting`, `RESOURCE_ID`는 그 미팅 id로 둡니다([미팅 가이드의 게스트 계정](../guides/meeting.ko.md#게스트-계정)). JSON은 `python3`로 읽습니다. backend가 출처 확인을 쓰고 `API`가 앞단 프록시를 거치지 않는 주소면, backend로 보내는 `curl`마다 `-H "<ORIGIN_VERIFY_HEADER의 값>: <ORIGIN_VERIFY_SECRET>"`을 더합니다(없으면 `403`).
+`API`는 backend 주소, `KRATOS_PUBLIC`은 Kratos 공개 API 주소, `HOOK_JWT`는 인증 서버에서 훅 호출용 클라이언트로 받은 토큰입니다. 4.3은 게스트를 받는 미팅이 하나 있어야 합니다. 회원으로 미팅을 만들고 공개 범위를 `public`으로 정한 뒤 `allow_guests`를 켜고, `RESOURCE_TYPE`은 `meeting`, `RESOURCE_ID`는 그 미팅 id로 둡니다([미팅 가이드의 게스트 계정](../guides/meeting.ko.md#게스트-계정)). JSON은 `python3`로 읽습니다. backend가 출처 확인을 쓰고 `API`가 앞단 프록시를 거치지 않는 주소면, backend로 보내는 `curl`마다 `-H "<ORIGIN_VERIFY_HEADER의 값>: <ORIGIN_VERIFY_SECRET>"`을 더합니다(없으면 `403`).
 
 ### 4.1 Kratos가 게스트 schema를 안다
 
@@ -341,16 +336,17 @@ curl -s "$KRATOS_PUBLIC/schemas" | python3 -c 'import json,sys; print(*[s["id"] 
 # default guest
 ```
 
-### 4.2 훅 엔드포인트와 키
+### 4.2 훅 엔드포인트와 토큰
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/internal/kratos/hooks/login" \
   -H 'content-type: application/json' -d '{"identity_id":"x","schema_id":"default"}'
-# 401 (키 없음). 404면 GUEST_ENABLED가 꺼져 있다
+# 401 (토큰 없음). 404면 GUEST_ENABLED가 꺼져 있다
 
-curl -s -w ' %{http_code}\n' -X POST "$API/internal/kratos/hooks/login" -H "X-Kratos-Hook-Key: $KEY" \
+curl -s -w ' %{http_code}\n' -X POST "$API/internal/kratos/hooks/login" -H "Authorization: Bearer $HOOK_JWT" \
   -H 'content-type: application/json' -d '{"identity_id":"x","schema_id":"default"}'
 # {} 200
+# 403이면 토큰의 aud나 sub가 KRATOS_HOOK_JWT_AUDIENCE·KRATOS_HOOK_JWT_SUBJECTS와 다르다
 ```
 
 ### 4.3 생성, 로그인, JWT
@@ -391,7 +387,7 @@ curl -s -o /dev/null -w '%{http_code}\n' "$API/v1/meetings/$RESOURCE_ID" -H "Aut
 - 생성이 `503`이면 backend가 Turnstile 확인 주소나 Kratos admin API에 닿지 않는 것입니다. backend 로그를 봅니다.
 - 생성이 `409` `ConsentVersionMismatchError`면 `consent.version`이 backend의 `CONSENT_VERSION`과 다른 것입니다. 이름 찾기 응답의 `consent_version`을 보냅니다.
 - 로그인이 `403` `guest_verification_failed`면 `X-Turnstile-Token` 헤더가 없거나, Turnstile이 토큰을 받지 않았거나, 이미 쓴 토큰입니다.
-- 로그인이 `400`이고 메시지 `id`가 `4000001`이면 로그인 훅이 거절한 것입니다. 훅 URL과 키를 확인합니다(4.2).
+- 로그인이 `400`이고 메시지 `id`가 `4000001`이면 로그인 훅이 거절한 것입니다. 훅 URL과 훅 토큰을 확인합니다(4.2).
 
 ### 4.4 회원
 
@@ -414,7 +410,8 @@ curl -s -o /dev/null -w '%{http_code}\n' "$API/auth/sessions/whoami" -H "X-Sessi
 |------|------|
 | Kratos가 로그인 훅 URL에 닿지 않는다 | Kratos는 세 번 시도(약 3초)한 뒤 그 게스트의 로그인을 거절한다. 회원은 인증 여부와 상관없이 게스트가 없을 때와 같다(훅을 부르지 않는다) |
 | Kratos가 설정 훅 URL에 닿지 않는다 | 게스트의 설정 변경이 거절된다. 회원 설정은 영향이 없다 |
-| 훅 키가 다르다 | backend가 `401`을 돌려주고 Kratos는 위와 같이 게스트 로그인·설정 변경을 거절한다 |
+| 훅 요청에 토큰이 없거나, 토큰의 서명·발급자·만료 시각이 맞지 않다 | backend가 `401`을 돌려주고 Kratos는 위와 같이 게스트 로그인·설정 변경을 거절한다 |
+| 훅 토큰의 `aud`나 `sub`가 backend 설정과 다르다 | backend가 `403`을 돌려주고 Kratos는 위와 같이 게스트 로그인·설정 변경을 거절한다 |
 | backend가 출처 확인을 쓰는데 훅 요청에 그 헤더가 없다 | backend가 훅 요청을 `403`으로 거절하고(로그에 `Origin verification failed`), Kratos는 위와 같이 게스트 로그인·설정 변경을 거절한다. 회원은 영향이 없다 |
 | backend가 Kratos admin API에 닿지 않는다 | 게스트 생성이 `503`이고 게스트를 만들지 않는다. 게스트 폐기는 게스트 행만 지우고 identity 삭제 실패를 로그에 남긴다. 행이 없는 게스트 identity는 로그인할 수 없다. 이름 찾기는 Kratos를 부르지 않아 그대로 된다 |
 | backend가 Kratos 공개 API에 닿지 않는다 | `/auth` 요청이 `502`다. 회원과 게스트 모두 로그인하거나 JWT를 받을 수 없다 |
@@ -432,8 +429,11 @@ backend는 `compose.kratos.yaml`의 환경 변수에 다음을 더해 `0.0.0.0:2
 ```bash
 GUEST_ENABLED=true
 KRATOS_ADMIN_URL=http://127.0.0.1:4434
-KRATOS_HOOK_API_KEY=dev-only-kratos-hook-key
+KRATOS_HOOK_JWT_AUDIENCE=kratos-hooks
+KRATOS_HOOK_JWT_SUBJECTS=<훅 호출용 클라이언트의 id>
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 ```
+
+저장소의 로컬 Kratos 설정(`dev/kratos/kratos.guest.yml`)은 훅 요청에 `X-Kratos-Hook-Key`만 싣고 훅 토큰을 싣지 않습니다. 이 설정으로는 backend가 훅 요청을 `401`로 거절해 게스트 로그인과 설정 변경이 실패합니다. 게스트 로그인까지 확인하려면 훅 토큰을 싣는 인증 서버를 함께 띄웁니다.
 
 게스트는 `allow_guests`를 켠 `public` 미팅에서 만들 수 있습니다. 그 밖의 리소스에서는 이름 찾기와 생성이 `403`입니다.

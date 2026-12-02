@@ -97,9 +97,10 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | JWKS 캐시 TTL | `3600` |
 | `KRATOS_PUBLIC_URL` | `/auth/*`를 프록시할 Kratos 공개 API 주소. 비우면 `/auth/*`는 404 | - |
 | `KRATOS_ADMIN_URL` | Kratos admin API 주소. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
-| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_API_KEY`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`가 없을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 계정 설정](../deployment/kratos-guest.ko.md)) | `False` |
+| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE`가 없거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 계정 설정](../deployment/kratos-guest.ko.md)) | `False` |
 | `KRATOS_GUEST_SCHEMA_ID` | Kratos의 게스트 identity schema id. 토큰의 `schema_id`가 이 값이면 게스트 | `guest` |
-| `KRATOS_HOOK_API_KEY` | Kratos web_hook이 `X-Kratos-Hook-Key` 헤더로 보내는 값. `/internal/kratos/hooks/*`는 이 값이 맞아야 응답한다 | - |
+| `KRATOS_HOOK_JWT_AUDIENCE` | Kratos 훅 요청의 `Authorization: Bearer` 토큰의 `aud`에 있어야 하는 값. 토큰의 발급자·서명 키는 회원 토큰과 같다. `OIDC_AUDIENCE`와 달라야 한다 ([훅 호출 확인](../deployment/kratos-guest.ko.md#13-훅-호출-확인)) | - |
+| `KRATOS_HOOK_JWT_SUBJECTS` | 그 토큰의 `sub`로 받는 값(훅 호출용 클라이언트 id). 여럿이면 콤마로 나눈다 | - |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile 위젯의 비밀 키. 게스트 단계(이름 찾기, 생성, 자기 삭제, 게스트 로그인 제출, 게스트 세션의 설정 제출)의 `X-Turnstile-Token` 헤더를 확인한다. Cloudflare 테스트 키로는 토큰을 한 번만 받는 기록을 하지 않는다. `GUEST_ENABLED=true`면 필수 | - |
 | `TURNSTILE_VERIFY_URL` | Turnstile 토큰 확인 주소 | `https://challenges.cloudflare.com/turnstile/v0/siteverify` |
 | `ACCOUNT_DELETION_GRACE_DAYS` | 탈퇴 신청 뒤 파기까지의 유예 기간(일) | `3` |
