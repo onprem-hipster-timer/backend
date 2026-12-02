@@ -23,7 +23,7 @@ import app.core.config as app_config
 from app.core.auth import CurrentUser
 from app.crud import user_profile as crud
 from app.domain.consent import service as consent_service
-from app.domain.consent.schema.dto import ConsentCreate
+from app.domain.consent.schema.dto import ConsentCreate, ConsentNoticeSeenCreate
 from app.domain.user.exceptions import AccountDeletedError
 from app.domain.user.model import UserProfile
 from app.models.base import utc_now_naive
@@ -143,6 +143,14 @@ class UserProfileService:
             raise AccountDeletedError()
         consent_service.record_consent(self.session, self.current_user.sub, data)
         return self.sync_from_current_user()
+
+    def record_notice_seen(self, data: ConsentNoticeSeenCreate) -> None:
+        """다음 약관 예고를 확인한 기록. 예고한 버전이 아니면 ConsentNoticeVersionMismatchError, 파기한 계정이면
+        AccountDeletedError. 커밋할 때까지 프로필 행을 잠근다(파기는 그동안 기다린다)."""
+        crud.get_by_sub(self.session, self.current_user.sub, for_update=True)
+        if account_state(self.session, self.current_user.sub) == AccountState.DELETED:
+            raise AccountDeletedError()
+        consent_service.record_notice_seen(self.session, self.current_user.sub, data)
 
     def request_deletion(self) -> tuple[UserProfile, bool]:
         """탈퇴 신청(휴면). 이미 신청했으면 처음 시각을 유지한다. 새로 신청했으면 True."""

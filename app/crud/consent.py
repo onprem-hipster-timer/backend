@@ -9,7 +9,7 @@ from typing import Iterable
 from sqlalchemy import delete, update
 from sqlmodel import Session
 
-from app.models.consent import Consent
+from app.models.consent import Consent, ConsentAnnouncement, ConsentNoticeSeen
 
 
 def get_consent(session: Session, sub: str, version: str) -> Consent | None:
@@ -43,7 +43,30 @@ def set_analytics(session: Session, consent: Consent, value: bool, at: datetime)
 
 
 def delete_consents(session: Session, subs: Iterable[str]) -> None:
-    """subs의 동의 기록을 모든 버전에 걸쳐 지운다 (commit 없음)"""
+    """subs의 동의 기록과 예고 확인 기록을 모든 버전에 걸쳐 지운다 (commit 없음)"""
     subs = list(subs)
     if subs:
         session.execute(delete(Consent).where(Consent.sub.in_(subs)))
+        session.execute(delete(ConsentNoticeSeen).where(ConsentNoticeSeen.sub.in_(subs)))
+
+
+def get_announcement(session: Session, version: str, digest: str) -> ConsentAnnouncement | None:
+    return session.get(ConsentAnnouncement, (version, digest))
+
+
+def create_announcement(session: Session, announcement: ConsentAnnouncement) -> ConsentAnnouncement:
+    session.add(announcement)
+    session.flush()
+    session.refresh(announcement)
+    return announcement
+
+
+def get_notice_seen(session: Session, sub: str, version: str, digest: str) -> ConsentNoticeSeen | None:
+    return session.get(ConsentNoticeSeen, (sub, version, digest))
+
+
+def create_notice_seen(session: Session, seen: ConsentNoticeSeen) -> ConsentNoticeSeen:
+    session.add(seen)
+    session.flush()
+    session.refresh(seen)
+    return seen

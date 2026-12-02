@@ -18,6 +18,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2026.12.02-109fe82] - 2026-12-02
+
+### Added
+
+- **Announcing the next terms**: `CONSENT_NEXT_VERSION` and `CONSENT_NEXT_EFFECTIVE_AT` (ISO-8601 with a time zone offset) announce the next terms version, with optional `CONSENT_NEXT_URL` (http(s) only), `CONSENT_NEXT_MESSAGE` (up to 1000 characters, passed through as written) and `CONSENT_NEXT_REQUIRES_RECONSENT` (default `true`). With `requires_reconsent`, the version members and guests must consent to switches from `CONSENT_VERSION` to `CONSENT_NEXT_VERSION` at the effective time without a redeploy: `consent_version` changes, consenting to the old version returns 409, and with `CONSENT_ENFORCED` users who consented only to the old version get 428 until they consent again (REST, GraphQL and guest routes). Before the effective time, consenting to the announced version returns 409. Without `requires_reconsent` nobody is blocked and `consent_version` stays. Without `CONSENT_NEXT_*` nothing changes. Setting only one of version and time, a time without a time zone or given as a number, the same version as `CONSENT_VERSION`, a URL that is not http(s) or contains whitespace or control characters, or a URL or message without a version fails startup; empty and whitespace-only values count as unset, and surrounding whitespace is removed from the version and URL. Configuration: `docs/getting-started/configuration.ko.md`.
+- **`consent_notice` in profile and guest consent responses**: `GET /v1/users/me` and every response shaped like it, and `GET /v1/guests/me/consent`, return `consent_notice` (`version`, `effective_at` in UTC, `url`, `requires_reconsent`, `message`, `in_effect`, `seen_at`) while a next version is announced, and `null` otherwise. For members, `seen_at` is when they first saw the current notice content; it is always `null` for guests. Docs: `docs/api/rest-api.ko.md`, `docs/guides/guest.ko.md`.
+- **Announcement record**: the first startup with an announcement stores its content and that time in `consent_announcement` (one row per version and content; migration `39038739a1ae`). Restarting or starting several instances with the same content keeps the first row; changing the content for the same version adds a row and keeps the earlier one.
+- **Notice seen record**: `PUT /v1/users/me/consent-notice` with `{"version": "<consent_notice.version>"}` records when the member first saw the current announcement content in `consent_notice_seen` (one row per member, version and content digest, the same digest as `consent_announcement`; migration `322be7808d56`) and returns 204, after which the profile's `consent_notice.seen_at` is that time. Sending it again keeps the first time. When the operator changes the content for the same version, `seen_at` is `null` again and confirming again adds a row, keeping the earlier one; a version other than the announced one, or no announcement, returns 409 `ConsentNoticeVersionMismatchError`. Members who still have to consent can call it, and purging an account deletes its records.
+- **Guest consent status**: `GET /v1/guests/me/consent` (guest JWT; no Turnstile token) returns `consent_version` (the version the guest must consent to now), `consent_required` (`true` until the guest consents to that version) and `consent_notice` (`seen_at` always `null`), with the same meaning as the fields of `GET /v1/users/me`. Guests that have not consented can call it; a guest whose guest row no longer exists gets 403 `GuestAccessDeniedError`, and member tokens get 403. Docs: `docs/guides/guest.ko.md`.
+
+### Changed
+
+- **Guests consent after signing in (breaking)**: guests follow the members' order: create the account, sign in, then read `GET /v1/guests/me/consent` and send `PUT /v1/guests/me/consent`. `POST /v1/guests` no longer takes `consent` and records no consent; a `consent` sent anyway is ignored like other unknown fields and no longer returns 422 or 409. `POST /v1/guests/lookup` returns only `handle` (`consent_version` and `consent_notice` are removed). With `CONSENT_ENFORCED`, a newly created guest gets 428 `ConsentRequiredError` on guest routes other than `GET`/`PUT /v1/guests/me/consent` and `DELETE /v1/guests/me` until it consents. Existing guests and their consent records are unchanged. Docs: `docs/guides/guest.ko.md`, `docs/api/rest-api.ko.md`.
+
+---
+
 ## [v2026.11.18-2062a11] - 2026-11-18
 
 ### Changed
@@ -559,7 +575,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...HEAD
+[v2026.12.02-109fe82]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...v2026.12.02-109fe82
 [v2026.11.18-2062a11]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.17-888f3e5...v2026.11.18-2062a11
 [v2026.11.17-888f3e5]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.16-6e39e06...v2026.11.17-888f3e5
 [v2026.11.16-6e39e06]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.15-da99ae8...v2026.11.16-6e39e06

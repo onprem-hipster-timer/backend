@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Optional
 
 from app.core.base_model import CustomModel
+from app.domain.consent.schema.dto import ConsentNoticeRead
 
 
 class MyProfileRead(CustomModel):
@@ -23,3 +24,4 @@ class MyProfileRead(CustomModel):
     # consent_version 동의와 함께 고른 사용성 분석 동의(선택). 고르지 않았거나 consent_version에 동의하지 않았으면 null
     analytics_consent: Optional[bool] = None
     analytics_consent_updated_at: Optional[datetime] = None  # analytics_consent를 마지막으로 정한 시각
+    consent_notice: Optional[ConsentNoticeRead] = None  # 예고한 다음 약관과 이 회원의 확인 시각. 예고가 없으면 null
