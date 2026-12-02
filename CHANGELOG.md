@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.02-109fe82] - 2026-12-02
+
 ### Added
 
 - **Announcing the next terms**: `CONSENT_NEXT_VERSION` and `CONSENT_NEXT_EFFECTIVE_AT` (ISO-8601 with a time zone offset) announce the next terms version, with optional `CONSENT_NEXT_URL` (http(s) only), `CONSENT_NEXT_MESSAGE` (up to 1000 characters, passed through as written) and `CONSENT_NEXT_REQUIRES_RECONSENT` (default `true`). With `requires_reconsent`, the version members and guests must consent to switches from `CONSENT_VERSION` to `CONSENT_NEXT_VERSION` at the effective time without a redeploy: `consent_version` changes, consenting to the old version returns 409, and with `CONSENT_ENFORCED` users who consented only to the old version get 428 until they consent again (REST, GraphQL and guest routes). Before the effective time, consenting to the announced version returns 409. Without `requires_reconsent` nobody is blocked and `consent_version` stays. Without `CONSENT_NEXT_*` nothing changes. Setting only one of version and time, a time without a time zone or given as a number, the same version as `CONSENT_VERSION`, a URL that is not http(s) or contains whitespace or control characters, or a URL or message without a version fails startup; empty and whitespace-only values count as unset, and surrounding whitespace is removed from the version and URL. Configuration: `docs/getting-started/configuration.ko.md`.
@@ -562,7 +568,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...HEAD
+[v2026.12.02-109fe82]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...v2026.12.02-109fe82
 [v2026.11.18-2062a11]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.17-888f3e5...v2026.11.18-2062a11
 [v2026.11.17-888f3e5]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.16-6e39e06...v2026.11.17-888f3e5
 [v2026.11.16-6e39e06]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.15-da99ae8...v2026.11.16-6e39e06
