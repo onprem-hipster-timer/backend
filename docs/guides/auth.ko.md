@@ -1,182 +1,151 @@
-# 인증 가이드 (Ory Kratos)
+# 인증 가이드
 
-이 서비스의 인증은 [Ory Kratos](https://www.ory.sh/kratos/)(v26.2.0)가 맡습니다. 계정, 비밀번호, 이메일 인증, 세션, JWT 서명이 모두 Kratos의 일이고, backend는 Kratos 앞의 통로(`/auth/*`)가 되어 주고 Kratos가 서명한 JWT를 검증합니다. 이 문서는 그 구조, Kratos의 계정 흐름과 설정, backend의 토큰 검증을 설명합니다.
+backend는 OIDC Resource Server입니다. 계정, 로그인, 토큰 발급은 [인증 서버](https://onprem-hipster-timer.github.io/auth/)가 맡고, backend는 인증 서버가 발급한 JWT 액세스 토큰을 검증합니다.
 
-## 1. Kratos 기반 인증 구조
-
-
-```mermaid
-flowchart TB
-    FE["클라이언트"]
-    PX["backend<br/>/auth/* 프록시"]
-    API["backend<br/>/v1/* · GraphQL · WebSocket"]
-    KR["Kratos<br/>(계정 · 비밀번호 · 세션 · JWT 서명)"]
-    JW["OIDC_JWKS<br/>(공개 키)"]
-
-    FE -->|"로그인 · 가입 · 세션 → JWT"| PX
-    PX --> KR
-    FE -->|"Authorization: Bearer JWT"| API
-    API -.->|"서명 검증"| JW
-
-    classDef backend stroke-width:3px
-    class PX,API,JW backend
-```
-
-### Kratos가 맡는 것과 backend가 맡는 것
-
-| 일 | Kratos | backend |
-|----|--------|---------|
-| 계정(identity)과 비밀번호 저장 | 한다 | 저장하지 않는다 |
-| 가입, 이메일 인증, 로그인, 비밀번호 복구, Google 로그인 | 플로우를 처리한다 | `/auth/*`로 넘기고, 넘기기 전에 일부 제출을 거른다([`/auth` 프록시](auth-proxy.ko.md)) |
-| 세션 | 만들고 끝낸다 (세션 토큰) | 저장하지 않는다 |
-| JWT | 세션에서 만들어 서명한다 | 서명과 `iss`·`aud`·`exp`를 `OIDC_JWKS`로 검증한다. 요청마다 Kratos에 묻지 않는다 |
-| 메일 발송 | 인증·복구 코드 메일을 만든다 | 메일 잡 실행을 요청한다 |
-| 사용자 데이터 | 없다 | `owner_id`(JWT의 `sub`)로 격리해 저장한다 |
-| 표시 프로필(이름, 아바타) | 원본 (traits) | JWT 클레임으로 받아 `UserProfile`에 맞춘다 |
-| 회원 탈퇴 | 세션과 identity가 지워진다 | admin API로 지우기를 요청하고 데이터를 파기한다 |
-| [게스트 계정](guest.ko.md) | 게스트 schema의 identity와 세션 | 리소스와의 연결, 접근 판정, Kratos 훅 응답 |
-
-- Kratos는 backend 옆에서만 닿습니다. 밖에서 Kratos에 닿는 길은 backend의 `/auth/*` 하나입니다.
-- 쿠키는 쓰지 않습니다. 클라이언트는 Kratos의 API 플로우로 **세션 토큰**을 받고, 세션 토큰으로 **JWT**를 받습니다.
-- 로그인은 이메일 인증을 마친 계정만 됩니다(Kratos `require_verified_address`).
-
-### 로그인에서 API 요청까지
-
+## 1. 인증 구조
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant FE as 클라이언트
-    participant PX as backend<br/>/auth 프록시
-    participant KR as Kratos
-    participant API as backend API
+    participant AU as 인증 서버
+    participant API as backend
 
-    FE->>PX: GET /auth/self-service/<br/>login/api
-    PX->>KR: 넘김
-    KR-->>FE: flow id
-    FE->>PX: POST /auth/self-service/<br/>login?flow=…<br/>(이메일, 비밀번호)
-    PX->>KR: 넘김
-    KR-->>FE: session_token
-    FE->>PX: GET /auth/sessions/whoami<br/>?tokenize_as=api<br/>+ X-Session-Token
-    PX->>KR: 넘김
-    KR-->>FE: JWT (tokenized)
+    FE->>AU: 로그인 (인가 코드 Flow)
+    AU-->>FE: 액세스 토큰 (JWT)
     FE->>API: API 요청<br/>+ Authorization: Bearer JWT
-    API->>API: 서명 · iss · aud · exp 검증<br/>(OIDC_JWKS)
+    API->>AU: discovery · jwks_uri<br/>(캐시)
+    API->>API: 서명 · iss · aud · exp ·<br/>sub · schema_id 검증
     API-->>FE: 응답
 ```
 
-- 세션 토큰은 Kratos 세션을 가리키고(기본 수명 720시간), JWT는 세션에서 만든 짧은 수명의 토큰입니다(Kratos tokenizer `ttl`, 기본 10분).
-- JWT가 만료되면 클라이언트가 7번을 다시 불러 새 JWT를 받습니다. 리프레시 토큰은 없습니다.
-- 가입, 이메일 인증, 비밀번호 복구, Google 로그인도 같은 방식으로 `/auth/*`의 Kratos 플로우를 씁니다.
+| 일 | 인증 서버 | backend |
+|----|-----------|---------|
+| 계정, 비밀번호, 이메일 인증, 로그인, 세션 | 맡는다 | 저장하지 않는다 |
+| 액세스 토큰 발급과 갱신 | 서명해 발급한다 | 서명과 클레임을 검증한다 |
+| 사용자 데이터 | 없다 | `owner_id`(JWT의 `sub`)로 격리해 저장한다 |
+| 표시 프로필(이름, 아바타) | 원본 (계정 정보) | JWT 클레임으로 받아 `UserProfile`에 맞춘다 |
+| 회원 탈퇴 | 세션과 계정이 지워진다 | [Kratos admin API](#kratos-admin-api)로 세션 만료와 계정 삭제를 요청하고 데이터를 파기한다 |
+| [게스트 계정](guest.ko.md) | 게스트 계정의 로그인 | admin API로 게스트 계정을 만들고 지운다. 리소스와의 연결, 접근 판정, Kratos 훅 응답 |
+
+인증 서버의 설치와 연동은 인증 서버 문서에 있습니다.
+
+| 할 일 | 인증 서버 문서 |
+|-------|----------------|
+| 인증 서버 설치 | [설치](https://onprem-hipster-timer.github.io/auth/start/install/) |
+| 운영 중인 Kratos의 계정 이전 | [기존 Kratos 이전](https://onprem-hipster-timer.github.io/auth/start/migration/) |
+| backend가 맞출 issuer, audience, 클레임 | [애플리케이션 서버](https://onprem-hipster-timer.github.io/auth/integrate/server/) |
+| 앱의 로그인, 토큰 갱신, 로그아웃 | [클라이언트 앱](https://onprem-hipster-timer.github.io/auth/integrate/client/) |
+| 앱 클라이언트 등록 | [클라이언트 등록](https://onprem-hipster-timer.github.io/auth/integrate/registration/) |
+| 로그인 순서 | [로그인](https://onprem-hipster-timer.github.io/auth/flow/login/) |
+| 토큰에 든 클레임 | [토큰 클레임](https://onprem-hipster-timer.github.io/auth/features/clients/#토큰-클레임) |
 
 ### 용어
 
 | 용어 | 설명 |
 |------|------|
-| **Kratos** | 계정·세션을 맡는 identity 서버. backend 옆에서만 닿는다 |
-| **세션 토큰** | Kratos API 플로우 로그인의 결과(`ory_st_…`). `/auth/*` 요청의 `X-Session-Token` 헤더로 보낸다 |
-| **JWT** | 세션 토큰으로 받은 토큰(`whoami?tokenize_as=api`의 `tokenized`). API 요청의 `Authorization: Bearer`로 보낸다 |
-| **JWKS** | JWT 서명 검증에 쓰는 공개 키 (`OIDC_JWKS`) |
+| **인증 서버** | 계정, 로그인, 토큰 발급을 맡는 서버 |
+| **issuer** | 토큰의 `iss`. 인증 서버의 공개 주소 뒤에 `/`를 붙인 값 |
+| **audience** | 토큰의 `aud`에 있어야 하는 값. 앱 클라이언트를 등록할 때 정한다 |
+| **액세스 토큰** | 인증 서버가 발급한 JWT. API 요청의 `Authorization: Bearer`로 보낸다 |
+| **JWKS** | JWT 서명 검증에 쓰는 공개 키. issuer의 discovery 문서가 가리키는 `jwks_uri`에서 받는다 |
 | **sub claim** | JWT 내 사용자 고유 식별자(Kratos identity id), 데이터 소유권(owner_id)에 사용 |
 | **schema_id claim** | Kratos identity schema id. 회원과 [게스트 계정](guest.ko.md)을 가린다. 모든 토큰에 있어야 하고, 없으면 `401`이다 |
 
 ---
 
-## 2. 계정 흐름 (Kratos 플로우)
-
-모든 흐름은 `/auth/*`로 Kratos의 API 플로우를 부릅니다. 플로우를 만들고(`GET …/api`), 받은 `flow` id로 제출합니다(`POST …?flow=<id>`).
-
-| 흐름 | 호출 | 결과 |
-|------|------|------|
-| 가입 | `GET /auth/self-service/registration/api` → `POST /auth/self-service/registration?flow=…` (`method: password`, `password`, `traits.email`, `traits.name`) | identity가 생기고 인증 코드 메일이 간다. 세션은 생기지 않는다 |
-| 이메일 인증 | `GET /auth/self-service/verification/api` → `POST …/verification?flow=…` (`method: code`, `email`로 코드 요청 → `code`로 제출) | 주소가 인증됨이 된다 |
-| 로그인 | `GET /auth/self-service/login/api` → `POST …/login?flow=…` (`method: password`, `identifier`, `password`) | `session_token`. 이메일 인증 전이면 `400`과 인증 플로우 정보 |
-| JWT 받기·갱신 | `GET /auth/sessions/whoami?tokenize_as=api` + `X-Session-Token` | `tokenized`가 JWT. 세션이 끝났으면 `401` |
-| 로그아웃 | `DELETE /auth/self-service/logout/api` (`session_token`) | 세션이 끝난다. 이미 받은 JWT는 만료까지 유효하다 |
-| 비밀번호 복구 | `GET /auth/self-service/recovery/api` → `POST …/recovery?flow=…` (`method: code`, `email` → `code`) → `POST /auth/self-service/settings?flow=…` (`method: password`) | 복구 코드로 만든 세션에서만 비밀번호를 바꿀 수 있다. 기존 세션은 모두 끝난다 |
-| Google 로그인 | 로그인·가입 플로우에 `method: oidc`, `provider: google` | Google이 인증해 준 이메일만 쓴다. 처음이면 가입으로 이어지고 세션이 생긴다 |
-| 회원 탈퇴 | `POST /v1/users/me/deletion` (backend) | 계정이 휴면이 되고 Kratos 세션이 모두 끝난다. 유예 기간 뒤 데이터와 identity가 지워진다 |
-
-- 설정 플로우(`/auth/self-service/settings`)로 이메일을 바꾸거나 소셜 계정을 연결하는 제출은 프록시가 넘기지 않습니다.
-- 프록시가 제출을 거르는 규칙과 요청 한도는 [`/auth` 프록시](auth-proxy.ko.md)에 있습니다.
-
----
-
-## 3. Kratos 설정
-
-저장소의 로컬 설정은 `dev/kratos/kratos.yml`이고 `compose.kratos.yaml`이 그 설정으로 Kratos를 띄웁니다. 운영에서도 아래 값이 backend와 맞아야 합니다([프로덕션 배포](../deployment/production.ko.md)).
-
-| Kratos 설정 | 로컬 값 | backend와의 관계 |
-|-------------|---------|------------------|
-| `serve.public.base_url` | `http://localhost:2614/auth/` | backend의 `/auth/` 주소. JWT의 `iss`가 되고 `OIDC_ISSUER_URL`과 같아야 한다 |
-| `serve.public.cors.enabled` | `false` | CORS는 backend가 응답한다 (`CORS_ALLOWED_ORIGINS`) |
-| `serve.admin` | `127.0.0.1:4434` | backend만 닿는다 (`KRATOS_ADMIN_URL`) |
-| `selfservice.methods` | `password`, `code` 켬. `oidc`(Google)는 설정했을 때만 | `code`는 인증·복구 코드에 쓴다 |
-| `selfservice.flows.login.after.password.hooks` | `require_verified_address` | 이메일 인증 전에는 로그인할 수 없다 |
-| `selfservice.flows.registration.after.password.hooks` | `show_verification_ui` | 가입 직후 세션을 주지 않고 인증으로 보낸다 |
-| `selfservice.flows.verification.use`, `recovery.use` | `code` | 링크가 아니라 코드로 확인한다 |
-| `selfservice.flows.settings.after.password.hooks`, `recovery.after.hooks` | `revoke_active_sessions` | 비밀번호를 바꾸거나 복구하면 기존 세션이 끝난다 |
-| `session.lifespan` | `720h` | 세션 토큰의 수명 |
-| `session.whoami.tokenizer.templates.api.ttl` | `10m` | JWT의 수명. 클라이언트가 이 주기로 다시 받는다 |
-| `session.whoami.tokenizer.templates.api.jwks_url` | 서명 키 (비밀) | 그 공개 키가 backend의 `OIDC_JWKS`다 |
-| `session.whoami.tokenizer.templates.api.claims_mapper_url` | `api-jwt.claims.jsonnet` | JWT에 `aud`(= `OIDC_AUDIENCE`), `schema_id`, `email`, `email_verified`, `name`을 넣는다. `schema_id`는 모든 identity에 넣어야 한다(없으면 backend가 `401`) |
-| `identity.schemas` | `default` (`identity.schema.json`) | traits는 `email`(로그인 식별자, 인증·복구 주소)과 `name` |
-| `courier.smtp` | 로컬 mailpit | 인증·복구 코드 메일 |
-
-- 템플릿 이름 `api`는 클라이언트가 `tokenize_as=api`로 고르는 이름입니다.
-- 게스트 계정을 켜면 게스트 schema와 훅이 더해집니다([게스트 계정 설정 (Kratos)](../deployment/kratos-guest.ko.md)).
-
----
-
-## 4. backend 설정
-
-### 환경변수 목록
+## 2. backend 설정
 
 | 환경변수 | 필수 | 기본값 | 설명 |
 |----------|------|--------|------|
 | `OIDC_ENABLED` | O | `true` | 인증 활성화 여부 |
-| `OIDC_ISSUER_URL` | O | - | JWT의 `iss`. Kratos tokenizer가 넣는 값으로, backend의 `/auth/` 주소다 (예: `https://api.example.com/auth/`) |
-| `OIDC_AUDIENCE` | O | - | JWT의 `aud`. Kratos 클레임 매퍼가 넣는 값과 같아야 한다 (예: `https://api.example.com`) |
-| `OIDC_JWKS` | O (Kratos) | - | Kratos가 JWT 서명에 쓰는 키의 공개 JWKS JSON. 비밀 키 성분이 있으면 기동하지 않는다 |
-| `KRATOS_PUBLIC_URL` | O (Kratos) | - | `/auth/*`를 넘길 Kratos 공개 API 주소. 비우면 `/auth/*`는 404 |
-| `KRATOS_ADMIN_URL` | X | - | 회원 탈퇴의 세션 폐기·identity 삭제, 게스트 identity 생성·삭제 |
-| `OIDC_JWKS_CACHE_TTL_SECONDS` | X | `3600` | JWKS 캐시 TTL (초) |
+| `OIDC_ISSUER_URL` | O | - | 토큰의 `iss`와 글자 하나까지 같은 값. 인증 서버의 공개 주소 뒤에 `/`를 붙인다 (예: `https://auth.example.com/`) |
+| `OIDC_AUDIENCE` | O | - | 토큰의 `aud`에 있어야 하는 값. 앱 클라이언트를 등록할 때 정한 audience (예: `app-api`). 비우면 `aud`를 확인하지 않는다 |
+| `OIDC_DISCOVERY_URL` | X | issuer 아래의 `.well-known/openid-configuration` | discovery 문서 주소 |
+| `OIDC_JWKS_CACHE_TTL_SECONDS` | X | `3600` | discovery 문서와 공개 키의 캐시 시간 (초) |
+| `KRATOS_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
+| `KRATOS_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
+| `KRATOS_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
+| `KRATOS_ADMIN_AUDIENCE` | X | - | admin API 토큰 요청의 audience |
 
-`O (Kratos)`는 Kratos를 쓸 때 필수인 값입니다(9장).
-
-전체 목록과 Kratos 쪽 설정은 [환경 변수](../getting-started/configuration.ko.md)와 [프로덕션 배포](../deployment/production.ko.md)에 있습니다.
+전체 목록은 [환경 변수](../getting-started/configuration.ko.md)와 [프로덕션 배포](../deployment/production.ko.md)에 있습니다.
 
 ### 예시 설정 (.env)
 
 ```bash
 OIDC_ENABLED=true
-OIDC_ISSUER_URL=https://api.example.com/auth/
-OIDC_AUDIENCE=https://api.example.com
-OIDC_JWKS='{"keys":[{"kty":"EC","crv":"P-256","kid":"...","x":"...","y":"..."}]}'
-KRATOS_PUBLIC_URL=http://127.0.0.1:4433
+OIDC_ISSUER_URL=https://auth.example.com/
+OIDC_AUDIENCE=app-api
+KRATOS_ADMIN_URL=https://auth.example.com/identity/
+KRATOS_ADMIN_CLIENT_ID=<admin API 클라이언트 id>
+KRATOS_ADMIN_CLIENT_SECRET=<admin API 클라이언트 비밀 값>
+KRATOS_ADMIN_AUDIENCE=<admin API audience>
 ```
 
-로컬에서는 `compose.kratos.yaml`이 같은 구성의 Kratos를 띄웁니다. 서명 키는 `python scripts/gen_dev_jwks.py`로 만들고, 출력된 공개 JWKS를 `OIDC_JWKS`에 넣습니다.
+### Kratos admin API
 
+backend는 인증 서버의 Kratos admin API를 `KRATOS_ADMIN_URL` 아래 경로(`/admin/identities…`)로 부릅니다.
+
+| 요청 | 쓰는 곳 |
+|------|---------|
+| `DELETE /admin/identities/{id}/sessions` | 회원 탈퇴 신청 |
+| `DELETE /admin/identities/{id}` | 탈퇴 계정 파기, 미인증 가입 정리, 게스트 폐기 |
+| `GET /admin/identities` | 미인증 가입 정리 |
+| `POST /admin/identities` | 게스트 생성 |
+
+인증 서버가 admin API를 여는 방법은 두 가지입니다([관리 API](https://onprem-hipster-timer.github.io/auth/features/admin-api/)).
+
+| 인증 서버의 방법 | backend 설정 |
+|------------------|--------------|
+| 토큰으로 보호하는 관리 경로 | `KRATOS_ADMIN_URL`은 공개 주소의 `/identity/`. `KRATOS_ADMIN_CLIENT_ID`, `KRATOS_ADMIN_CLIENT_SECRET`, `KRATOS_ADMIN_AUDIENCE`를 모두 설정한다 |
+| 관리 리스너 | `KRATOS_ADMIN_URL`은 관리 리스너 주소의 `/identity/` (예: `http://10.0.0.5:8081/identity/`). 세 값은 비운다 |
+
+세 값을 설정하면 backend는 admin 요청마다 `Authorization: Bearer` 토큰을 싣습니다.
+
+- 토큰은 issuer discovery의 `token_endpoint`에서 `client_credentials` grant로 받습니다. `client_id`, `client_secret`, `audience`(`KRATOS_ADMIN_AUDIENCE`)를 요청 본문에 넣습니다(`client_secret_post`).
+- 받은 토큰은 `expires_in`이 끝나기 30초 전까지 다시 씁니다.
+- admin API가 `401`로 답하면 토큰을 버립니다. 다음 admin 요청이 새 토큰을 받습니다.
+- 토큰을 받지 못하면 admin 요청을 보내지 않고 그 호출을 실패로 처리합니다. 게스트 생성은 `503`입니다.
+- 세 값 중 하나라도 설정했으면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 backend가 기동합니다.
+
+그 클라이언트는 인증 서버에 다음 값으로 등록합니다([클라이언트 등록](https://onprem-hipster-timer.github.io/auth/integrate/registration/)).
+
+| 항목 | 값 |
+|------|----|
+| grant type | `client_credentials` |
+| audience | `KRATOS_ADMIN_AUDIENCE`와 같은 값 |
+| token endpoint auth method | `client_secret_post` |
+
+인증 서버의 `ADMIN_JWT_SUBJECTS`에는 그 클라이언트의 id를, `ADMIN_JWT_AUDIENCE`에는 그 audience를 넣습니다.
 
 ---
 
-## 5. Well-Known 엔드포인트
+## 3. 토큰 검증
 
-backend가 `OIDC_JWKS`의 공개 키와 최소 discovery 문서를 인증 없이 내줍니다. backend 밖에서 같은 JWT를 검증하는 서비스가 씁니다.
+backend는 `Authorization: Bearer` 토큰을 다음 순서로 확인합니다. 하나라도 맞지 않으면 `401`입니다.
 
-| 경로 | 내용 |
+| 확인 | 조건 |
 |------|------|
-| `GET /auth/.well-known/jwks.json` | `OIDC_JWKS`의 공개 키 |
-| `GET /auth/.well-known/openid-configuration` | `issuer`와 `jwks_uri`가 든 discovery 문서 |
+| 서명 | 토큰 헤더의 `kid`에 맞는 공개 키로 검증된다. 알고리즘은 `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`만 받는다 |
+| 시각 | `exp`, `nbf`, `iat`가 맞다 |
+| `iss` | `OIDC_ISSUER_URL`과 글자 하나까지 같다. 끝의 `/`도 같아야 한다 |
+| `aud` | 문자열이나 배열이고 `OIDC_AUDIENCE`를 담는다 |
+| `sub` | 비어 있지 않다 |
+| `schema_id` | 비어 있지 않은 문자열이다 |
 
-- `OIDC_JWKS`가 비어 있으면 두 경로 모두 404입니다.
-- backend 자신은 discovery를 거치지 않고 `OIDC_JWKS`로 바로 검증합니다. 서명 키를 바꾸는 순서는 [실시간 전달](../development/realtime-adapter.ko.md)에 있습니다. 키를 바꾸면 backend를 다시 배포합니다.
+`schema_id`가 `KRATOS_GUEST_SCHEMA_ID`(기본 `guest`)인 토큰은 게스트 토큰입니다. 회원 경로는 게스트 토큰을 `403`으로 거절합니다([게스트 계정 가이드의 회원 경로](guest.ko.md#회원-경로)).
 
+### 공개 키 캐시
+
+- discovery 문서와 공개 키는 `OIDC_JWKS_CACHE_TTL_SECONDS` 동안 캐시합니다.
+- 토큰의 `kid`가 캐시한 공개 키에 없으면 `jwks_uri`에서 공개 키를 한 번 다시 받습니다. 동시에 온 요청은 그 한 번을 함께 기다립니다.
+- 다시 받기에 성공한 뒤 30초 동안은 모르는 `kid`가 와도 다시 받지 않고 캐시한 키로만 검증합니다(`401`).
+- 다시 받기에 실패하면 캐시한 키를 그대로 두고 그 요청에 `503`으로 답합니다.
+- discovery 문서나 공개 키를 처음 받지 못해도 `503`입니다.
 
 ---
 
-## 6. backend의 토큰 검증
+## 4. 인증 모듈과 라우터
 
 ### 인증 모듈 구성 (객체 의존성과 역할)
 
@@ -186,7 +155,7 @@ backend가 `OIDC_JWKS`의 공개 키와 최소 discovery 문서를 인증 없이
 | 모듈 | 객체 | 역할 |
 |------|------|------|
 | `model.py` | `CurrentUser` | 검증된 JWT 클레임에서 추출한 인증 주체. **DB에 영속되지 않는 휘발성 값 객체**(영속 표시 프로필 `UserProfile`과 별개 개념). `from_claims()`(클레임→객체 단일 매핑)·`mock()`(OIDC 비활성화 시 주입) 제공. |
-| `client.py` | `OIDCClient` / `oidc_client` (싱글톤) | JWT 검증 전담. `OIDC_JWKS`의 공개 키(없으면 discovery의 `jwks_uri`)를 TTL 캐싱하고, `verify_token()`으로 서명·표준 클레임(exp/nbf/iat)·issuer·audience를 검증. |
+| `client.py` | `OIDCClient` / `oidc_client` (싱글톤) | JWT 검증 전담. discovery 문서와 `jwks_uri`의 공개 키를 TTL 캐싱하고, `verify_token()`으로 서명·표준 클레임(exp/nbf/iat)·issuer·audience를 검증. |
 | `dependencies.py` | `authenticate_request` | 토큰 검증만 한다(회원·게스트 구분 없음). `AuthMiddleware`가 채운 `request.state.current_user`가 있으면 재사용하고, 없으면 `oidc_client`로 직접 검증. `get_current_user`와 게스트 의존성이 쓴다. |
 | `dependencies.py` | `ensure_member` | **회원 판정**. 토큰의 `schema_id`가 게스트 schema면 `403`, `schema_id`가 비어 있지 않은 문자열이 아니면 `GUEST_ENABLED`와 상관없이 `401`(`require_schema_id`). REST·GraphQL·WebSocket의 회원 인증이 모두 거친다([게스트 계정](./guest.ko.md#회원-경로)). |
 | `dependencies.py` | `get_current_user` | **인증 게이트**(실패 시 `401`). 검증한 토큰을 `ensure_member`로 넘겨 회원만 통과시킨다. `AuthMiddleware`가 채운 `request.state.current_user`가 있으면 재사용하고, 없으면 `oidc_client`로 직접 검증. |
@@ -255,8 +224,8 @@ graph TD
 미들웨어는 `app/main.py`에서 **AuthMiddleware가 RateLimitMiddleware보다 먼저 실행**되도록 등록됩니다.
 
 1. **AuthMiddleware** — 토큰을 best-effort 검증해 `request.state.current_user`를 채웁니다(거부하지 않음).
-2. **RateLimitMiddleware** — `request.state.current_user`를 **그대로 재사용**해 사용자 단위로 레이트 리밋을 키잉합니다(중복 토큰 검증 없음). 미인증이면 IP 기반. 규칙에 `per_ip`가 있으면(게스트 이름 찾기·생성) 토큰이 있어도 IP로 셉니다. `/auth` 제출은 이 미들웨어가 아니라 게스트 관문이 셉니다.
-3. **게스트 관문** (`app/middleware/guest_gate.py`) — `/auth` 제출의 요청 한도를 세고, 게스트 단계(이름 찾기·생성·자기 삭제, 게스트 로그인·설정 제출)면 Turnstile 토큰을 확인합니다([게스트 계정 가이드](guest.ko.md#turnstile-토큰)).
+2. **RateLimitMiddleware** — `request.state.current_user`를 **그대로 재사용**해 사용자 단위로 레이트 리밋을 키잉합니다(중복 토큰 검증 없음). 미인증이면 IP 기반. 규칙에 `per_ip`가 있으면(게스트 이름 찾기·생성) 토큰이 있어도 IP로 셉니다.
+3. **게스트 관문** (`app/middleware/guest_gate.py`) — 게스트 단계(이름 찾기·생성·자기 삭제)면 Turnstile 토큰을 확인합니다([게스트 계정 가이드](guest.ko.md#turnstile-토큰)).
 4. **`get_current_user` / `get_current_user_synced`** — 엔드포인트(또는 부모 라우터) 의존성으로서 실제 `401` 게이트를 담당하며, 역시 `request.state`를 재사용합니다. 토큰이 유효해도 `ensure_member`가 게스트 토큰을 `403`으로 거절합니다.
 
 결과적으로 토큰 검증은 사실상 1회(`AuthMiddleware`)만 수행되고, 미들웨어와 의존성이
@@ -292,7 +261,7 @@ api_router.include_router(authed)
 
 !!! note "공개(무인증) 라우터"
     `holidays`, `timers_ws`(WebSocket), `graphql`, `ws_playground`, `guests`는 이 게이트 밖에
-    별도로 등록됩니다. GraphQL은 컨텍스트 단계에서 인증을 처리합니다(7장 참고).
+    별도로 등록됩니다. GraphQL은 컨텍스트 단계에서 인증을 처리합니다(5장 참고).
     미팅의 조회·참여·가능 시간·결과 경로(`meetings.shared_router`)도 게이트 밖에 있고, 회원 토큰이면 경로의
     의존성(`get_meeting_caller`)이 `get_current_user_synced`를 부릅니다. 게스트와 로그인하지 않은 방문자도 받습니다
     ([미팅 가이드의 접근 권한](meeting.ko.md#접근-권한)).
@@ -326,7 +295,7 @@ MIGRATION_DEFAULT_OWNER_ID=admin-user-oidc-sub alembic upgrade head
 
 ---
 
-## 7. 프론트엔드 통합 가이드
+## 5. 프론트엔드 통합 가이드
 
 ### 인증 헤더 형식
 
@@ -440,8 +409,8 @@ const response = await fetch('http://localhost:2614/v1/graphql', {
 ```
 
 **처리 방법**: 
-1. 세션 토큰으로 JWT를 다시 받는다 (`GET /auth/sessions/whoami?tokenize_as=api`)
-2. 그 요청도 `401`이면 세션이 끝난 것이므로 로그인 화면으로 보낸다
+1. 리프레시 토큰으로 액세스 토큰을 갱신한다 ([토큰 갱신](https://onprem-hipster-timer.github.io/auth/integrate/client/#5-토큰-갱신))
+2. 갱신이 실패하면 다시 로그인한다
 
 `schema_id` 클레임이 없거나 비어 있지 않은 문자열이 아닌 토큰도 `401`입니다. 게스트 계정을 켰는지와 상관없습니다.
 
@@ -450,8 +419,6 @@ const response = await fetch('http://localhost:2614/v1/graphql', {
   "detail": "Token missing 'schema_id' claim"
 }
 ```
-
-**처리 방법**: Kratos의 클레임 매퍼가 `schema_id`를 넣는지 확인합니다([게스트 계정 설정](../deployment/kratos-guest.ko.md)).
 
 #### 403 Forbidden (게스트 토큰)
 
@@ -478,43 +445,26 @@ GraphQL에서 인증 없이 보호된 쿼리 실행 시:
 }
 ```
 
-### 토큰 받기와 갱신
+#### 503 Service Unavailable
 
-JWT는 Kratos 세션 토큰으로 받습니다. 만료가 가까우면 같은 요청을 다시 보내 새 JWT를 받습니다.
+backend가 issuer의 discovery 문서나 공개 키를 받지 못했습니다([공개 키 캐시](#공개-키-캐시)). 같은 토큰으로 잠시 뒤 다시 보냅니다.
 
-```javascript
-// 로그인 (Kratos API 플로우)
-const flow = await (await fetch('/auth/self-service/login/api')).json();
-const login = await (await fetch(`/auth/self-service/login?flow=${flow.id}`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ method: 'password', identifier: email, password }),
-})).json();
-const sessionToken = login.session_token;   // 안전한 저장소에 보관
-
-// JWT 받기 · 갱신
-async function fetchJwt() {
-  const res = await fetch('/auth/sessions/whoami?tokenize_as=api', {
-    headers: { 'X-Session-Token': sessionToken },
-  });
-  if (res.status === 401) return null;       // 세션이 끝났다 → 다시 로그인
-  return (await res.json()).tokenized;
+```json
+{
+  "detail": "Authentication service unavailable"
 }
 ```
 
-- 제출 요청의 쿼리 문자열에는 `flow`만 넣습니다. 다른 값이 있으면 프록시가 `400`으로 거절합니다. 제출 경로로 가는 GET도 같고, 인증 메일의 링크(`GET /auth/self-service/verification?flow=…&code=…`)만 `code`를 더 담습니다.
-- 제출 본문은 JSON 객체(`Content-Type: application/json`)나 URL 인코딩 폼(`application/x-www-form-urlencoded`)으로 보냅니다. JSON에서는 `traits`를 객체로(`{"traits": {"email": …}}`), 폼에서는 `traits.email`처럼 점으로 이은 필드로 보냅니다. 그 밖의 형식(`multipart/form-data`, `"traits.email"` 같은 JSON 키, 문자열 `traits`, 겹치는 키)은 프록시가 `400` `invalid_request_body`로 거절합니다.
-- 로그인 `identifier`, 가입 `traits.email`, 인증·복구 `email`에는 ASCII 문자만 씁니다. ASCII 밖의 문자가 있으면 프록시가 Kratos에 넘기지 않고 `400` `invalid_identifier`로 답합니다.
-- `/auth`로 가는 GET 밖의 요청과 제출 경로로 가는 GET은 IP당 분당 60회이고, 로그인·가입·인증·복구 제출은 같은 IP에서 같은 식별자로 분당 5회까지입니다. 설정 제출은 identity당 분당 10회입니다. JWT 갱신(`GET`)은 이 한도에 들지 않습니다.
-- 로그아웃은 `DELETE /auth/self-service/logout/api`에 세션 토큰을 보냅니다. 세션은 바로 끝나고, 이미 받은 JWT는 만료까지 유효합니다.
-- 이메일 인증 전의 계정으로 로그인하면 Kratos가 `400`과 함께 인증 플로우 정보를 돌려줍니다.
+### 토큰 받기와 갱신
+
+토큰은 앱이 인증 서버에서 직접 받고 갱신합니다. 순서는 [클라이언트 앱](https://onprem-hipster-timer.github.io/auth/integrate/client/)에 있습니다. 인가 요청의 `audience`에는 backend의 `OIDC_AUDIENCE`를 넣습니다.
 
 
 ---
 
-## 8. 개발 환경: 인증 비활성화
+## 6. 개발 환경의 인증 비활성화
 
-로컬 개발이나 테스트에서는 Kratos 없이 backend만 띄울 수 있습니다. `OIDC_ENABLED=false`면 토큰을 검증하지 않고 고정된 사용자로 처리합니다.
+로컬 개발이나 테스트에서는 인증 서버 없이 backend만 띄울 수 있습니다. `OIDC_ENABLED=false`면 토큰을 검증하지 않고 고정된 사용자로 처리합니다.
 
 ### 방법 1: 환경변수 설정
 
@@ -562,18 +512,17 @@ os.environ["OIDC_ENABLED"] = "false"
 
 ---
 
-## 9. Kratos가 아닌 OIDC Provider
+## 7. 다른 OIDC Provider
 
-backend의 토큰 검증은 표준 OIDC JWT를 받으므로 다른 Provider의 토큰도 검증할 수 있습니다. `OIDC_JWKS`를 비우면 `OIDC_ISSUER_URL`의 discovery(`/.well-known/openid-configuration`, 또는 `OIDC_DISCOVERY_URL`)에서 `jwks_uri`를 읽습니다.
+backend는 discovery와 `jwks_uri`를 제공하는 다른 OIDC Provider의 토큰도 검증합니다. 그 Provider는 모든 토큰에 `schema_id` 클레임(게스트 schema id가 아닌 값)을 넣어야 합니다. 없으면 `401`입니다.
 
-다만 아래 기능은 Kratos를 전제로 합니다.
+아래 기능은 인증 서버의 Kratos admin API를 씁니다. `KRATOS_ADMIN_URL`이 없으면 동작하지 않습니다.
 
-| 기능 | Kratos가 필요한 이유 |
-|------|----------------------|
-| `/auth/*` 프록시 | Kratos 공개 API로 넘긴다 |
-| 회원 탈퇴의 세션 폐기·identity 삭제 | Kratos admin API를 부른다 |
-| [게스트 계정](guest.ko.md) | Kratos identity schema, 훅, admin API를 쓴다 |
-| JWT의 `schema_id`·`email_verified` | Kratos 클레임 매퍼가 넣는다. `schema_id`가 없는 토큰은 `401`이므로, 다른 Provider를 쓰면 그 Provider가 `schema_id` 클레임(게스트 schema id가 아닌 값)을 넣어야 한다 |
+| 기능 | admin API 없이 |
+|------|----------------|
+| 회원 탈퇴의 세션 만료·계정 삭제 | backend 데이터만 파기하고, 계정 삭제는 `KRATOS_ADMIN_URL`을 설정할 때까지 남는다 |
+| 미인증 가입 정리 | 하지 않는다 |
+| [게스트 계정](guest.ko.md) | `GUEST_ENABLED=true`면 backend가 기동하지 않는다 |
 
 
 ---
@@ -583,14 +532,12 @@ backend의 토큰 검증은 표준 OIDC JWT를 받으므로 다른 Provider의 �
 | 파일 | 설명 |
 |------|------|
 | `app/core/auth/` | 인증 패키지 (model·client·dependencies·middleware) |
-| `app/api/auth_proxy.py` | `/auth/*` Kratos 프록시 ([`/auth` 프록시](auth-proxy.ko.md)) |
-| `app/api/oidc_discovery.py` | `/auth/.well-known/*` |
-| `dev/kratos/` | 로컬 Kratos 설정 (identity schema, 클레임 매퍼) |
 | `app/core/auth/model.py` | `CurrentUser` 인증 주체 값 객체 |
 | `app/core/auth/client.py` | `OIDCClient` / `oidc_client` (discovery·JWKS·토큰 검증) |
 | `app/core/auth/dependencies.py` | `get_current_user` / `get_current_user_synced` 의존성, `ensure_member` |
 | `app/domain/guest/dependencies.py` | 게스트를 받는 경로의 의존성 (`get_current_guest`, `require_guest_access`) |
 | `app/core/auth/middleware.py` | `AuthMiddleware` (request.state 사전 설정) |
+| `app/core/kratos_admin.py` | Kratos admin API 호출과 admin API 토큰 |
 | `app/api/v1/__init__.py` | 인증·공개 라우터 구성 (게이트 + JIT 동기화 선언) |
 | `app/core/config.py` | 환경변수 설정 |
 | `app/api/v1/graphql.py` | GraphQL 컨텍스트 인증 처리 |
@@ -634,11 +581,8 @@ async def protected_endpoint(
 
 ### Q: 토큰 만료 시간은 어떻게 되나요?
 
-Kratos 설정에 따릅니다. 저장소의 로컬 설정(`dev/kratos/kratos.yml`) 기준:
-- JWT: 10분 (`session.whoami.tokenizer.templates.api.ttl`)
-- 세션: 720시간 (`session.lifespan`)
-- 리프레시 토큰은 없습니다. JWT는 세션 토큰으로 다시 받습니다.
+인증 서버 설정에 따릅니다([유효 시간](https://onprem-hipster-timer.github.io/auth/features/clients/#유효-시간)).
 
-### Q: JWKS 캐시가 갱신되지 않아요
+### Q: 인증 서버의 서명 키를 바꾸면 어떻게 되나요?
 
-서버 재시작 또는 캐시 TTL(기본 1시간) 만료를 기다리세요.
+새 키로 서명한 토큰이 오면 backend가 공개 키를 다시 받습니다([공개 키 캐시](#공개-키-캐시)). 공개 키 묶음에서 뺀 키는 캐시 TTL(기본 1시간)이 지날 때까지 검증에 쓰입니다.
