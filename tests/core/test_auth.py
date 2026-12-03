@@ -3,7 +3,6 @@ OIDC 인증 모듈 테스트
 
 OIDCClient, CurrentUser, get_current_user dependency 테스트
 """
-import json
 import time
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -251,7 +250,6 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
-            mock_settings.OIDC_JWKS = ""
 
             client = OIDCClient()
 
@@ -290,7 +288,6 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
-            mock_settings.OIDC_JWKS = ""
 
             client = OIDCClient()
 
@@ -538,7 +535,6 @@ def issuer():
         mock_settings.OIDC_DISCOVERY_URL = None
         mock_settings.OIDC_AUDIENCE = "test-client-id"
         mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
-        mock_settings.OIDC_JWKS = ""
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=fake.get)
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -671,13 +667,13 @@ class TestJwksRefetchOnUnknownKid:
 
 
 # ============================================================================
-# 정적 JWKS(OIDC_JWKS) 테스트: Kratos 세션 토크나이저가 발급한 ES256 JWT
+# ES256 JWT 검증: Kratos 세션 토크나이저 모양의 토큰
 # ============================================================================
 
 KRATOS_ISSUER = "https://api.momeet.date/auth/"
 KRATOS_AUDIENCE = "https://api.momeet.date"
 KRATOS_KEY = ECKey.generate_key("P-256", parameters={"kid": "kratos-test", "use": "sig"}, private=True)
-KRATOS_PUBLIC_JWKS = json.dumps({"keys": [KRATOS_KEY.as_dict(private=False)]})
+KRATOS_PUBLIC_JWKS = {"keys": [KRATOS_KEY.as_dict(private=False)]}
 
 
 def create_kratos_token(
@@ -708,27 +704,36 @@ def create_kratos_token(
     return jwt.encode({"alg": "ES256", "kid": "kratos-test"}, claims, key, algorithms=["ES256"])
 
 
-class TestStaticJwks:
-    """OIDC_JWKS로 받은 공개 키로 검증 (discovery 없음)"""
+class TestEs256Token:
+    """발급자의 JWKS에 있는 ES256 공개 키로 검증"""
 
     @pytest.fixture
-    def kratos_settings(self):
-        with patch("app.core.auth.client.settings") as mock_settings:
+    def kratos_jwks(self):
+        """발급자의 jwks_uri가 돌려주는 JWKS. 테스트가 바꿔 끼울 수 있다"""
+        return {"jwks": KRATOS_PUBLIC_JWKS}
+
+    @pytest.fixture
+    def kratos_settings(self, kratos_jwks):
+        from app.core.auth import OIDCClient
+
+        async def get_jwks(self):
+            return KeySet.import_key_set(kratos_jwks["jwks"])
+
+        with patch("app.core.auth.client.settings") as mock_settings, \
+                patch.object(OIDCClient, "get_jwks", get_jwks):
             mock_settings.OIDC_ISSUER_URL = KRATOS_ISSUER
             mock_settings.OIDC_AUDIENCE = KRATOS_AUDIENCE
             mock_settings.OIDC_DISCOVERY_URL = None
-            mock_settings.OIDC_JWKS = KRATOS_PUBLIC_JWKS
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
             yield mock_settings
 
     @pytest.mark.asyncio
-    async def test_kratos_token_verified_without_discovery(self, kratos_settings):
-        """Kratos 모양의 ES256 토큰이 discovery 호출 없이 검증되고 CurrentUser로 매핑된다"""
+    async def test_kratos_token_verified(self, kratos_settings):
+        """Kratos 모양의 ES256 토큰이 검증되고 CurrentUser로 매핑된다"""
         from app.core.auth import CurrentUser, OIDCClient
 
         client = OIDCClient()
-        with patch("httpx.AsyncClient", side_effect=AssertionError("discovery를 호출하면 안 됨")):
-            claims = await client.verify_token(create_kratos_token())
+        claims = await client.verify_token(create_kratos_token())
 
         user = CurrentUser.from_claims(claims)
         assert user.sub == "9f1c3a52-6a0e-4c2b-9d3f-1b2c3d4e5f60"
@@ -761,7 +766,7 @@ class TestStaticJwks:
 
     @pytest.mark.asyncio
     async def test_token_signed_by_other_key_rejected(self, kratos_settings):
-        """kid가 같아도 OIDC_JWKS에 없는 키로 서명한 토큰은 거부"""
+        """kid가 같아도 JWKS에 없는 키로 서명한 토큰은 거부"""
         from app.core.auth import OIDCClient
 
         other_key = ECKey.generate_key("P-256", parameters={"kid": "kratos-test", "use": "sig"}, private=True)
@@ -773,11 +778,11 @@ class TestStaticJwks:
         assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_empty_jwks_rejects_tokens(self, kratos_settings):
-        """infra placeholder({"keys": []}) 상태에서는 모든 토큰이 401"""
+    async def test_empty_jwks_rejects_tokens(self, kratos_settings, kratos_jwks):
+        """JWKS에 키가 없으면 모든 토큰이 401"""
         from app.core.auth import OIDCClient
 
-        kratos_settings.OIDC_JWKS = '{"keys": []}'
+        kratos_jwks["jwks"] = {"keys": []}
         client = OIDCClient()
         token = create_kratos_token()
         with pytest.raises(HTTPException) as exc_info:

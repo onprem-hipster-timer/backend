@@ -130,12 +130,10 @@ class Tokens:
     """Kratos tokenizer 모양의 ES256 JWT를 만든다"""
 
     def __init__(self):
-        import json
-
-        from joserfc.jwk import ECKey
+        from joserfc.jwk import ECKey, KeySet
 
         self.key = ECKey.generate_key("P-256", parameters={"kid": "guest-test", "use": "sig"}, private=True)
-        self.jwks = json.dumps({"keys": [self.key.as_dict(private=False)]})
+        self.jwks = KeySet.import_key_set({"keys": [self.key.as_dict(private=False)]})
 
     def make(self, sub: str, schema_id: str | None, **claims) -> str:
         import time
@@ -203,16 +201,18 @@ def guest_client(monkeypatch, guest_db, kratos, host, tokens):
         monkeypatch.setattr(obj, "OIDC_ENABLED", True)
         monkeypatch.setattr(obj, "OIDC_ISSUER_URL", ISSUER)
         monkeypatch.setattr(obj, "OIDC_AUDIENCE", AUDIENCE)
-        monkeypatch.setattr(obj, "OIDC_JWKS", tokens.jwks)
         monkeypatch.setattr(obj, "GUEST_ENABLED", True)
         monkeypatch.setattr(obj, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
         monkeypatch.setattr(obj, "KRATOS_PUBLIC_URL", KRATOS_PUBLIC)
         monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
         monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
         monkeypatch.setattr(obj, "RATE_LIMIT_ENABLED", False)
-    oidc_client._jwks_cache.clear()
+
+    async def get_jwks():
+        return tokens.jwks
+
+    monkeypatch.setattr(oidc_client, "get_jwks", get_jwks)
     yield TestClient(app)
-    oidc_client._jwks_cache.clear()
 
 
 @pytest.fixture

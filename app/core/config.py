@@ -4,7 +4,6 @@
 #
 # Copyright (c) 2026 Hipster Timer Project Contributors
 
-import json
 import logging
 import re
 import unicodedata
@@ -83,7 +82,6 @@ class Settings(BaseSettings):
     OIDC_ISSUER_URL: str = ""  # 예: https://accounts.google.com, https://your-keycloak/realms/your-realm
     OIDC_AUDIENCE: str = ""  # Client ID (Access Token의 aud 클레임과 매칭)
     OIDC_DISCOVERY_URL: str | None = None  # 기본: OIDC_ISSUER_URL/.well-known/openid-configuration
-    OIDC_JWKS: str = ""  # 공개 JWKS JSON. 설정하면 discovery 없이 이 키로 검증 (Kratos처럼 discovery가 없는 발급자)
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
 
     # Kratos 공개 API (사이드카). /auth/*를 이 주소로 프록시하며, 비어 있으면 /auth/*는 404
@@ -147,25 +145,6 @@ class Settings(BaseSettings):
         env_file=".env",
         case_sensitive=True,
     )
-
-    @field_validator("OIDC_JWKS")
-    @classmethod
-    def validate_oidc_jwks(cls, value: str) -> str:
-        """OIDC_JWKS 형식을 기동 시 확인 (잘못된 시크릿이 요청마다 500을 내기 전에 기동을 실패시킨다)"""
-        if not value:
-            return value
-        try:
-            keys = json.loads(value).get("keys")
-        except (ValueError, AttributeError):
-            keys = None
-        if not isinstance(keys, list):
-            raise ValueError('OIDC_JWKS는 {"keys": [...]} 형태의 JWKS JSON이어야 합니다')
-        # /auth/.well-known/jwks.json으로 그대로 공개되므로 비밀 키가 섞이면 기동을 막는다
-        if any(not isinstance(k, dict) or "d" in k or k.get("kty") == "oct" for k in keys):
-            raise ValueError("OIDC_JWKS에는 공개 키만 넣어야 합니다 (비밀 키 성분 d 또는 대칭 키 발견)")
-        if not keys:
-            logger.warning("OIDC_JWKS에 키가 없습니다. 공개 키를 넣기 전까지 모든 토큰이 401로 거부됩니다.")
-        return value
 
     @field_validator(
         "CONSENT_NEXT_VERSION", "CONSENT_NEXT_EFFECTIVE_AT", "CONSENT_NEXT_URL", "CONSENT_NEXT_MESSAGE", mode="before"

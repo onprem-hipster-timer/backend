@@ -34,10 +34,6 @@ GUEST_TOKEN_NOT_REFUSED = {
     ("GET", "/redoc"),
     ("GET", "/v1/holidays"),
     ("GET", "/ws-playground"),
-    ("GET", "/auth/.well-known/jwks.json"),
-    ("GET", "/auth//.well-known/jwks.json"),
-    ("GET", "/auth/.well-known/openid-configuration"),
-    ("GET", "/auth//.well-known/openid-configuration"),
     ("POST", "/internal/accounts/purge"),  # 공유 토큰
     ("POST", "/internal/kratos/hooks/login"),  # Kratos 훅 키
     ("POST", "/internal/kratos/hooks/settings/{method}"),  # Kratos 훅 키
