@@ -33,14 +33,14 @@ def test_handler_writes_to_stdout_without_propagating():
 
 
 def test_line_is_pure_json_with_exact_keys(output):
-    audit.log_account_access("login", "identity-1", "203.0.113.7")
+    audit.log_account_access("deletion_requested", "identity-1", "203.0.113.7")
 
     lines = output.getvalue().splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
     assert list(record) == ["audit", "event", "identity_id", "ip", "at"]
     assert record["audit"] == "account_access"
-    assert record["event"] == "login"
+    assert record["event"] == "deletion_requested"
     assert record["identity_id"] == "identity-1"
     assert record["ip"] == "203.0.113.7"
     at = datetime.fromisoformat(record["at"])

@@ -181,7 +181,6 @@ class TestGuestSettings:
     """게스트 기능 플래그와 기동 검증"""
 
     REQUIRED = {
-        "KRATOS_PUBLIC_URL": "http://127.0.0.1:4433",
         "KRATOS_ADMIN_URL": "http://127.0.0.1:4434",
         "KRATOS_HOOK_JWT_AUDIENCE": "kratos-hooks",
         "KRATOS_HOOK_JWT_SUBJECTS": "hook-client",
@@ -200,7 +199,7 @@ class TestGuestSettings:
         assert Settings(GUEST_ENABLED=False, TURNSTILE_SECRET_KEY="").GUEST_ENABLED is False
 
     def test_off_needs_no_kratos_settings(self):
-        assert Settings(GUEST_ENABLED=False, KRATOS_PUBLIC_URL="", KRATOS_ADMIN_URL="").GUEST_ENABLED is False
+        assert Settings(GUEST_ENABLED=False, KRATOS_ADMIN_URL="").GUEST_ENABLED is False
 
     def test_on_with_all_settings(self):
         assert Settings(GUEST_ENABLED=True, **self.REQUIRED).GUEST_ENABLED is True
@@ -208,7 +207,6 @@ class TestGuestSettings:
     @pytest.mark.parametrize(
         "name",
         [
-            "KRATOS_PUBLIC_URL",
             "KRATOS_ADMIN_URL",
             "KRATOS_HOOK_JWT_AUDIENCE",
             "KRATOS_HOOK_JWT_SUBJECTS",

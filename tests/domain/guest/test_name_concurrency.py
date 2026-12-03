@@ -37,18 +37,13 @@ QUICK_SECONDS = 2
 
 @pytest.fixture
 def slow_kratos(kratos):
-    admin, public = kratos.admin, kratos.public
+    admin = kratos.admin
 
     async def slow_admin(request):
         await asyncio.sleep(KRATOS_DELAY_SECONDS)
         return admin(request)
 
-    async def slow_public(request):
-        if request.url.path == "/self-service/settings":
-            await asyncio.sleep(KRATOS_DELAY_SECONDS)
-        return await public(request)
-
-    kratos.admin, kratos.public = slow_admin, slow_public
+    kratos.admin = slow_admin
     return kratos
 
 
@@ -139,14 +134,13 @@ async def api():
         yield client
 
 
-async def _rename(api, kratos, guest, name):
-    token = f"token-{guest.identity_id}"
-    kratos.sessions[token] = guest.identity_id
+async def _rename(api, hook, kratos, guest, name):
+    """Kratos 설정 훅으로 이름 변경을 묻는다"""
     handle = kratos.identities[guest.identity_id]["traits"]["handle"]
     return await api.post(
-        f"/auth/self-service/settings?flow={uuid.uuid4()}",
-        json={"method": "profile", "traits": {"handle": handle, "name": name}},
-        headers={"X-Session-Token": token, "X-Turnstile-Token": "t"},
+        "/internal/kratos/hooks/settings/profile",
+        json={"identity_id": guest.identity_id, "schema_id": "guest", "traits": {"handle": handle, "name": name}},
+        headers=hook,
     )
 
 
@@ -159,7 +153,7 @@ async def _elapsed(request) -> float:
 
 
 @pytest.mark.asyncio
-async def test_creates_and_renames_on_one_resource_with_small_pool(small_pool, slow_kratos, host, resource, api):
+async def test_creates_and_renames_on_one_resource_with_small_pool(small_pool, slow_kratos, host, resource, api, tokens):
     other = uuid.uuid4()
     host.statuses[other] = GuestHostStatus.OPEN
     guest = make_guest(slow_kratos, resource, name="민수")
@@ -167,7 +161,7 @@ async def test_creates_and_renames_on_one_resource_with_small_pool(small_pool, s
 
     token = {"X-Turnstile-Token": "t"}
     creates = [api.post("/v1/guests", json={**body, "name": f"g{i}"}, headers=token) for i in range(30)]
-    renames = [_rename(api, slow_kratos, guest, f"r{i}") for i in range(10)]
+    renames = [_rename(api, tokens.hook(), slow_kratos, guest, f"r{i}") for i in range(10)]
 
     async def run():
         return await asyncio.gather(
@@ -185,7 +179,7 @@ async def test_creates_and_renames_on_one_resource_with_small_pool(small_pool, s
     create_statuses = [r.status_code for r in responses[:30]]
     rename_statuses = [r.status_code for r in responses[30:]]
     assert set(create_statuses) <= {201, 409, 503}, create_statuses
-    assert set(rename_statuses) <= {200, 400, 409, 503}, rename_statuses
+    assert set(rename_statuses) <= {200, 403, 503}, rename_statuses
     assert 201 in create_statuses and 200 in rename_statuses
     assert health_seconds < QUICK_SECONDS
     assert lookup_seconds < QUICK_SECONDS

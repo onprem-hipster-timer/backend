@@ -77,28 +77,27 @@ async def test_discarding_a_guest_frees_a_slot(guest_client, kratos, resource):
     assert len(guest_rows()) == 100
 
 
-def test_lookup_login_and_rename_work_on_full_resource(guest_client, kratos, resource):
+def test_lookup_login_and_rename_work_on_full_resource(guest_client, kratos, resource, tokens):
     guests = _fill(kratos, resource, 100)
-    handle = kratos.identities[guests[3].identity_id]["traits"]["handle"]
+    identity_id = guests[3].identity_id
+    handle = kratos.identities[identity_id]["traits"]["handle"]
 
     found = guest_client.post(
         LOOKUP, headers=TOKEN, json={"resource_type": "meeting", "resource_id": str(resource), "name": "g3"}
     )
     assert found.json()["handle"] == handle
 
-    flow = guest_client.get("/auth/self-service/login/api").json()["id"]
     login = guest_client.post(
-        f"/auth/self-service/login?flow={flow}",
-        json={"method": "password", "identifier": handle, "password": "1234"},
-        headers=TOKEN,
+        "/internal/kratos/hooks/login",
+        json={"identity_id": identity_id, "schema_id": "guest"},
+        headers=tokens.hook(),
     )
     assert login.status_code == 200
-    token = login.json()["session_token"]
 
     rename = guest_client.post(
-        "/auth/self-service/settings?flow=f1",
-        json={"method": "profile", "traits": {"handle": handle, "name": "바뀐 이름"}},
-        headers={"X-Session-Token": token, **TOKEN},
+        "/internal/kratos/hooks/settings/profile",
+        json={"identity_id": identity_id, "schema_id": "guest", "traits": {"handle": handle, "name": "바뀐 이름"}},
+        headers=tokens.hook(),
     )
     assert rename.status_code == 200
     renamed = guest_client.post(

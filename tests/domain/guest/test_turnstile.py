@@ -1,7 +1,6 @@
 """게스트 단계의 Cloudflare Turnstile 확인 (app/middleware/guest_gate.py, app/core/turnstile.py)
 
-게스트 단계(이름 찾기, 생성, 자기 삭제, 게스트 handle 로그인, 게스트 세션의 설정 제출)는 X-Turnstile-Token 헤더의
-토큰이 확인을 통과해야 라우트와 Kratos에 닿는다. 로그인 제출의 게스트 handle 판정은 test_guest_login_turnstile.py.
+게스트 단계(이름 찾기, 생성, 자기 삭제)는 X-Turnstile-Token 헤더의 토큰이 확인을 통과해야 라우트와 Kratos에 닿는다.
 """
 import asyncio
 import uuid
@@ -19,14 +18,10 @@ from tests.domain.guest.helpers import guest_rows, make_guest
 CREATE = "/v1/guests"
 LOOKUP = "/v1/guests/lookup"
 ME = "/v1/guests/me"
-LOGIN = "/auth/self-service/login"
-SETTINGS = "/auth/self-service/settings"
 TOKEN_HEADER = "X-Turnstile-Token"
 WIDGET_TOKEN = "token-from-widget"
 
-V1_STEPS = ["lookup", "create", "delete"]
-AUTH_STEPS = ["login", "rename"]
-STEPS = V1_STEPS + AUTH_STEPS
+STEPS = ["lookup", "create", "delete"]
 
 
 @pytest.fixture
@@ -52,27 +47,17 @@ class Step:
         self.guest = guest
         self.resource = resource
         self.handle = kratos.identities[guest.identity_id]["traits"]["handle"]
-        self.session = f"token-{guest.identity_id}"
-        kratos.sessions[self.session] = guest.identity_id
 
     def send(self, token=WIDGET_TOKEN, headers=None, path=None, method=None, follow_redirects=True):
         headers = {**({TOKEN_HEADER: token} if token is not None else {}), **(headers or {})}
-        target = {"lookup": LOOKUP, "create": CREATE, "delete": ME, "login": LOGIN, "rename": SETTINGS}[self.name]
-        target = path or target
-        if self.name in AUTH_STEPS:
-            target = f"{target}?flow={uuid.uuid4()}"
+        target = path or {"lookup": LOOKUP, "create": CREATE, "delete": ME}[self.name]
         body = None
         if self.name == "lookup":
             body = {"resource_type": "meeting", "resource_id": str(self.resource), "name": "민수"}
         elif self.name == "create":
             body = {"resource_type": "meeting", "resource_id": str(self.resource), "name": "영희", "password": "1234"}
-        elif self.name == "delete":
-            headers = {**self.tokens.guest(self.guest.identity_id), **headers}
-        elif self.name == "login":
-            body = {"method": "password", "identifier": self.handle, "password": "1234"}
         else:
-            body = {"method": "profile", "traits": {"handle": self.handle, "name": "철수"}}
-            headers = {"X-Session-Token": self.session, **headers}
+            headers = {**self.tokens.guest(self.guest.identity_id), **headers}
         default_method = {"delete": "DELETE"}.get(self.name, "POST")
         return self.client.request(
             method or default_method, target, json=body, headers=headers, follow_redirects=follow_redirects
@@ -84,15 +69,11 @@ class Step:
             return response.status_code == 200 and response.json()["handle"] == self.handle
         if self.name == "create":
             return len(self.kratos.identities) > 1 or len(guest_rows()) > 1
-        if self.name == "delete":
-            return self.kratos.deleted != [] or guest_rows() == []
-        submit_path = "/self-service/login" if self.name == "login" else "/self-service/settings"
-        return any(r.method != "GET" and r.url.path == submit_path for r in self.kratos.public_requests)
+        return self.kratos.deleted != [] or guest_rows() == []
 
     def effects(self) -> tuple:
-        """Kratos와 게스트 행에 남은 것 (identity 수, 지운 identity, 게스트 행 수, Kratos가 받은 제출 수)"""
-        submits = sum(r.method != "GET" for r in self.kratos.public_requests)
-        return len(self.kratos.identities), list(self.kratos.deleted), len(guest_rows()), submits
+        """Kratos와 게스트 행에 남은 것 (identity 수, 지운 identity, 게스트 행 수)"""
+        return len(self.kratos.identities), list(self.kratos.deleted), len(guest_rows())
 
 
 def _step_fixture(names):
@@ -104,19 +85,13 @@ def _step_fixture(names):
 
 
 step = _step_fixture(STEPS)
-v1_step = _step_fixture(V1_STEPS)
-auth_step = _step_fixture(AUTH_STEPS)
-rename_step = _step_fixture(["rename"])
 
 
 def _assert_refusal_body(step, response, kind):
-    """kind: failed(403) 또는 unavailable(503). /v1은 도메인 에러 JSON, /auth는 프록시 JSON"""
+    """kind: failed(403) 또는 unavailable(503). 도메인 에러 JSON이다"""
     assert response.status_code == {"failed": 403, "unavailable": 503}[kind], response.text
-    if step.name in V1_STEPS:
-        error_type = {"failed": "GuestVerificationFailedError", "unavailable": "GuestServiceUnavailableError"}[kind]
-        assert response.json()["error_type"] == error_type
-    else:
-        assert response.json()["error"]["id"] == f"guest_verification_{kind}"
+    error_type = {"failed": "GuestVerificationFailedError", "unavailable": "GuestServiceUnavailableError"}[kind]
+    assert response.json()["error_type"] == error_type
 
 
 def _assert_refused(step, response, kind):
@@ -127,11 +102,7 @@ def _assert_refused(step, response, kind):
 def _is_verification_refusal(response) -> bool:
     if not response.content:
         return False
-    body = response.json()
-    if body.get("error_type") in ("GuestVerificationFailedError", "GuestServiceUnavailableError"):
-        return True
-    error = body.get("error")
-    return isinstance(error, dict) and str(error.get("id", "")).startswith("guest_verification_")
+    return response.json().get("error_type") in ("GuestVerificationFailedError", "GuestServiceUnavailableError")
 
 
 # ============ 확인 결과 ============
@@ -193,10 +164,10 @@ def test_unverifiable_token_is_refused(step, turnstile, failure):
     _assert_refused(step, step.send(), "unavailable")
 
 
-def test_v1_refusal_has_domain_error_body(v1_step, host, resource):
-    refused = v1_step.send(token=None)
+def test_refusal_has_domain_error_body(step, host, resource):
+    refused = step.send(token=None)
     host.statuses[resource] = GuestHostStatus.CLOSED
-    domain_error = v1_step.client.post(
+    domain_error = step.client.post(
         LOOKUP, json={"resource_type": "meeting", "resource_id": str(resource), "name": "x"},
         headers={TOKEN_HEADER: WIDGET_TOKEN},
     )
@@ -204,7 +175,7 @@ def test_v1_refusal_has_domain_error_body(v1_step, host, resource):
     assert domain_error.json()["error_type"] == "GuestEntryRefusedError"
     assert refused.json().keys() == domain_error.json().keys()
     assert refused.json()["message"] == "확인을 통과하지 못했습니다. 다시 시도하세요"
-    assert refused.json()["path"] == {"lookup": LOOKUP, "create": CREATE, "delete": ME}[v1_step.name]
+    assert refused.json()["path"] == {"lookup": LOOKUP, "create": CREATE, "delete": ME}[step.name]
 
 
 def test_token_in_create_body_is_not_read(guest_client, turnstile, resource):
@@ -213,14 +184,6 @@ def test_token_in_create_body_is_not_read(guest_client, turnstile, resource):
     assert r.status_code == 403
     assert turnstile.requests == []
     assert guest_rows() == []
-
-
-def test_token_header_is_not_forwarded_to_kratos(auth_step):
-    auth_step.send()
-
-    submits = [r for r in auth_step.kratos.public_requests if r.method != "GET"]
-    assert submits
-    assert all("x-turnstile-token" not in r.headers for r in submits)
 
 
 # ============ 순서: 요청 한도 → Turnstile → 게스트 확인·Kratos ============
@@ -251,25 +214,25 @@ def test_rate_limited_request_is_not_verified(rate_limited, step, turnstile):
     assert len(turnstile.requests) == verified
 
 
-def test_rate_limited_request_does_not_spend_its_token(rate_limited, auth_step, strict_turnstile, monkeypatch):
-    for i in range(70):
-        if auth_step.send(token=f"token-{i}").status_code == 429:
+def test_rate_limited_request_does_not_spend_its_token(rate_limited, step, strict_turnstile, monkeypatch):
+    for i in range(200):
+        if step.send(token=f"token-{i}").status_code == 429:
             break
     verified = len(strict_turnstile.requests)
-    assert auth_step.send(token="kept").status_code == 429
+    assert step.send(token="kept").status_code == 429
 
     monkeypatch.setattr(app_config.settings, "RATE_LIMIT_ENABLED", False)
-    r = auth_step.send(token="kept")
+    r = step.send(token="kept")
 
-    assert r.status_code == 200, r.text
+    assert not _is_verification_refusal(r), r.text
     assert len(strict_turnstile.requests) == verified + 1
 
 
-@pytest.mark.parametrize("step_name", ["lookup", "create", "rename"])
+@pytest.mark.parametrize("step_name", ["lookup", "create"])
 def test_verification_comes_before_resource_and_name_checks(
         guest_client, kratos, tokens, guest, host, resource, turnstile, step_name
 ):
-    """닫힌 리소스(이름 찾기), 이미 있는 이름(생성·이름 변경)이라도 토큰 거절이 먼저다"""
+    """닫힌 리소스(이름 찾기), 이미 있는 이름(생성)이라도 토큰 거절이 먼저다"""
     make_guest(kratos, resource, name="영희")
     make_guest(kratos, resource, name="철수")
     if step_name == "lookup":
@@ -280,10 +243,7 @@ def test_verification_comes_before_resource_and_name_checks(
     r = step.send()
 
     assert r.status_code == 403
-    if step_name == "rename":
-        assert r.json()["error"]["id"] == "guest_verification_failed"
-    else:
-        assert r.json()["error_type"] == "GuestVerificationFailedError"
+    assert r.json()["error_type"] == "GuestVerificationFailedError"
 
 
 def test_checks_after_verification_still_apply(guest_client, kratos, host, turnstile, resource):
@@ -300,7 +260,7 @@ def test_checks_after_verification_still_apply(guest_client, kratos, host, turns
     assert len(kratos.identities) == 1
 
 
-# ============ 단계 판정: /v1 ============
+# ============ 단계 판정 ============
 
 @pytest.mark.parametrize("path", [f"{CREATE}/", f"{LOOKUP}/", f"{ME}/"])
 def test_v1_path_with_trailing_slash_is_redirected_without_reaching_the_step(guest_client, kratos, turnstile, path):
@@ -311,142 +271,17 @@ def test_v1_path_with_trailing_slash_is_redirected_without_reaching_the_step(gue
     assert kratos.identities == {}
 
 
-def test_percent_encoded_v1_path_needs_token(v1_step, turnstile):
-    path = {"lookup": "/v1/guests/%6Cookup", "create": "/v1/guest%73", "delete": "/v1/guests/m%65"}[v1_step.name]
-    _assert_refused(v1_step, v1_step.send(token=None, path=path), "failed")
+def test_percent_encoded_v1_path_needs_token(step, turnstile):
+    path = {"lookup": "/v1/guests/%6Cookup", "create": "/v1/guest%73", "delete": "/v1/guests/m%65"}[step.name]
+    _assert_refused(step, step.send(token=None, path=path), "failed")
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT", "PATCH"])
-def test_other_methods_on_v1_step_paths_are_not_steps(v1_step, turnstile, method):
-    r = v1_step.send(token=None, method=method)
+def test_other_methods_on_v1_step_paths_are_not_steps(step, turnstile, method):
+    r = step.send(token=None, method=method)
     assert r.status_code == 405
     assert turnstile.requests == []
-    assert not v1_step.reached(r)
-
-
-# ============ 단계 판정: /auth 설정 제출 ============
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/auth/self-service/settings/",
-        "/auth/Self-Service/Settings",
-        "/auth/self-service/settin%67s",
-        "/auth/self-service/x/../settings",
-    ],
-)
-def test_other_settings_path_spellings_need_token(rename_step, turnstile, path):
-    _assert_refused(rename_step, rename_step.send(token=None, path=path), "failed")
-
-
-@pytest.mark.parametrize("method", ["PUT", "PATCH", "DELETE"])
-def test_other_submit_methods_need_token(auth_step, turnstile, method):
-    _assert_refused(auth_step, auth_step.send(token=None, method=method), "failed")
-
-
-@pytest.mark.parametrize("suffix", ["%00", "%09"])
-@pytest.mark.parametrize("method", ["GET", "POST"])
-def test_auth_step_whose_kratos_url_cannot_be_built_is_400_without_verification(auth_step, turnstile, suffix, method):
-    path = {"login": LOGIN, "rename": SETTINGS}[auth_step.name] + suffix
-
-    r = auth_step.send(path=path, method=method)
-
-    assert r.status_code == 400
-    assert r.json()["error"]["id"] == "invalid_request_url"
-    assert turnstile.requests == []
-    assert auth_step.kratos.public_requests == []
-
-
-def test_form_encoded_rename_needs_token(rename_step, turnstile):
-    r = rename_step.client.post(
-        f"{SETTINGS}?flow=f1",
-        data={"method": "profile", "traits.handle": rename_step.handle, "traits.name": "철수"},
-        headers={"X-Session-Token": rename_step.session},
-    )
-    _assert_refused(rename_step, r, "failed")
-
-
-def test_guest_session_with_other_authorization_header_needs_token(rename_step, turnstile):
-    r = rename_step.send(token=None, headers={"Authorization": "Bearer other-session"})
-    _assert_refused(rename_step, r, "failed")
-
-
-@pytest.mark.parametrize(
-    "headers_of",
-    [
-        lambda session: {"Authorization": f"Bearer {session}"},
-        lambda session: {"X-Session-Token": f" {session} "},
-        lambda session: {"Cookie": f"ory_kratos_session={session}"},
-        lambda session: {"x-session-token": session, "X-Session-Token": session},
-    ],
-    ids=["authorization_only", "padded", "cookie", "repeated"],
-)
-def test_rename_with_other_session_header_forms_does_not_reach_kratos_without_token(rename_step, turnstile, headers_of):
-    body = {"method": "profile", "traits": {"handle": rename_step.handle, "name": "철수"}}
-
-    r = rename_step.client.post(f"{SETTINGS}?flow=f1", json=body, headers=headers_of(rename_step.session))
-
-    assert r.status_code == 403
-    assert not rename_step.reached(r)
-    assert rename_step.kratos.name_of(rename_step.guest.identity_id) == "민수"
-
-
-@pytest.mark.parametrize(
-    "query",
-    ["method=profile&traits.name=%EC%B2%A0%EC%88%98", "method=password&password=New-Pass-123", "link=google"],
-)
-def test_guest_session_settings_get_with_values_is_refused_before_kratos(rename_step, turnstile, query):
-    r = rename_step.client.get(
-        f"{SETTINGS}?flow=f1&{query}",
-        headers={"X-Session-Token": rename_step.session, TOKEN_HEADER: WIDGET_TOKEN},
-    )
-
-    assert r.status_code == 400
-    assert r.json()["error"]["id"] == "invalid_request_body"
-    assert rename_step.kratos.public_requests == []
-    assert turnstile.requests == []
-    assert rename_step.kratos.name_of(rename_step.guest.identity_id) == "민수"
-
-
-def test_member_settings_get_with_values_is_refused_before_kratos(guest_client, kratos, turnstile):
-    member = kratos.add_identity("default", {"email": "member@example.com"}, "member-pass")
-    kratos.sessions["member-session"] = member["id"]
-    kratos.authentication_methods = [{"method": "code_recovery"}]
-
-    r = guest_client.get(
-        f"{SETTINGS}?flow=f1&method=password&password=New-Pass-123", headers={"X-Session-Token": "member-session"}
-    )
-
-    assert r.status_code == 400
-    assert r.json()["error"]["id"] == "invalid_request_body"
-    assert kratos.public_requests == []
-    assert turnstile.requests == []
-
-
-def test_guest_session_settings_submit_of_other_method_needs_token(rename_step, turnstile):
-    """게스트 세션의 설정 제출은 method와 상관없이 게스트 단계다"""
-    rename_step.kratos.authentication_methods = [{"method": "code_recovery"}]
-    r = rename_step.client.post(
-        f"{SETTINGS}?flow=f1",
-        json={"method": "password", "password": "New-Pass-123"},
-        headers={"X-Session-Token": rename_step.session},
-    )
-    _assert_refused(rename_step, r, "failed")
-
-
-def test_member_settings_submit_needs_no_token(guest_client, kratos, turnstile):
-    member = kratos.add_identity("default", {"email": "member@example.com"}, "member-pass")
-    kratos.sessions["member-session"] = member["id"]
-    kratos.authentication_methods = [{"method": "code_recovery"}]
-
-    guest_client.post(
-        f"{SETTINGS}?flow=f1",
-        json={"method": "password", "password": "New-Pass-123"},
-        headers={"X-Session-Token": "member-session"},
-    )
-
-    assert turnstile.requests == []
-    assert any(sent.method == "POST" and sent.url.path == "/self-service/settings" for sent in kratos.public_requests)
+    assert not step.reached(r)
 
 
 # ============ 꺼진 상태, CORS ============
@@ -455,12 +290,7 @@ def test_flag_off_makes_no_verification(step, guest_off, turnstile):
     guest_off()
     r = step.send(token=None)
 
-    if step.name in V1_STEPS:
-        assert r.status_code == 404
-    elif step.name == "login":
-        assert r.status_code == 200
-    else:
-        assert r.json()["error"]["id"] == "settings_require_email_recovery"
+    assert r.status_code == 404
     assert turnstile.requests == []
 
 
@@ -471,7 +301,7 @@ def test_refusal_carries_cors_headers(step, turnstile):
 
 
 def test_preflight_is_answered_without_verification(step, turnstile):
-    path = {"lookup": LOOKUP, "create": CREATE, "delete": ME, "login": LOGIN, "rename": SETTINGS}[step.name]
+    path = {"lookup": LOOKUP, "create": CREATE, "delete": ME}[step.name]
     r = step.client.options(
         path,
         headers={
@@ -501,7 +331,7 @@ def test_reused_token_is_refused_without_siteverify(step, strict_turnstile):
 
 @pytest.mark.parametrize(
     "first,second",
-    [("lookup", "create"), ("create", "login"), ("login", "rename"), ("rename", "delete"), ("delete", "lookup")],
+    [("lookup", "create"), ("create", "delete"), ("delete", "lookup")],
 )
 def test_token_used_for_one_step_is_refused_for_another(
         guest_client, kratos, tokens, guest, resource, strict_turnstile, first, second

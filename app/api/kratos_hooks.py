@@ -1,7 +1,7 @@
 """
 Kratos 훅 수신 엔드포인트 (/internal/kratos/hooks/*)
 
-게스트를 켠 Kratos 설정의 web_hook이 호출한다 (docs/deployment/kratos-guest.ko.md). 공개 OpenAPI 스키마에 넣지 않는다.
+게스트를 켠 Kratos 설정의 web_hook이 호출한다 (https://onprem-hipster-timer.github.io/auth/features/guest/). 공개 OpenAPI 스키마에 넣지 않는다.
 
 - GUEST_ENABLED가 꺼져 있으면 404 (토큰 확인보다 먼저)
 - Authorization: Bearer <JWT>를 회원 토큰과 같은 발급자·서명 키로 검증한다 (app/core/auth/client.py). 토큰이 없거나

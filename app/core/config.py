@@ -84,14 +84,10 @@ class Settings(BaseSettings):
     OIDC_DISCOVERY_URL: str | None = None  # 기본: OIDC_ISSUER_URL/.well-known/openid-configuration
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
 
-    # Kratos 공개 API (사이드카). /auth/*를 이 주소로 프록시하며, 비어 있으면 /auth/*는 404
-    KRATOS_PUBLIC_URL: str = ""  # 예: http://127.0.0.1:4433
-    # Kratos admin API (사이드카). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
+    # Kratos admin API. 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
     KRATOS_ADMIN_URL: str = ""  # 예: http://127.0.0.1:4434
-    # Kratos courier Cloud Run 잡 (전체 리소스 이름). 비어 있으면 실행하지 않음
-    KRATOS_COURIER_JOB: str = ""  # 예: projects/<project>/locations/<region>/jobs/kratos-courier
 
-    # 게스트 계정 (docs/guides/guest.ko.md, docs/deployment/kratos-guest.ko.md). 끄면 게스트 엔드포인트와
+    # 게스트 계정 (docs/guides/guest.ko.md, https://onprem-hipster-timer.github.io/auth/features/guest/). 끄면 게스트 엔드포인트와
     # Kratos 훅 엔드포인트는 404이고, 게스트 schema의 토큰은 모든 경로에서 거부된다 (켜고 끄는 것과 상관없이
     # 토큰에는 schema_id 클레임이 있어야 한다)
     GUEST_ENABLED: bool = False
@@ -238,7 +234,6 @@ class Settings(BaseSettings):
         if not self.GUEST_ENABLED:
             return self
         required = {
-            "KRATOS_PUBLIC_URL": self.KRATOS_PUBLIC_URL,
             "KRATOS_ADMIN_URL": self.KRATOS_ADMIN_URL,
             "KRATOS_HOOK_JWT_AUDIENCE": self.KRATOS_HOOK_JWT_AUDIENCE,
             "KRATOS_HOOK_JWT_SUBJECTS": self.kratos_hook_jwt_subjects,

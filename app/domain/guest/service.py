@@ -344,27 +344,6 @@ async def create(data: GuestCreate) -> GuestRead:
     )
 
 
-def _name_taken_by_other(identity_id: str, name: object) -> bool:
-    with _session_manager.get_session() as session:
-        guest = crud.get_guest_by_identity(session, identity_id)
-        if guest is None or not isinstance(name, str):
-            return False
-        try:
-            name = normalize_guest_name(name)
-        except ValueError:
-            return False
-        holder = crud.get_guest_by_name(session, guest.resource_type, guest.resource_id, name)
-        return holder is not None and holder.id != guest.id
-
-
-async def name_taken_by_other(identity_id: str, name: object) -> bool:
-    """identity의 게스트 리소스에서 다른 게스트가 이미 name(정규형으로 비교)을 쓰는지 (/auth 프록시의 이름 변경).
-
-    게스트 행이 없거나 이름이 문자열이 아니거나 정규형을 만들 수 없으면 False (설정 훅이 판정한다).
-    """
-    return await run_in_threadpool(_name_taken_by_other, identity_id, name)
-
-
 # ============ 약관 동의 ============
 
 def _read_consent_pending(identity_id: str) -> bool:
