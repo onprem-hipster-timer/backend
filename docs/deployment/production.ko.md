@@ -130,7 +130,7 @@ OIDC_AUDIENCE=app-api
 ### JWKS 캐시 설정
 
 ```bash
-# discovery 문서와 공개 키의 캐시 TTL (기본: 3600초 = 1시간)
+# discovery 문서와 공개 키의 캐시 TTL (기본 3600초 = 1시간)
 OIDC_JWKS_CACHE_TTL_SECONDS=3600
 ```
 
