@@ -35,8 +35,8 @@ GUEST_TOKEN_NOT_REFUSED = {
     ("GET", "/v1/holidays"),
     ("GET", "/ws-playground"),
     ("POST", "/internal/accounts/purge"),  # 공유 토큰
-    ("POST", "/internal/kratos/hooks/login"),  # Kratos 훅 키
-    ("POST", "/internal/kratos/hooks/settings/{method}"),  # Kratos 훅 키
+    ("POST", "/internal/kratos/hooks/login"),  # 훅 토큰 (Bearer)
+    ("POST", "/internal/kratos/hooks/settings/{method}"),  # 훅 토큰 (Bearer)
 }
 
 # WebSocket 경로 중 게스트 토큰을 거부하지 않는 경로
