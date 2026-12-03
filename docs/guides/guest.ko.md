@@ -1,10 +1,10 @@
 # 게스트 계정 가이드
 
-게스트는 회원 가입 없이 리소스 하나에 들어가는 계정입니다. 이 문서는 게스트의 수명 주기, 클라이언트가 따르는 순서, 요청이 지나는 길과 지점마다의 확인, API, 그리고 리소스가 게스트를 받으려면 구현할 것을 설명합니다. 흐름 그림 아래의 표는 그 확인을 하는 코드와 그 동작을 지키는 테스트의 위치입니다. Kratos와 배포 설정은 [게스트 계정 설정 (Kratos)](../deployment/kratos-guest.ko.md)에 있습니다.
+게스트는 회원 가입 없이 리소스 하나에 들어가는 계정입니다. 이 문서는 게스트의 수명 주기, 클라이언트가 따르는 순서, 요청이 지나는 길과 지점마다의 확인, API, 그리고 리소스가 게스트를 받으려면 구현할 것을 설명합니다. 흐름 그림 아래의 표는 그 확인을 하는 코드와 그 동작을 지키는 테스트의 위치입니다. 게스트 로그인과 인증 서버 쪽 설정은 인증 서버 문서의 [게스트](https://onprem-hipster-timer.github.io/auth/features/guest/)에 있습니다.
 
 ## 게스트란
 
-게스트는 회원과 같이 Kratos가 발급하는 계정입니다. 자격 증명은 Kratos가 저장하고, 세션과 JWT도 Kratos가 발급합니다. 회원과 다른 점은 다음과 같습니다.
+게스트는 회원과 같이 인증 서버의 계정입니다. 자격 증명과 세션은 인증 서버의 Kratos가 저장하고, JWT도 인증 서버가 발급합니다. 회원과 다른 점은 다음과 같습니다.
 
 | | 회원 | 게스트 |
 |---|---|---|
@@ -13,21 +13,21 @@
 | 로그인 식별자 | 이메일 | 서버가 만든 `<guest_id>@guest.invalid`(`handle`). 게스트가 입력하지 않는다 |
 | 이름 | 선택 | 필수. 1~50자, 같은 리소스 안에서 겹치지 않는다 |
 | 수 | 제한 없음 | 리소스 하나에 100명까지 |
-| 비밀번호 | Kratos 비밀번호 정책 | 4자 이상이고 공백만으로 되어 있지 않으며 UTF-8로 72바이트 이하면 된다 |
+| 비밀번호 | 인증 서버의 비밀번호 정책 | 4자 이상이고 공백만으로 되어 있지 않으며 UTF-8로 72바이트 이하면 된다 |
 | 이메일 인증 | 로그인에 필요 | 없음. handle을 처음부터 인증된 주소로 만든다(메일이 가지 않는 주소) |
-| 만들 때 | Kratos 가입 플로우 | `POST /v1/guests` |
+| 만들 때 | 인증 서버의 회원 가입 | `POST /v1/guests` |
 | 약관 동의 | 가입한 뒤 `GET /v1/users/me`로 버전을 읽고 `PUT /v1/users/me/consent` | 만든 뒤 로그인해 `GET /v1/guests/me/consent`로 버전을 읽고 `PUT /v1/guests/me/consent` |
-| 로그인 | Kratos 로그인 플로우 | 같은 플로우 |
+| 로그인 | 인증 서버의 로그인 | 같은 로그인 ([게스트 로그인](https://onprem-hipster-timer.github.io/auth/flow/login/#게스트-로그인)) |
 | Cloudflare Turnstile | 없음 | 이름 찾기, 생성, 로그인 제출, 이름 변경, 자기 삭제마다 새 토큰(`X-Turnstile-Token` 헤더) 필요 |
 | 접근 범위 | 회원 경로 전체 | 자기 리소스의 게스트 경로만 |
 
 - 게스트 기능은 `GUEST_ENABLED=true`일 때만 켜집니다(기본 꺼짐). 꺼져 있으면 게스트 엔드포인트는 404이고, 게스트 토큰은 모든 경로에서 거부됩니다.
-- 게스트를 켜려면 Cloudflare Turnstile이 필요합니다. 게스트의 모든 단계(이름 찾기, 생성, 로그인 제출, 이름 변경, 자기 삭제)가 토큰을 요구합니다([Turnstile 토큰](#turnstile-토큰)). 약관 동의 조회·기록(`GET`·`PUT /v1/guests/me/consent`)은 단계가 아니라 토큰을 받지 않습니다. `TURNSTILE_SECRET_KEY`가 없으면 서버가 뜨지 않고, Turnstile 없이 게스트를 켜는 설정은 없습니다.
+- 게스트를 켜려면 Cloudflare Turnstile이 필요합니다. 이름 찾기, 생성, 자기 삭제의 토큰은 backend가 확인하고([Turnstile 토큰](#turnstile-토큰)), 로그인 제출과 이름 변경의 토큰은 인증 서버가 확인합니다([Turnstile](https://onprem-hipster-timer.github.io/auth/features/guest/#turnstile)). 약관 동의 조회·기록(`GET`·`PUT /v1/guests/me/consent`)은 단계가 아니라 토큰을 받지 않습니다. `TURNSTILE_SECRET_KEY`가 없으면 서버가 뜨지 않고, Turnstile 없이 게스트를 켜는 설정은 없습니다.
 - 게스트도 회원과 같은 약관(만 14세 이상, 이용약관, 개인정보처리방침)에 같은 버전(`CONSENT_VERSION`)으로 동의합니다. 동의 기록은 회원과 같은 `consent` 테이블에 Kratos identity id(JWT의 `sub`)로 두므로, 회원과 게스트는 서로의 동의로 통과하지 않습니다([약관 동의](#약관-동의--put-v1guestsmeconsent)).
 - 게스트는 자기 이름만 바꿀 수 있습니다. 로그인 식별자·비밀번호 변경과 소셜 로그인 연결은 Kratos 설정 훅이 거절합니다.
 - 회원 경로는 게스트 토큰을 거부합니다. `/v1/*`의 인증 경로와 GraphQL은 `403`, WebSocket은 연결을 `1008`로 닫습니다.
 - 게스트를 받는 리소스는 미팅(`resource_type: "meeting"`)입니다. 미팅이 게스트를 받는 조건과 게스트가 쓰는 미팅 경로는 [미팅 가이드의 게스트 계정](meeting.ko.md#게스트-계정)에 있습니다.
-- 게스트를 켜도 회원 로그인의 Kratos 판정은 그대로입니다. Kratos가 로그인 훅으로 backend에 묻는 것은 게스트 로그인뿐입니다. 로그인 요청 자체는 회원과 게스트 모두 `/auth` 프록시를 지납니다.
+- Kratos가 훅으로 backend에 묻는 것은 게스트의 로그인과 설정 변경뿐입니다. 회원 로그인에는 훅을 부르지 않습니다([Kratos 훅](#kratos-훅-internalkratoshooks)).
 - 게스트 JWT에는 `email` 클레임이 없고 `email_verified`는 `false`입니다. handle은 이메일로 쓰이지 않습니다.
 
 게스트의 정보는 두 곳에 있습니다.
@@ -40,19 +40,17 @@
 
 ## 구성 요소와 경계
 
-화살표의 글자는 그 구간에서 상대를 확인하는 수단입니다. 테두리가 굵은 것이 backend입니다. Kratos의 공개 API와 admin API는 같은 identity 저장소(handle, 비밀번호, 이름)를 봅니다.
+화살표의 글자는 그 구간에서 상대를 확인하는 수단입니다. 테두리가 굵은 것이 backend입니다.
 
 ```mermaid
 flowchart TB
     C["클라이언트<br/>(게스트 · 회원)"]
     P["앞단 프록시 (선택)"]
     MW["backend 미들웨어<br/>출처 확인 → 토큰 검증 → 요청 한도"]
-    GT["backend 게스트 관문<br/>/auth 제출 한도 ·<br/>게스트 단계의 Turnstile"]
+    GT["backend 게스트 관문<br/>게스트 단계의 Turnstile"]
     G["backend<br/>/v1/guests/*"]
-    AP["backend<br/>/auth/* 프록시"]
     TS["Cloudflare Turnstile<br/>siteverify"]
-    KA["Kratos<br/>admin API"]
-    KP["Kratos<br/>공개 API"]
+    AU["인증 서버<br/>로그인 · Kratos admin API"]
     HK["backend<br/>/internal/kratos/hooks/*"]
     DB[("guest 테이블<br/>identity id · 리소스 · 이름")]
 
@@ -60,31 +58,29 @@ flowchart TB
     P -->|"출처 확인 헤더<br/>방문자 주소"| MW
     MW --> GT
     GT --> G
-    GT --> AP
     GT -->|"비밀 키 + 토큰"| TS
-    G -->|"내부 망"| KA
-    AP -->|"세션 토큰"| KP
-    KP -->|"훅 토큰<br/>(Authorization: Bearer)"| HK
+    G -->|"admin API 토큰<br/>또는 관리 리스너"| AU
+    C -->|"로그인 · 이름 변경"| AU
+    AU -->|"훅 토큰<br/>(Authorization: Bearer)"| HK
     G --- DB
     HK --- DB
 
     classDef backend stroke-width:3px
-    class MW,GT,G,AP,HK,DB backend
+    class MW,GT,G,HK,DB backend
 ```
 
 | 구간 | 확인 수단 | 없거나 틀리면 |
 |------|-----------|---------------|
 | 클라이언트 → `POST /v1/guests/lookup`, `POST /v1/guests` | 없음(인증 없는 경로) | — |
 | 클라이언트 → 게스트 경로, `DELETE /v1/guests/me`, `GET`·`PUT /v1/guests/me/consent` | 게스트 JWT (`Authorization: Bearer`) | `401`/`403` |
-| 클라이언트 → `/auth/*` | Kratos 세션 토큰 (`X-Session-Token`) 또는 없음(로그인 전) | Kratos가 판정 |
-| 클라이언트 → 게스트 단계 (이름 찾기, 생성, 자기 삭제, 게스트 handle의 로그인 제출, 게스트 세션의 설정 제출) | Turnstile 토큰 (`X-Turnstile-Token`, 한 번만 쓸 수 있다) | `403`/`503` |
+| 클라이언트 → backend의 게스트 단계 (이름 찾기, 생성, 자기 삭제) | Turnstile 토큰 (`X-Turnstile-Token`, 한 번만 쓸 수 있다) | `403`/`503` |
 | 앞단 프록시 → backend | `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET` (설정했을 때) | `403` |
-| backend → Kratos admin API | 망 분리(밖에 열지 않는다) | — |
+| backend → Kratos admin API | `KRATOS_ADMIN_CLIENT_*`로 받은 토큰, 또는 내부 망의 관리 리스너 ([Kratos admin API](auth.ko.md#kratos-admin-api)) | 게스트 생성 `503` |
 | backend → Turnstile | `TURNSTILE_SECRET_KEY` | 게스트 단계 `403`/`503` |
-| Kratos → backend 훅 | 인증 서버가 발급한 훅 토큰 (`Authorization: Bearer`, `aud`는 `KRATOS_HOOK_JWT_AUDIENCE`, `sub`는 `KRATOS_HOOK_JWT_SUBJECTS` 중 하나). 앞단을 거치지 않고 출처 확인을 쓰는 backend에 바로 닿으면 그 헤더도 | 토큰 없음·서명·발급자·만료 `401`, `aud`·`sub` `403`, 출처 헤더 `403`. Kratos는 그 요청을 거절 |
+| Kratos → backend 훅 | 훅 토큰 (`Authorization: Bearer`, `aud`는 `KRATOS_HOOK_JWT_AUDIENCE`, `sub`는 `KRATOS_HOOK_JWT_SUBJECTS` 중 하나). 출처 확인을 쓰는 backend에 앞단을 거치지 않고 닿으면 그 헤더도 | 토큰 없음·서명·발급자·만료 `401`, `aud`·`sub` `403`, 출처 헤더 `403`. Kratos는 그 요청을 거절 |
 
-- 게스트의 비밀번호는 backend에 저장되지 않습니다. 생성 요청에서는 backend가 받아 Kratos admin API로 넘기고, 로그인 제출에서는 `/auth` 프록시가 본문째 Kratos 공개 API로 넘깁니다.
-- backend는 게스트 대신 로그인하지 않습니다. 세션 토큰과 JWT는 클라이언트가 `/auth/*`로 직접 받습니다.
+- 게스트의 비밀번호는 backend에 저장되지 않습니다. 생성 요청에서는 backend가 받아 Kratos admin API로 넘깁니다.
+- backend는 게스트 대신 로그인하지 않습니다. 클라이언트가 인증 서버에서 직접 로그인하고 토큰을 받습니다.
 
 ## 클라이언트가 따르는 순서
 
@@ -92,13 +88,12 @@ flowchart TB
 
 1. Turnstile 위젯에서 토큰을 받아 `POST /v1/guests/lookup`으로 그 리소스에 그 이름의 게스트가 있는지 찾는다.
 2. 없으면(`handle: null`) 새 토큰으로 `POST /v1/guests`를 불러 게스트를 만든다. 응답에 `handle`이 있다.
-3. 새 토큰으로, `handle`과 비밀번호로 회원과 같은 Kratos 로그인 플로우를 `/auth`로 호출한다.
-4. 세션 토큰으로 JWT를 받아(`GET /auth/sessions/whoami?tokenize_as=api`) 게스트 경로에 쓴다.
-5. `GET /v1/guests/me/consent`로 동의 상태를 읽는다. `consent_required`가 `true`면 게스트에게 약관 세 항목의 동의를 받아 `consent_version`을 `PUT /v1/guests/me/consent`로 보낸다.
+3. 새 토큰으로, `handle`과 비밀번호로 인증 서버에서 회원과 같은 로그인을 하고 액세스 토큰(JWT)을 받는다([게스트 로그인](https://onprem-hipster-timer.github.io/auth/flow/login/#게스트-로그인)).
+4. `GET /v1/guests/me/consent`로 동의 상태를 읽는다. `consent_required`가 `true`면 게스트에게 약관 세 항목의 동의를 받아 `consent_version`을 `PUT /v1/guests/me/consent`로 보낸다.
 
-1~3번의 토큰은 `X-Turnstile-Token` 헤더에 넣습니다. 이름이 이미 있으면 2번을 건너뜁니다. 3번에서 비밀번호가 틀리면 Kratos가 `400`으로 거절합니다. Turnstile 토큰은 한 번만 쓸 수 있으므로 1~3번에 각각 하나가 필요하고, 다시 시도할 때마다 새 토큰을 받습니다. 5번은 Turnstile 토큰을 받지 않습니다.
+1~3번의 토큰은 `X-Turnstile-Token` 헤더에 넣습니다. 이름이 이미 있으면 2번을 건너뜁니다. Turnstile 토큰은 한 번만 쓸 수 있으므로 1~3번에 각각 하나가 필요하고, 다시 시도할 때마다 새 토큰을 받습니다. 4번은 Turnstile 토큰을 받지 않습니다.
 
-`CONSENT_ENFORCED`면 5번의 동의 전까지 게스트 경로가 `428` `ConsentRequiredError`입니다. 동의한 뒤 약관 버전이 바뀌어도 같은 `428`을 받으므로, 5번을 다시 합니다([약관 동의](#약관-동의--put-v1guestsmeconsent)).
+`CONSENT_ENFORCED`면 4번의 동의 전까지 게스트 경로가 `428` `ConsentRequiredError`입니다. 동의한 뒤 약관 버전이 바뀌어도 같은 `428`을 받으므로, 4번을 다시 합니다([약관 동의](#약관-동의--put-v1guestsmeconsent)).
 
 ```http
 POST /v1/guests/lookup
@@ -110,19 +105,11 @@ POST /v1/guests
 X-Turnstile-Token: <위젯 토큰 2>
 {"resource_type": "meeting", "resource_id": "<uuid>", "name": "민수", "password": "1234"}
 → 201 {"guest_id": "0b9c...", "handle": "0b9c...@guest.invalid", ...}
+```
 
-GET  /auth/self-service/login/api
-→ 200 {"id": "<flow id>", ...}
+인증 서버에서 `handle`과 비밀번호, `<위젯 토큰 3>`으로 로그인해 받은 JWT로 다음을 부릅니다.
 
-POST /auth/self-service/login?flow=<flow id>
-X-Turnstile-Token: <위젯 토큰 3>
-{"method": "password", "identifier": "0b9c...@guest.invalid", "password": "1234"}
-→ 200 {"session_token": "ory_st_...", ...}
-
-GET  /auth/sessions/whoami?tokenize_as=api
-X-Session-Token: ory_st_...
-→ 200 {"tokenized": "<JWT>", "identity": {"schema_id": "guest", ...}}
-
+```http
 GET  /v1/guests/me/consent
 Authorization: Bearer <JWT>
 → 200 {"consent_version": "2026-11-19", "consent_required": true, "consent_notice": null}
@@ -132,8 +119,6 @@ Authorization: Bearer <JWT>
 {"version": "2026-11-19", "age_over_14": true, "terms": true, "privacy": true}
 → 204
 ```
-
-세션 응답의 `identity.traits`에는 `email`이 없고 `handle`과 `name`이 있습니다. 게스트인지는 `identity.schema_id`로 가립니다.
 
 ### 생성 흐름
 
@@ -185,65 +170,42 @@ sequenceDiagram
 | Turnstile | `app/middleware/guest_gate.py`, `app/core/turnstile.py` | `tests/domain/guest/test_turnstile.py` |
 | 동시 생성 | `guest` 테이블의 UNIQUE 제약 | `tests/domain/guest/test_name_concurrency.py` (PostgreSQL) |
 
-### 로그인과 JWT 흐름
+### 로그인 흐름
+
+로그인은 인증 서버가 처리합니다. backend가 관여하는 것은 Kratos가 게스트 로그인 직후 부르는 로그인 훅입니다.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant C as 클라이언트
-    participant P as backend<br/>게스트 관문 · /auth 프록시
-    participant T as Turnstile
-    participant K as Kratos<br/>공개 API
+    participant A as 인증 서버
     participant H as backend<br/>훅 수신
     participant D as guest 테이블
 
-    C->>P: GET /auth/self-service/<br/>login/api
-    P->>K: 그대로 넘김
-    K-->>C: flow id
-
-    C->>P: POST /auth/self-service/<br/>login?flow=…<br/>(handle, 비밀번호)<br/>+ X-Turnstile-Token
-    P->>P: 요청 한도 (IP당 분당 60회,<br/>같은 IP · handle 분당 5회)<br/>본문은 JSON 객체나 URL 인코딩 폼<br/>identifier는 ASCII 문자만<br/>쿼리 문자열에 flow만
-    opt identifier가 게스트 handle일 때만
-        P->>T: 비밀 키 + 토큰
-        T-->>P: success<br/>(false · 토큰 없음 · 이미 쓴 토큰이면 403,<br/>닿지 않으면 503)
-    end
-    P->>K: 넘김 (토큰 헤더는 넘기지 않는다)
-    K->>K: 비밀번호 확인<br/>(틀리면 400)
-    opt identity의 schema가 guest일 때만
-        K->>H: 로그인 훅<br/>(identity id, schema_id)<br/>+ 훅 토큰
-        H->>D: guest 행이 있는가
-        H->>H: 호스트 상태가 OPEN인가<br/>(EXPIRED · MISSING이면 폐기)
-        H-->>K: 200 허용<br/>또는 403 거절
-    end
-    K->>K: require_verified_address
-    K-->>C: session_token<br/>(거절이면 400)
-
-    C->>P: GET /auth/sessions/whoami<br/>?tokenize_as=api<br/>+ X-Session-Token
-    P->>K: 넘김
-    K-->>C: JWT (sub, schema_id, name.<br/>게스트는 email 없음)
+    C->>A: 로그인 제출<br/>(handle, 비밀번호)<br/>+ X-Turnstile-Token
+    A->>H: 로그인 훅<br/>(identity id, schema_id)<br/>+ 훅 토큰
+    H->>H: 훅 토큰 확인<br/>(401 · 403)
+    H->>D: guest 행이 있는가
+    H->>H: 호스트 상태가 OPEN인가<br/>(EXPIRED · MISSING이면 폐기)
+    H-->>A: 200 허용<br/>또는 403 거절
+    A-->>C: 로그인 결과와 JWT<br/>(sub, schema_id, name.<br/>게스트는 email 없음)
 ```
 
-- 회원 로그인에서는 6~7번과 10~13번이 일어나지 않습니다. backend는 identifier가 게스트 handle(`@guest.invalid`)일 때만 토큰을 확인하고, Kratos는 게스트 identity일 때만 훅을 부릅니다(훅 본문의 `error 'cancel'`). 회원은 14번이 판정합니다.
-- 게스트는 handle이 처음부터 인증된 주소라 14번을 통과합니다.
-- 6~7번은 제출마다 합니다. 비밀번호가 틀려 9번에서 거절돼도 그 토큰은 다시 쓸 수 없습니다.
 - 로그인 훅은 로그인 시점에만 판정합니다. 그 뒤의 게스트 경로 요청은 [게스트 경로의 토큰 판정](#게스트-경로)이 요청마다 다시 확인합니다.
-- JWT의 `schema_id`는 Kratos 클레임 매퍼가 identity에서 읽습니다. identity의 schema는 본인이 바꿀 수 없습니다.
+- 훅이 거절하면 인증 서버는 그 로그인을 처리하지 않습니다.
 
 | 확인 | 코드 | 테스트 |
 |------|------|--------|
-| `/auth` 제출의 한도·쿼리 문자열 | `app/middleware/guest_gate.py`, `app/api/auth_proxy.py`, `app/ratelimit/config.py` | `tests/test_auth_proxy.py`, `tests/domain/guest/test_rate_limits.py` |
-| 게스트 로그인 제출의 Turnstile 토큰 | `app/api/auth_proxy.py` (게스트 handle 판정), `app/middleware/guest_gate.py`, `app/core/turnstile.py` | `tests/domain/guest/test_guest_login_turnstile.py`, `test_turnstile.py` |
 | 훅 토큰 | `app/api/kratos_hooks.py` (`_authorize`), `app/core/auth/client.py` (`verify_token`) | `tests/domain/guest/test_kratos_hook_token.py` |
-| 로그인 판정 | `app/domain/guest/service.py` (`login_allowed`) | `tests/domain/guest/test_hook_decisions.py`, `test_client_login.py` |
-| Kratos 설정(훅 순서, 게스트만 호출, 클레임) | `dev/kratos/kratos.guest.yml`, `hook.login.jsonnet`, `api-jwt.claims.jsonnet` | `tests/domain/guest/test_kratos_config.py` |
+| 로그인 판정 | `app/domain/guest/service.py` (`login_allowed`) | `tests/domain/guest/test_hook_decisions.py`, `test_kratos_hooks.py` |
 
 ## 수명 주기
 
 | 단계 | 일어나는 일 |
 |------|-------------|
 | 생성 | `POST /v1/guests`. 리소스가 게스트를 받고(`OPEN`) 그 이름이 비어 있고 게스트가 100명 미만이면 Kratos identity와 게스트 행을 만든다 |
-| 로그인 | Kratos 로그인 플로우. Kratos 로그인 훅이 backend에 묻고, 게스트 행이 있고 리소스가 `OPEN`일 때만 세션을 만든다 |
-| 이름 변경 | Kratos 설정 플로우(`method: profile`)로 `traits.name`을 바꾼다. 설정 훅이 `guest.name`을 바꾸고 `GuestRenamed` 이벤트를 낸다 |
+| 로그인 | 인증 서버의 로그인. Kratos 로그인 훅이 backend에 묻고, 게스트 행이 있고 리소스가 `OPEN`일 때만 로그인된다 |
+| 이름 변경 | 인증 서버의 설정 변경(`method: profile`)으로 `traits.name`을 바꾼다. 설정 훅이 `guest.name`을 바꾸고 `GuestRenamed` 이벤트를 낸다 |
 | 약관 동의 | 로그인한 뒤 `GET /v1/guests/me/consent`로 버전을 읽고 `PUT /v1/guests/me/consent`로 동의한다. 약관 버전이 바뀌면 다시 동의한다. `CONSENT_ENFORCED`면 그때까지 동의 조회·기록과 자기 삭제 밖의 게스트 경로가 `428`이다 |
 | 자기 삭제 | `DELETE /v1/guests/me` |
 | 가져오기 | 같은 사람이 회원으로 로그인해 그 게스트가 리소스에 남긴 것을 자기 것으로 옮긴다. 미팅은 `POST /v1/meetings/{id}/guest-import`([미팅 가이드](meeting.ko.md#게스트-가져오기)) |
@@ -258,7 +220,7 @@ sequenceDiagram
 - 리소스가 지워지면서 `discard_resource_guests`를 부를 때
 - 하루 한 번 실행(`POST /internal/accounts/purge`, [운영 배포](../deployment/production.ko.md#회원-탈퇴-파기))에서 리소스가 `EXPIRED`나 `MISSING`일 때. 게스트가 있는 리소스마다 호스트 상태를 읽어 그 리소스의 게스트 전부를 폐기하고, 폐기한 수를 응답의 `guests_discarded`로 돌려준다. `GUEST_ENABLED`가 꺼져 있어도 폐기한다
 
-폐기된 게스트의 Kratos 세션은 identity가 지워지면서 끊깁니다. 이미 받은 JWT는 만료(Kratos tokenizer `ttl`, 기본 10분)까지 서명은 유효하지만, 게스트 경로는 요청마다 게스트 행을 확인하므로 거부됩니다. Kratos identity 삭제가 실패해도 게스트 행은 지워지고, 행이 없는 게스트 identity는 로그인할 수 없습니다. 이때 identity와 그 세션은 Kratos에 남고(세션으로 받은 JWT는 게스트 경로와 회원 경로에서 거부된다), backend는 실패를 로그에 남길 뿐 다시 시도하지 않습니다. 하루 한 번 실행도 그 identity를 다시 지우지 않습니다. 리소스가 `EXPIRED`·`MISSING`이 된 뒤 게스트 확인이 일어나지 않아도 그 게스트는 다음 하루 한 번 실행에서 폐기됩니다. 이 실행에서 한 리소스의 호스트 상태 읽기나 폐기가 실패하면 로그에 남기고 다음 리소스로 넘어가며, 그 리소스의 게스트는 남아 다음 실행에서 다시 확인합니다. 폐기된 게스트의 이름은 다시 쓸 수 있습니다.
+폐기된 게스트의 Kratos 세션은 identity가 지워지면서 끊깁니다. 이미 받은 JWT는 만료(인증 서버의 액세스 토큰 유효 시간, 기본 10분)까지 서명은 유효하지만, 게스트 경로는 요청마다 게스트 행을 확인하므로 거부됩니다. Kratos identity 삭제가 실패해도 게스트 행은 지워지고, 행이 없는 게스트 identity는 로그인할 수 없습니다. 이때 identity와 그 세션은 Kratos에 남고(그 identity의 JWT는 게스트 경로와 회원 경로에서 거부된다), backend는 실패를 로그에 남길 뿐 다시 시도하지 않습니다. 하루 한 번 실행도 그 identity를 다시 지우지 않습니다. 리소스가 `EXPIRED`·`MISSING`이 된 뒤 게스트 확인이 일어나지 않아도 그 게스트는 다음 하루 한 번 실행에서 폐기됩니다. 이 실행에서 한 리소스의 호스트 상태 읽기나 폐기가 실패하면 로그에 남기고 다음 리소스로 넘어가며, 그 리소스의 게스트는 남아 다음 실행에서 다시 확인합니다. 폐기된 게스트의 이름은 다시 쓸 수 있습니다.
 
 리소스가 `CLOSED`인 동안 게스트는 남지만 로그인, 이름 찾기, 생성, 이름 변경은 거절됩니다. 자기 삭제와 회원의 가져오기는 됩니다. 하루 한 번 실행도 `CLOSED` 리소스의 게스트를 지우지 않습니다.
 
@@ -305,7 +267,7 @@ sequenceDiagram
 | 폐기 뒤 | 동작 |
 |---------|------|
 | Kratos 세션 | identity가 지워지면 바로 끊긴다 |
-| 이미 받은 JWT | 만료(tokenizer `ttl`, 기본 10분)까지 서명은 유효하다. 게스트 경로는 행이 없어 `403`, 회원 경로는 `schema_id`로 `403` |
+| 이미 받은 JWT | 만료(인증 서버의 액세스 토큰 유효 시간, 기본 10분)까지 서명은 유효하다. 게스트 경로는 행이 없어 `403`, 회원 경로는 `schema_id`로 `403` |
 | 이름 | 다시 쓸 수 있다 |
 | 약관 동의 기록 | 게스트 행과 함께 지운다 |
 
@@ -353,13 +315,13 @@ flowchart TD
     D -->|"아님"| GT
     D -->|"맞음"| E{"요청 한도<br/>규칙이 per_ip면 IP로,<br/>아니면 토큰의 sub 또는 IP로 센다"}
     E -->|"초과"| E429["429"]
-    E -->|"이내"| GT{"게스트 관문<br/>/auth 제출은 요청 한도를 센 뒤,<br/>게스트 단계면 Turnstile"}
-    GT -->|"거절"| GT403["403 · 503<br/>(/auth 제출 한도는 429)"]
+    E -->|"이내"| GT{"게스트 관문<br/>게스트 단계면 Turnstile"}
+    GT -->|"거절"| GT403["403 · 503"]
     GT -->|"통과 ·<br/>게스트 단계 아님"| R["라우트"]
     R --> F{"라우트의 의존성"}
     F -->|"회원 경로"| M["회원 경로의 토큰 판정"]
     F -->|"게스트 경로"| GG["게스트 경로의 토큰 판정"]
-    F -->|"인증 없는 경로"| N["lookup · 생성 · /auth/*"]
+    F -->|"인증 없는 경로"| N["lookup · 생성"]
 ```
 
 게스트 관문은 CORS 안쪽에 있어 거절 응답에도 CORS 헤더가 붙고, preflight(`OPTIONS`)는 CORS가 먼저 답합니다.
@@ -368,7 +330,7 @@ flowchart TD
 |------|------|--------|
 | 출처 확인 | `app/middleware/origin_verify.py` | `tests/core/test_origin_verify.py` |
 | 토큰 검증 | `app/core/auth/middleware.py`, `app/core/auth/client.py` | `tests/core/` |
-| 요청 한도와 `per_ip` | `app/ratelimit/middleware.py`, `app/ratelimit/config.py`, `/auth` 제출은 `app/middleware/guest_gate.py` | `tests/ratelimit/`, `tests/domain/guest/test_rate_limits.py` |
+| 요청 한도와 `per_ip` | `app/ratelimit/middleware.py`, `app/ratelimit/config.py` | `tests/ratelimit/`, `tests/domain/guest/test_rate_limits.py` |
 | 게스트 관문 | `app/middleware/guest_gate.py` | `tests/domain/guest/test_turnstile.py` |
 
 ### 토큰 판정
@@ -440,14 +402,13 @@ flowchart TD
 | `/internal/kratos/hooks/*` | `404` |
 | 게스트 schema의 토큰 | 모든 인증 경로에서 `403` |
 | `schema_id` 클레임이 없는 토큰 | `401` (켜져 있을 때와 같다) |
-| `/auth`에서 게스트 세션의 `method: profile` 제출 | `403` |
 | `X-Turnstile-Token` | 확인하지 않는다 |
 
-게스트와 상관없이 적용되는 것은 `/auth` 제출의 요청 한도, 쿼리 문자열 규칙, 식별자의 ASCII 규칙, `@guest.invalid` 주소의 인증·복구 제출 거절입니다([`/auth` 프록시](auth-proxy.ko.md#판정-순서)).
+인증 서버의 게스트 훅 설정을 남긴 채 backend만 끄면 훅이 `404`를 받으므로 게스트 로그인과 설정 변경이 거절됩니다. 회원 로그인은 영향이 없습니다.
 
 | 확인 | 테스트 |
 |------|--------|
-| 꺼진 상태 | `tests/domain/guest/test_guest_api.py`, `test_kratos_hooks.py`, `tests/test_auth_proxy.py` |
+| 꺼진 상태 | `tests/domain/guest/test_guest_api.py`, `test_kratos_hooks.py` |
 
 ## API
 
@@ -462,20 +423,18 @@ flowchart TD
 | 이름 찾기 | `POST /v1/guests/lookup` |
 | 생성 | `POST /v1/guests` |
 | 자기 삭제 | `DELETE /v1/guests/me` |
-| 로그인 | `/auth` 로그인 제출 중 `identifier`가 게스트 handle인 것 |
-| 이름 변경 | `/auth` 설정 제출 중 세션이 게스트인 것 |
 
 - 토큰은 1~2048자이고 헤더로만 받습니다. 본문의 값은 읽지 않습니다.
 - 토큰은 한 번만 받습니다. backend는 siteverify를 부르기 전에 토큰을 기록하고, 이미 기록한 토큰은 siteverify를 부르지 않고 `403`으로 거절합니다. 확인에 실패했거나 확인할 수 없었던 토큰도, 다른 단계에서 쓴 토큰도 같습니다. 기록은 토큰 유효 시간(300초)보다 조금 길게 둡니다.
-- `/v1/guests/*`의 순서는 요청 한도 → Turnstile → 그 밖의 확인(입력 규칙, 리소스 상태, 이름 중복, 게스트 수, 게스트 JWT 판정) → Kratos입니다. `/auth`에서는 요청 한도, 본문 형식, 식별자 규칙, 쿼리 문자열 규칙, 설정 제출의 세션 확인 다음에 Turnstile을 확인하고 그 뒤에 제출을 Kratos로 넘깁니다([`/auth` 프록시](auth-proxy.ko.md)). 요청 한도에 걸린 요청은 Turnstile을 부르지 않고, Turnstile에서 거절된 제출은 Kratos로 넘어가지 않습니다.
-- `X-Turnstile-Token`은 Kratos에 넘기지 않습니다.
+- 순서는 요청 한도 → Turnstile → 그 밖의 확인(입력 규칙, 리소스 상태, 이름 중복, 게스트 수, 게스트 JWT 판정) → Kratos입니다. 요청 한도에 걸린 요청은 Turnstile을 부르지 않습니다.
 - 약관 동의 조회·기록(`GET`·`PUT /v1/guests/me/consent`)은 게스트 단계가 아니라 토큰을 받지 않습니다.
 - `GUEST_ENABLED`가 꺼져 있으면 확인하지 않습니다.
+- 게스트의 로그인 제출과 이름 변경의 토큰은 인증 서버가 확인합니다([Turnstile](https://onprem-hipster-timer.github.io/auth/features/guest/#turnstile)).
 
-| 결과 | `/v1/guests/*` (`error_type`) | `/auth` (`error.id`) |
-|------|-------------------------------|----------------------|
-| 토큰이 없거나, 2048자를 넘거나, Turnstile이 받지 않았거나, 이미 쓴 토큰이다 | `403` `GuestVerificationFailedError` | `403` `guest_verification_failed` |
-| Turnstile을 확인할 수 없다 | `503` `GuestServiceUnavailableError` | `503` `guest_verification_unavailable` |
+| 결과 | `error_type` |
+|------|--------------|
+| 토큰이 없거나, 2048자를 넘거나, Turnstile이 받지 않았거나, 이미 쓴 토큰이다 | `403` `GuestVerificationFailedError` |
+| Turnstile을 확인할 수 없다 | `503` `GuestServiceUnavailableError` |
 
 ### 이름 찾기 — `POST /v1/guests/lookup`
 
@@ -544,104 +503,68 @@ flowchart TD
 | `409` | `GuestNameTakenError` | 이 리소스에 같은 이름의 게스트가 있다 |
 | `409` | `GuestLimitReachedError` | 이 리소스에 게스트가 이미 100명이다 |
 | `403` | `GuestVerificationFailedError` | Turnstile 토큰을 받지 않았다. 위젯에서 새 토큰을 받아 다시 보낸다 |
-| `503` | `GuestServiceUnavailableError` | Turnstile 확인 서버나 Kratos에 닿지 않는다. 게스트는 만들어지지 않는다 |
+| `503` | `GuestServiceUnavailableError` | Turnstile 확인 서버나 Kratos admin API에 닿지 않거나 admin API 토큰을 받지 못했다. 게스트는 만들어지지 않는다 |
 | `422` | | 입력 규칙 위반 |
 | `429` | | IP당 분당 100회를 넘었다 (이름 찾기와 따로 센다) |
 
-### 로그인과 JWT
+### Kratos 훅 (`/internal/kratos/hooks/*`)
 
-회원과 같은 경로입니다(`/auth`는 Kratos 공개 API 프록시, [`/auth` 프록시](auth-proxy.ko.md)).
+인증 서버의 Kratos가 게스트 계정의 로그인 직후와 설정 변경 저장 전에 부릅니다. 인증 서버 쪽 설정과 요청·응답 형식은 [애플리케이션 훅](https://onprem-hipster-timer.github.io/auth/features/guest/#애플리케이션-훅)에 있습니다. 인증 서버의 `KRATOS_HOOK_URL`에는 backend의 `/internal/kratos/hooks` 주소를 넣습니다(예: `https://api.example.com/internal/kratos/hooks`).
 
-```http
-GET  /auth/self-service/login/api
-POST /auth/self-service/login?flow=<flow id>
-     X-Turnstile-Token: <위젯 토큰>
-     {"method": "password", "identifier": "<handle>", "password": "<비밀번호>"}
-GET  /auth/sessions/whoami?tokenize_as=api
-     X-Session-Token: ory_st_...
-```
+| 경로 | 시점 | 본문 |
+|------|------|------|
+| `POST /internal/kratos/hooks/login` | 게스트 로그인 직후 | `identity_id`, `schema_id` |
+| `POST /internal/kratos/hooks/settings/{method}` (`profile`, `password`, `oidc`) | 설정 변경 저장 전 | `identity_id`, `schema_id`, `traits` |
 
-- 로그인 제출의 `identifier`가 게스트 handle이면 `X-Turnstile-Token` 헤더의 토큰을 확인한 뒤 Kratos에 넘깁니다. 헤더가 없거나 Turnstile이 받지 않았거나 이미 쓴 토큰이면 `403` `guest_verification_failed`, 확인할 수 없으면 `503` `guest_verification_unavailable`이고 Kratos에 넘기지 않습니다. 토큰은 제출마다 새로 받습니다.
-- `identifier`(`password_identifier` 포함, JSON 키는 대소문자 구분 없이)는 Kratos가 식별자를 찾을 때처럼 앞뒤의 ASCII 공백을 떼고 소문자로 바꾼 값이 `@guest.invalid`로 끝나면 게스트 handle로 봅니다.
-- `identifier`에 ASCII 밖의 문자가 있으면 토큰을 확인하지 않고 `400` `invalid_identifier`입니다.
-- `identifier`를 둘 이상 보내거나(`password_identifier` 포함) 본문이 프록시가 값을 읽는 형식([본문 형식](auth-proxy.ko.md#판정-순서))이 아니면 `400` `invalid_request_body`입니다.
-- 비밀번호가 틀리면 Kratos가 `400`(메시지 `id` `4000006`)으로 거절합니다. 메시지 `id`는 Kratos 응답 본문의 `ui.messages[].id`입니다.
-- 게스트 행이 없거나 리소스가 `OPEN`이 아니면 로그인 훅이 거절해 `400`(메시지 `id` `4000001`)입니다.
-- JWT 클레임에는 `sub`(게스트의 Kratos identity id), `schema_id`(게스트 schema id), `name`이 있고 `email`은 없습니다. 이후 요청에는 `Authorization: Bearer <JWT>`를 붙입니다.
-- 로그인 제출은 같은 IP에서 같은 handle로 분당 5회, `/auth`로 가는 GET 밖의 요청과 제출 경로로 가는 GET은 IP당 분당 60회입니다. 회원의 로그인·가입·코드 제출도 같은 한도를 받습니다.
+훅 요청은 `Authorization: Bearer <JWT>`를 실어야 합니다. 토큰은 회원 토큰과 같은 issuer(`OIDC_ISSUER_URL`)와 공개 키로 검증합니다.
 
-### 이름 변경
+| 요청 | 응답 |
+|------|------|
+| `GUEST_ENABLED=false` | `404` (토큰을 보지 않는다) |
+| 토큰이 없다 | `401` |
+| 서명, 발급자, 만료 시각이 맞지 않다 | `401` |
+| `aud`에 `KRATOS_HOOK_JWT_AUDIENCE`가 없거나, `sub`가 `KRATOS_HOOK_JWT_SUBJECTS`에 없다 | `403` |
+| backend가 discovery 문서나 공개 키를 받지 못한다 | `503` |
+| 토큰이 맞다 | 훅 판정. 허용은 `200` `{}`, 거절은 `403`과 Kratos 메시지(`messages`, 메시지 `id` `4000001`) |
 
-Kratos 설정 플로우를 `/auth` 프록시로 씁니다. `traits.handle`은 현재 값 그대로 보내야 합니다.
+- 토큰 확인의 `401`·`403` 응답 본문에는 `messages`가 없습니다.
+- `KRATOS_HOOK_JWT_AUDIENCE`는 `OIDC_AUDIENCE`와 다른 값입니다. 같으면 backend가 기동하지 않습니다. 회원·게스트의 토큰은 훅 경로에서 `403`이고, 훅 토큰은 `/v1`에서 `401`입니다.
+- 훅 호출용 클라이언트의 토큰 `aud`에는 `OIDC_AUDIENCE`를 넣지 않습니다.
+- 게스트가 아닌 identity(`schema_id`가 `KRATOS_GUEST_SCHEMA_ID`가 아니다)의 요청은 허용합니다.
+- 로그인 훅은 게스트 행이 있고 접근 정책이 허용할 때만 허용합니다(`login_allowed`). 호스트 상태가 `EXPIRED`·`MISSING`이면 게스트를 폐기하고 거절합니다.
 
-```http
-GET  /auth/self-service/settings/api
-X-Session-Token: ory_st_...
+훅 요청은 backend의 공개 주소로 옵니다.
 
-POST /auth/self-service/settings?flow=<flow id>
-X-Session-Token: ory_st_...
-X-Turnstile-Token: <위젯 토큰>
-Content-Type: application/json
-
-{"method": "profile", "traits": {"handle": "<현재 handle>", "name": "철수"}}
-```
-
-| 상태 | 뜻 |
-|------|----|
-| `200` | 바뀌었다. 이후 이름 찾기는 새 이름을 따른다 |
-| `409` `guest_name_taken` | 같은 리소스의 다른 게스트가 그 이름이다 (프록시가 Kratos에 넘기기 전에 답한다) |
-| `403` `guest_verification_failed` | Turnstile 토큰을 받지 않았다 ([Turnstile 토큰](#turnstile-토큰)) |
-| `503` `guest_verification_unavailable` | Turnstile을 확인할 수 없다 |
-| `400` 메시지 `id` `4000001` | 설정 훅이 거절했다: 이름이 정규형이 아니거나, `handle`이 다르거나, 리소스가 `OPEN`이 아니거나, 그 사이 다른 게스트가 그 이름을 가졌다 |
-| `403` | `method`가 `profile`이 아니다 (`password`, `oidc` 등). Kratos 설정 훅도 다시 거절한다 |
-| `400` `invalid_request_body` | 본문이 프록시가 값을 읽는 형식이 아니다. JSON 객체(`traits`는 객체)나 URL 인코딩 폼(`traits.name`처럼 점으로 이은 필드)만 받는다 ([본문 형식](auth-proxy.ko.md#판정-순서)) |
-
-- 지금 이름과 같은 이름으로 바꾸는 요청은 받고, 아무것도 바꾸지 않습니다.
-- 이름 중복은 `guest` 테이블의 UNIQUE 제약이 막습니다. 요청이 `/auth` 프록시를 거치지 않아도 같습니다.
-- 훅이 허용한 뒤 Kratos가 이름 저장에 실패하면 `guest.name`(찾기·중복 기준)과 Kratos의 `traits.name`(JWT의 `name`)이 다음 이름 변경까지 다릅니다.
-
-#### 이름 변경 흐름
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as 클라이언트
-    participant P as backend<br/>게스트 관문 · /auth 프록시
-    participant T as Turnstile
-    participant K as Kratos<br/>공개 API
-    participant H as backend<br/>훅 수신
-    participant D as guest 테이블
-
-    C->>P: POST /auth/self-service/<br/>settings?flow=…<br/>(method: profile, traits)<br/>+ X-Session-Token<br/>+ X-Turnstile-Token
-    P->>P: 본문은 JSON 객체나 URL 인코딩 폼<br/>쿼리 문자열에 flow만
-    P->>P: method가 profile인가<br/>세션 토큰이 있는가<br/>(아니면 403)
-    P->>K: whoami<br/>(그 세션 토큰)
-    K-->>P: 세션의 identity
-    P->>P: 게스트 세션인가<br/>(아니면 403)
-    P->>P: identity당 분당 10회<br/>(넘으면 429)
-    P->>T: 비밀 키 + 토큰
-    T-->>P: success<br/>(false · 토큰 없음 · 이미 쓴 토큰이면 403,<br/>닿지 않으면 503)
-    P->>D: 같은 리소스의 다른 게스트가<br/>그 이름인가 (맞으면 409)
-    P->>K: 넘김<br/>(검사한 세션 토큰만)
-    K->>K: traits를<br/>guest schema로 검증
-    K->>H: 설정 훅<br/>(identity id, schema_id, 바뀔 traits)<br/>+ 훅 토큰
-    H->>D: guest 행<br/>호스트 상태 OPEN
-    H->>H: handle이 그대로인가<br/>이름이 정규형인가
-    H->>D: guest.name 변경<br/>(UNIQUE 위반이면 거절)<br/>+ GuestRenamed
-    H-->>K: 200 허용 또는 403 거절
-    K->>K: identity 저장
-    K-->>C: 200<br/>(거절이면 400)
-```
-
-- `method`가 `password`·`oidc`인 게스트의 설정 제출은 프록시에서 `403`이고, Kratos에 직접 닿아도 그 메서드의 설정 훅이 거절합니다.
-- 10번은 빠른 응답을 위한 조회이고, 이름 중복을 최종으로 막는 것은 16번의 UNIQUE 제약입니다.
-- 16번이 끝난 뒤 18번이 실패하면 `guest.name`과 Kratos의 `traits.name`이 다음 이름 변경까지 다릅니다.
-- 게스트 세션의 설정 제출은 `method`와 상관없이 Turnstile 토큰을 확인합니다.
+- 앞단 프록시는 이 경로와 `Authorization` 헤더를 그대로 backend에 넘깁니다.
+- `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET`을 설정하면 훅 요청에도 그 헤더가 있어야 합니다. 앞단을 거치지 않고 backend에 바로 오는 훅 요청에 그 헤더가 없으면 `403`이고, 인증 서버는 게스트의 로그인과 설정 변경을 거절합니다.
+- 요청 한도와 `PROXY_FORCE`는 훅 경로에 적용되지 않습니다.
 
 | 확인 | 코드 | 테스트 |
 |------|------|--------|
-| 프록시의 게스트 처리 | `app/api/auth_proxy.py` (`_settings_rejection`), `service.name_taken_by_other` | `tests/domain/guest/test_rename_proxy.py`, `tests/test_auth_proxy.py` |
-| Turnstile | `app/middleware/guest_gate.py` | `tests/domain/guest/test_turnstile.py` |
+| 훅 토큰 | `app/api/kratos_hooks.py` (`_authorize`), `app/core/auth/client.py` (`verify_token`) | `tests/domain/guest/test_kratos_hook_token.py` |
+| 로그인·설정 판정 | `app/domain/guest/service.py` (`login_allowed`, `settings_change_allowed`) | `tests/domain/guest/test_hook_decisions.py`, `test_kratos_hooks.py` |
+
+### 이름 변경
+
+게스트는 인증 서버의 설정 변경(`method: profile`)으로 `traits.name`을 바꿉니다. `traits.handle`은 현재 값 그대로 보냅니다. 이 요청에도 Turnstile 토큰이 필요하고, 인증 서버가 확인합니다.
+
+Kratos는 저장하기 전에 설정 훅을 부르고, backend는 다음 조건을 모두 만족할 때만 허용합니다(`settings_change_allowed`).
+
+| 조건 | 맞지 않으면 |
+|------|-------------|
+| `method`가 `profile`이다 (`password`, `oidc`가 아니다) | 거절 |
+| 게스트 행이 있고 호스트 상태가 `OPEN`이다 | 거절. `EXPIRED`·`MISSING`이면 게스트를 폐기한다 |
+| `traits.handle`이 그 게스트의 handle과 같다 | 거절 |
+| `traits.name`이 [이름 규칙](#이름과-비밀번호-규칙)에 맞고 이미 정규형이다 | 거절 |
+| 같은 리소스의 다른 게스트가 그 이름을 쓰지 않는다 | 거절 |
+
+- 허용하면 `guest.name`을 바꾸고 `GuestRenamed` 이벤트를 냅니다. 이후 이름 찾기는 새 이름을 따릅니다.
+- 지금 이름과 같은 이름으로 바꾸는 요청은 허용하고, 아무것도 바꾸지 않습니다.
+- 이름 중복은 `guest` 테이블의 UNIQUE 제약이 최종으로 막습니다.
+- 훅이 허용한 뒤 Kratos가 이름 저장에 실패하면 `guest.name`(찾기·중복 기준)과 Kratos의 `traits.name`(JWT의 `name`)이 다음 이름 변경까지 다릅니다.
+
+| 확인 | 코드 | 테스트 |
+|------|------|--------|
 | 설정 판정 | `app/domain/guest/service.py` (`settings_change_allowed`) | `tests/domain/guest/test_hook_decisions.py`, `test_kratos_hooks.py` |
 | 동시 이름 변경·생성 | `guest` 테이블의 UNIQUE 제약 | `tests/domain/guest/test_name_concurrency.py` (PostgreSQL) |
 
@@ -700,25 +623,10 @@ sequenceDiagram
 
 게스트로 답한 사람이 회원으로 로그인한 뒤 그 게스트가 남긴 것을 회원 것으로 옮기고 게스트를 폐기합니다. 미팅은 `POST /v1/meetings/{id}/guest-import`이고, 합치는 규칙·응답·오류는 [미팅 가이드](meeting.ko.md#게스트-가져오기)에 있습니다. 클라이언트는 그 게스트의 JWT를 받아 회원 JWT와 함께 보냅니다.
 
-- 같은 기기: 들고 있던 게스트 세션 토큰으로 `GET /auth/sessions/whoami?tokenize_as=api`를 불러 JWT를 받습니다.
-- 다른 기기: 게스트 이름과 비밀번호로 이름 찾기, 로그인, JWT 받기를 합니다([클라이언트가 따르는 순서](#클라이언트가-따르는-순서)의 1, 3, 4번. 각각 Turnstile 토큰이 필요하다).
-- 게스트 JWT는 tokenizer `ttl`(기본 10분) 동안만 유효하므로 보내기 직전에 받습니다. 가져오기 요청 자체는 Turnstile 토큰을 받지 않고, backend는 게스트 비밀번호를 받지 않습니다.
+- 같은 기기에서는 들고 있던 게스트 토큰을 씁니다. 만료됐으면 게스트의 리프레시 토큰으로 갱신합니다.
+- 다른 기기에서는 게스트 이름과 비밀번호로 이름 찾기와 로그인을 합니다([클라이언트가 따르는 순서](#클라이언트가-따르는-순서)의 1, 3번. 각각 Turnstile 토큰이 필요하다).
+- 게스트 JWT는 액세스 토큰 유효 시간(기본 10분) 동안만 유효하므로 보내기 직전에 받습니다. 가져오기 요청 자체는 Turnstile 토큰을 받지 않고, backend는 게스트 비밀번호를 받지 않습니다.
 - 가져오지 않으면 게스트는 따로 남고, 나중에 같은 방법으로 가져올 수 있습니다.
-
-### `/auth` 프록시가 받지 않는 게스트 관련 요청
-
-| 요청 | 응답 |
-|------|------|
-| 인증·복구 제출의 `email`이 `@guest.invalid`로 끝난다 | `400` `address_not_accepted` |
-| 게스트 handle의 로그인 제출이나 게스트 세션의 설정 제출에 `X-Turnstile-Token`이 없거나, Turnstile이 받지 않거나, 이미 쓴 토큰이다 (`GUEST_ENABLED`) | `403` `guest_verification_failed` |
-| 게스트 handle의 로그인 제출이나 게스트 세션의 설정 제출인데 Turnstile을 확인할 수 없다 (`GUEST_ENABLED`) | `503` `guest_verification_unavailable` |
-| 로그인 제출에 `identifier`가 둘 이상이다 (`GUEST_ENABLED`) | `400` `invalid_request_body` |
-| 로그인·가입·설정·인증·복구 제출(GET 밖)의 본문이 프록시가 값을 읽는 형식이 아니다 (읽을 수 없거나 키가 겹치는 본문 포함, [본문 형식](auth-proxy.ko.md#판정-순서)) | `400` `invalid_request_body` |
-| 로그인·가입·설정·인증·복구 제출(GET 포함)의 쿼리 문자열에 `flow` 밖의 값이 있다 (인증 GET은 `flow`·`code` 밖) | `400` `invalid_request_body` |
-| 로그인·가입·인증·복구 제출의 식별자(`identifier`, `traits.email`, `email`)에 ASCII 밖의 문자가 있다 | `400` `invalid_identifier` |
-| Kratos로 보낼 URL을 만들 수 없다 (퍼센트 인코딩을 푼 경로나 쿼리 문자열의 제어 문자, 65536자를 넘는 URL) | `400` `invalid_request_url` |
-
-프록시가 요청을 넘기는 방식과 판정 순서 전체는 [`/auth` 프록시](auth-proxy.ko.md)에 있습니다.
 
 ## 리소스가 게스트를 받게 하기
 
@@ -843,14 +751,13 @@ result = await guest_service.import_guest(
 
 ## 객체 의존성
 
-게스트 도메인(`app/domain/guest/`)으로 들어오는 곳은 아홉입니다.
+게스트 도메인(`app/domain/guest/`)으로 들어오는 곳은 여덟입니다.
 
 | 진입점 | 쓰는 것 |
 |--------|---------|
 | 게스트 관문 (`middleware/guest_gate.py`) | 게스트 예외(Turnstile 거절 응답). Turnstile은 `core/turnstile` |
 | `/v1/guests/*` (`api/v1/guests.py`) | 서비스(찾기·생성·폐기·약관 동의 조회·기록), 게스트 의존성(`DELETE /v1/guests/me`, `GET`·`PUT /v1/guests/me/consent`) |
 | Kratos 훅 수신 (`api/kratos_hooks.py`) | 서비스(로그인·설정 판정) |
-| `/auth` 프록시 (`api/auth_proxy.py`) | 서비스(이름 중복 조회) |
 | 하루 한 번 실행 (`api/internal.py`) | 서비스(EXPIRED·MISSING 리소스의 게스트 폐기) |
 | 리소스의 게스트 경로 (미팅: `api/v1/meetings.py`) | 게스트 의존성 |
 | 리소스 삭제 (미팅: `DELETE /v1/meetings/{id}`) | 서비스(리소스의 게스트 폐기) |
@@ -879,19 +786,19 @@ graph TD
 
 - 게스트 도메인은 리소스 도메인을 import하지 않습니다. 리소스가 호스트와 이벤트 핸들러를 등록하고(점선), 게스트 도메인은 등록부를 통해서만 리소스의 상태를 묻습니다.
 - 토큰 검증은 회원과 같은 `authenticate_request`를 씁니다. 그 뒤 회원 판정(`ensure_member`) 대신 게스트 판정으로 갑니다([인증 가이드](auth.ko.md)).
-- Kratos에 닿는 곳은 둘입니다. 게스트 도메인은 admin API(`kratos_admin`)로 identity를 만들고 지우고, 공개 API는 `/auth` 프록시만 부릅니다.
+- 게스트 도메인은 Kratos admin API(`kratos_admin`)로만 Kratos에 닿습니다. identity를 만들고 지웁니다.
 - DB는 `service.py`가 자기 세션으로 `crud/guest.py`와 약관 동의 서비스(`domain/consent`)를 통해서만 씁니다. 게스트 의존성의 약관 동의 확인도 `service.py`(`consent_pending`)를 거칩니다.
 
 ## 제한
 
 - 이름은 리소스 안에서 겹치지 않고, 대소문자를 구분합니다.
-- 이름 찾기와 생성은 각각 IP당 분당 100회, `/auth` 제출은 IP당 분당 60회이고 로그인 제출은 같은 IP·handle로 분당 5회입니다(`app/ratelimit/config.py`). 요청에 토큰이 있어도 IP로 셉니다. 이름 변경(설정 제출)은 IP로 세지 않고 게스트 identity당 분당 10회입니다.
+- 이름 찾기와 생성은 각각 IP당 분당 100회입니다(`app/ratelimit/config.py`). 요청에 토큰이 있어도 IP로 셉니다.
+- 게스트 로그인 제출과 이름 변경의 요청 제한은 인증 서버가 합니다([요청 제한](https://onprem-hipster-timer.github.io/auth/features/rate-limits/)).
 - 한도는 backend 인스턴스의 메모리에서 셉니다. 인스턴스가 여럿이면 인스턴스마다 따로 셉니다. 같은 IP를 쓰는 사용자들(NAT, 사무실)은 IP 한도를 함께 씁니다.
-- 게스트 비밀번호는 4자부터 받고 handle은 이름 찾기로 받을 수 있으므로, 게스트 로그인 시도는 Turnstile 확인과 `/auth` 제출 한도가 제한합니다. 둘 다 backend에서 하므로 Kratos 공개 API는 backend 뒤에만 둡니다([`/auth` 프록시](auth-proxy.ko.md#kratos-공개-api를-backend-뒤에-두기)).
 - Turnstile 토큰의 사용 기록도 backend 인스턴스의 메모리에 있어 인스턴스마다 따로입니다. Cloudflare siteverify도 같은 토큰을 두 번 통과시키지 않습니다.
 - 게스트는 비밀번호를 바꾸거나 찾을 수 없습니다. 비밀번호를 잊으면 그 이름으로 다시 들어갈 수 없고, 다른 이름으로 새 게스트를 만듭니다.
 - 리소스 하나의 게스트는 100명까지입니다(`MAX_GUESTS_PER_RESOURCE`). 수는 넣기 전에 세므로, 100명 경계에서 동시에 만들면 동시 요청 수만큼 넘을 수 있습니다. 폐기된 게스트의 자리는 다시 쓸 수 있고, 가득 찬 리소스에서도 이름 찾기·로그인·이름 변경은 됩니다.
-- IP당 한도는 backend가 접속 주소를 바르게 알 때만 지켜집니다([접속 주소와 요청 한도](../deployment/kratos-guest.ko.md#12-접속-주소와-요청-한도)).
+- IP당 한도는 backend가 접속 주소를 바르게 알 때만 지켜집니다. backend 앞에 프록시가 있으면 backend가 그 프록시의 요청만 받게 합니다([프록시 설정](../getting-started/configuration.ko.md#프록시-설정-cloudflare--신뢰할-수-있는-프록시), [레이트 리밋](../development/rate-limit.ko.md)).
 
 ## 관련 코드
 
@@ -905,8 +812,7 @@ graph TD
 | `app/domain/consent/`, `app/models/consent.py` | 약관 동의 판정·기록·삭제와 `consent` 테이블 (회원과 함께 쓴다) |
 | `app/api/v1/guests.py` | `/v1/guests/*` |
 | `app/api/kratos_hooks.py` | Kratos 훅 수신 |
-| `app/api/auth_proxy.py` | `/auth` 프록시의 게스트 처리 ([`/auth` 프록시](auth-proxy.ko.md)) |
-| `app/middleware/guest_gate.py` | 게스트 관문: 게스트 단계 표, Turnstile 토큰 읽기·확인·거절 응답, `/auth` 제출 한도 |
+| `app/middleware/guest_gate.py` | 게스트 관문 (게스트 단계 표, Turnstile 토큰 읽기·확인·거절 응답) |
 | `app/core/turnstile.py` | Turnstile siteverify 호출, 토큰 사용 기록 |
 | `app/core/auth/dependencies.py` | `ensure_member` (회원 경로의 게스트 거부) |
 | `app/domain/meeting/guest_host.py`, `app/api/v1/meetings.py`, `app/domain/meeting/visitor_service.py` | 게스트를 받는 리소스(미팅)의 호스트, 경로, 게스트용 서비스 ([미팅 가이드](meeting.ko.md#게스트-계정)) |

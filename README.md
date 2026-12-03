@@ -137,11 +137,11 @@
 
 | Feature | Description |
 |---------|-------------|
-| **Resource-bound accounts** | Kratos accounts that enter one resource with a name and a password, without signing up (`GUEST_ENABLED`, off by default) |
+| **Resource-bound accounts** | Authentication server accounts that enter one resource with a name and a password, without signing up (`GUEST_ENABLED`, off by default) |
 | **Name** | Unique within the resource, changeable by the guest |
 | **Access** | Guest routes of their own resource only. Member routes return 403 |
 | **Lifetime** | Deleted when the resource is gone or its guest period ends |
-| **Requires** | Kratos settings (guest schema, hooks) and Cloudflare Turnstile |
+| **Requires** | Guest settings on the authentication server and Cloudflare Turnstile |
 
 ---
 
@@ -213,8 +213,8 @@ Detailed guides for each domain:
 - [Friend Guide](docs/guides/friend.ko.md)
 - [Visibility Guide](docs/guides/visibility.ko.md)
 - [Meeting Guide](docs/guides/meeting.ko.md)
-- [Guest Guide](docs/guides/guest.ko.md) · [Guest Accounts (Kratos)](docs/deployment/kratos-guest.ko.md)
-- [Authentication Guide](docs/guides/auth.ko.md) · [`/auth` proxy](docs/guides/auth-proxy.ko.md)
+- [Guest Guide](docs/guides/guest.ko.md)
+- [Authentication Guide](docs/guides/auth.ko.md)
 
 ### GraphQL API
 
@@ -767,8 +767,8 @@ Keep the interval well below the threshold — `86400` (1 day) is a good default
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `OIDC_ENABLED` | Enable OIDC authentication | `True` |
-| `OIDC_ISSUER_URL` | OIDC Provider issuer URL | - |
-| `OIDC_AUDIENCE` | Client ID for token validation | - |
+| `OIDC_ISSUER_URL` | Equals the token `iss` (the authentication server's public URL + `/`) | - |
+| `OIDC_AUDIENCE` | Value that must be in the token `aud` | - |
 | `OIDC_DISCOVERY_URL` | Custom discovery endpoint | Auto-generated |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | JWKS cache TTL | `3600` |
 
@@ -780,8 +780,8 @@ OIDC_ENABLED=false
 
 # Production
 OIDC_ENABLED=true
-OIDC_ISSUER_URL=https://auth.example.com/realms/myrealm
-OIDC_AUDIENCE=my-frontend-app
+OIDC_ISSUER_URL=https://auth.example.com/
+OIDC_AUDIENCE=app-api
 ```
 
 #### Rate Limiting

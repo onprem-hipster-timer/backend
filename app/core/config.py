@@ -4,7 +4,6 @@
 #
 # Copyright (c) 2026 Hipster Timer Project Contributors
 
-import json
 import logging
 import re
 import unicodedata
@@ -83,17 +82,18 @@ class Settings(BaseSettings):
     OIDC_ISSUER_URL: str = ""  # 예: https://accounts.google.com, https://your-keycloak/realms/your-realm
     OIDC_AUDIENCE: str = ""  # Client ID (Access Token의 aud 클레임과 매칭)
     OIDC_DISCOVERY_URL: str | None = None  # 기본: OIDC_ISSUER_URL/.well-known/openid-configuration
-    OIDC_JWKS: str = ""  # 공개 JWKS JSON. 설정하면 discovery 없이 이 키로 검증 (Kratos처럼 discovery가 없는 발급자)
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
 
-    # Kratos 공개 API (사이드카). /auth/*를 이 주소로 프록시하며, 비어 있으면 /auth/*는 404
-    KRATOS_PUBLIC_URL: str = ""  # 예: http://127.0.0.1:4433
-    # Kratos admin API (사이드카). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
-    KRATOS_ADMIN_URL: str = ""  # 예: http://127.0.0.1:4434
-    # Kratos courier Cloud Run 잡 (전체 리소스 이름). 비어 있으면 실행하지 않음
-    KRATOS_COURIER_JOB: str = ""  # 예: projects/<project>/locations/<region>/jobs/kratos-courier
+    # Kratos admin API (인증 서버의 /identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
+    KRATOS_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
+    # admin API 호출 토큰 (app/core/kratos_admin.py). KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 OIDC_ISSUER_URL
+    # discovery의 token_endpoint에서 client_credentials로 받은 토큰을 Authorization: Bearer로 싣는다. 비어 있으면 헤더 없이 부른다.
+    # 셋 중 하나를 설정하면 셋 모두와 OIDC_ISSUER_URL이 있어야 기동한다
+    KRATOS_ADMIN_CLIENT_ID: str = ""
+    KRATOS_ADMIN_CLIENT_SECRET: str = ""
+    KRATOS_ADMIN_AUDIENCE: str = ""
 
-    # 게스트 계정 (docs/guides/guest.ko.md, docs/deployment/kratos-guest.ko.md). 끄면 게스트 엔드포인트와
+    # 게스트 계정 (docs/guides/guest.ko.md, https://onprem-hipster-timer.github.io/auth/features/guest/). 끄면 게스트 엔드포인트와
     # Kratos 훅 엔드포인트는 404이고, 게스트 schema의 토큰은 모든 경로에서 거부된다 (켜고 끄는 것과 상관없이
     # 토큰에는 schema_id 클레임이 있어야 한다)
     GUEST_ENABLED: bool = False
@@ -147,25 +147,6 @@ class Settings(BaseSettings):
         env_file=".env",
         case_sensitive=True,
     )
-
-    @field_validator("OIDC_JWKS")
-    @classmethod
-    def validate_oidc_jwks(cls, value: str) -> str:
-        """OIDC_JWKS 형식을 기동 시 확인 (잘못된 시크릿이 요청마다 500을 내기 전에 기동을 실패시킨다)"""
-        if not value:
-            return value
-        try:
-            keys = json.loads(value).get("keys")
-        except (ValueError, AttributeError):
-            keys = None
-        if not isinstance(keys, list):
-            raise ValueError('OIDC_JWKS는 {"keys": [...]} 형태의 JWKS JSON이어야 합니다')
-        # /auth/.well-known/jwks.json으로 그대로 공개되므로 비밀 키가 섞이면 기동을 막는다
-        if any(not isinstance(k, dict) or "d" in k or k.get("kty") == "oct" for k in keys):
-            raise ValueError("OIDC_JWKS에는 공개 키만 넣어야 합니다 (비밀 키 성분 d 또는 대칭 키 발견)")
-        if not keys:
-            logger.warning("OIDC_JWKS에 키가 없습니다. 공개 키를 넣기 전까지 모든 토큰이 401로 거부됩니다.")
-        return value
 
     @field_validator(
         "CONSENT_NEXT_VERSION", "CONSENT_NEXT_EFFECTIVE_AT", "CONSENT_NEXT_URL", "CONSENT_NEXT_MESSAGE", mode="before"
@@ -252,6 +233,21 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def validate_kratos_admin_client(self) -> Self:
+        """admin API 호출 토큰 설정이 일부만 있거나 발급자가 없으면 기동 실패 (admin 요청이 매번 실패하기 전에)"""
+        client = {
+            "KRATOS_ADMIN_CLIENT_ID": self.KRATOS_ADMIN_CLIENT_ID,
+            "KRATOS_ADMIN_CLIENT_SECRET": self.KRATOS_ADMIN_CLIENT_SECRET,
+            "KRATOS_ADMIN_AUDIENCE": self.KRATOS_ADMIN_AUDIENCE,
+        }
+        if not any(client.values()):
+            return self
+        missing = [name for name, value in {**client, "OIDC_ISSUER_URL": self.OIDC_ISSUER_URL}.items() if not value]
+        if missing:
+            raise ValueError(f"Kratos admin API 호출 토큰 설정에는 {', '.join(missing)} 값이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
     def validate_guest(self) -> Self:
         """GUEST_ENABLED인데 Kratos 주소·훅 토큰 설정·Turnstile 비밀 키가 없으면 기동 실패 (게스트 생성·로그인·훅이 요청마다 실패하기 전에).
         훅 토큰은 회원 토큰과 같은 발급자로 확인하므로 OIDC_ISSUER_URL과, 훅 aud와 다른 OIDC_AUDIENCE가 있어야 한다
@@ -259,7 +255,6 @@ class Settings(BaseSettings):
         if not self.GUEST_ENABLED:
             return self
         required = {
-            "KRATOS_PUBLIC_URL": self.KRATOS_PUBLIC_URL,
             "KRATOS_ADMIN_URL": self.KRATOS_ADMIN_URL,
             "KRATOS_HOOK_JWT_AUDIENCE": self.KRATOS_HOOK_JWT_AUDIENCE,
             "KRATOS_HOOK_JWT_SUBJECTS": self.kratos_hook_jwt_subjects,

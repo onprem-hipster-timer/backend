@@ -44,7 +44,7 @@ sequenceDiagram
 | 소켓 주소 | `wss://<api>/v1/ws/timers` | `wss://<api>/realtime/ws` |
 | 소켓을 드는 곳 | backend 프로세스 (`ConnectionManager`) | realtime Worker와 사용자별 Durable Object (`UserHub`) |
 | 전달 | 같은 프로세스의 연결로 보냄 | Worker에 `POST /realtime/push` |
-| JWT 검증 | backend | Worker가 `GET /auth/.well-known/jwks.json`의 키로 검증 |
+| JWT 검증 | backend | Worker가 issuer의 `jwks_uri`에서 받은 공개 키로 검증 |
 | 인증 실패 | 101로 받은 뒤 1008로 닫음 | 101로 받은 뒤 1008로 닫음 |
 | 소켓 수명 | 제한 없음 | 24시간. 지나면 다음 전달 때 4000으로 닫음 |
 | 추가로 필요한 것 | 없음 | realtime-worker 배포, `REALTIME_PUSH_URL`, `REALTIME_PUSH_SECRET` |
@@ -130,19 +130,9 @@ Content-Type: application/json
 - 연결 오류·5xx는 한 번 재시도하고 4xx는 재시도하지 않습니다. 이벤트 하나에 쓰는 시간은 재시도를 포함해 약 2초(`PUSH_DEADLINE_SECONDS`)입니다.
 - 실패는 요청을 실패시키지 않고 `realtime_push_failed id=… users=… status=… error=…` 경고 로그만 남깁니다. 다시 보내지 않으므로 클라이언트 재동기화가 이를 메웁니다.
 
-### 3.4 OIDC discovery·JWKS
+### 3.4 Worker의 JWT 검증
 
-Worker가 Kratos JWT를 직접 검증할 수 있게 backend가 공개 키를 내줍니다. 인증은 없습니다.
-
-| 경로 | 응답 |
-|---|---|
-| `GET /auth/.well-known/jwks.json` | `OIDC_JWKS` 그대로 |
-| `GET /auth/.well-known/openid-configuration` | `issuer`(= `OIDC_ISSUER_URL`), `jwks_uri` 등 최소 discovery 문서 |
-
-- 둘 다 `Cache-Control: public, max-age=3600`이고, `OIDC_JWKS`가 비어 있으면 404입니다.
-- 발급자가 `/`로 끝나므로 `/auth//.well-known/...` 경로도 같은 응답을 줍니다.
-- `OIDC_JWKS`에 비밀 키 성분(`d`)이나 대칭 키가 있으면 기동이 실패합니다.
-- 키를 바꿀 때는 새 키를 서명에 쓰기 1시간 이상 전에 `OIDC_JWKS`에 추가하고, 옛 키는 그 키로 서명한 토큰이 만료될 때까지 남겨 둡니다(응답 캐시와 Worker의 JWKS 캐시 때문).
+Worker는 backend와 같은 액세스 토큰을 인증 서버의 공개 키로 직접 검증합니다. 공개 키 주소는 issuer의 discovery 문서(`OIDC_ISSUER_URL` 아래의 `.well-known/openid-configuration`)가 가리키는 `jwks_uri`입니다.
 
 ---
 
@@ -200,12 +190,11 @@ session: Session = CommittingSession
 | `REALTIME_PUSH_SECRET` | (빈 값) | `cloudflare`: Worker의 `PUSH_SECRET`과 같은 값 |
 
 - `ENVIRONMENT=production`에서 `REALTIME_BACKEND=cloudflare`인데 URL이나 시크릿이 비어 있으면 기동이 실패합니다.
-- JWKS 서빙은 `OIDC_JWKS`와 `OIDC_ISSUER_URL`을 씁니다 ([설정](../getting-started/configuration.md)).
 - inprocess 소켓의 연결 한도는 `WS_CONNECT_MAX`/`WS_CONNECT_WINDOW`입니다 (넘으면 `4029`).
 
 ### 6.1 `cloudflare` 모드 켜기
 
-1. [realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker)를 배포합니다. Worker의 `JWKS_URL`은 이 backend의 `/auth/.well-known/jwks.json`, `JWT_ISSUER`·`JWT_AUDIENCE`는 `OIDC_ISSUER_URL`·`OIDC_AUDIENCE`와 같은 값이어야 합니다. route는 api 호스트의 `/realtime/*`입니다.
+1. [realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker)를 배포합니다. Worker의 `JWKS_URL`은 issuer discovery 문서의 `jwks_uri`, `JWT_ISSUER`·`JWT_AUDIENCE`는 `OIDC_ISSUER_URL`·`OIDC_AUDIENCE`와 같은 값이어야 합니다. route는 api 호스트의 `/realtime/*`입니다.
 2. backend에 `REALTIME_BACKEND=cloudflare`, `REALTIME_PUSH_URL=https://<api 호스트>/realtime/push`, `REALTIME_PUSH_SECRET=<Worker의 PUSH_SECRET>`을 넣고 다시 띄웁니다.
 3. 클라이언트는 `wss://<api 호스트>/realtime/ws`로 연결합니다. 메시지 계약은 `/v1/ws/timers`와 같습니다 (3절).
 
