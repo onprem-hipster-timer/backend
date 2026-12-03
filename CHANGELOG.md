@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.03-4150f0f] - 2026-12-03
+
 ### Added
 
 - **Kratos admin API token**: `KRATOS_ADMIN_CLIENT_ID`, `KRATOS_ADMIN_CLIENT_SECRET` and `KRATOS_ADMIN_AUDIENCE`. When set, each Kratos admin API request carries `Authorization: Bearer` with a token obtained from the `token_endpoint` of the issuer's discovery document by the `client_credentials` grant (`client_secret_post`, with `audience`). The token is reused until 30 seconds before `expires_in` and dropped when the admin API returns 401. When no token can be obtained, the admin request is not sent and the call fails (guest creation returns 503). Setting any of the three requires all three and `OIDC_ISSUER_URL`, or startup fails. Left empty, admin requests carry no `Authorization` header. `KRATOS_ADMIN_URL` is the authentication server's `/identity/` URL (e.g. `https://auth.example.com/identity/`). Docs: `docs/guides/auth.ko.md`.
@@ -584,7 +590,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...HEAD
+[v2026.12.03-4150f0f]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...v2026.12.03-4150f0f
 [v2026.12.02-109fe82]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...v2026.12.02-109fe82
 [v2026.11.18-2062a11]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.17-888f3e5...v2026.11.18-2062a11
 [v2026.11.17-888f3e5]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.16-6e39e06...v2026.11.17-888f3e5
