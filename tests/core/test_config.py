@@ -244,3 +244,43 @@ class TestGuestSettings:
         monkeypatch.setenv("KRATOS_HOOK_API_KEY", "hook-key")
         settings = Settings(GUEST_ENABLED=True, **self.REQUIRED)
         assert not hasattr(settings, "KRATOS_HOOK_API_KEY")
+
+
+class TestKratosAdminClientSettings:
+    """Kratos admin API 호출 토큰 설정의 기동 검증"""
+
+    VALUES = {
+        "KRATOS_ADMIN_CLIENT_ID": "backend-admin",
+        "KRATOS_ADMIN_CLIENT_SECRET": "client-secret",
+        "KRATOS_ADMIN_AUDIENCE": "kratos-admin",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+    }
+
+    def test_셋_모두_비어_있으면_기동한다(self):
+        settings = Settings(OIDC_ISSUER_URL="")
+        assert (settings.KRATOS_ADMIN_CLIENT_ID, settings.KRATOS_ADMIN_CLIENT_SECRET, settings.KRATOS_ADMIN_AUDIENCE) == (
+            "", "", ""
+        )
+
+    @pytest.mark.parametrize("guest_enabled", [False, True])
+    def test_셋과_OIDC_ISSUER_URL이_모두_있으면_기동한다(self, guest_enabled):
+        guest = TestGuestSettings.REQUIRED if guest_enabled else {}
+        settings = Settings(GUEST_ENABLED=guest_enabled, **{**guest, **self.VALUES})
+        assert settings.KRATOS_ADMIN_CLIENT_ID == "backend-admin"
+
+    @pytest.mark.parametrize(
+        "name",
+        ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE", "OIDC_ISSUER_URL"],
+    )
+    def test_하나라도_빠지면_기동하지_않는다(self, name):
+        with pytest.raises(ValidationError, match=name):
+            Settings(**{**self.VALUES, name: ""})
+
+    @pytest.mark.parametrize("name", ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE"])
+    def test_하나만_설정해도_나머지를_요구한다(self, name):
+        with pytest.raises(ValidationError, match="KRATOS_ADMIN_"):
+            Settings(OIDC_ISSUER_URL="", **{name: self.VALUES[name]})
+
+    def test_게스트를_꺼도_검증한다(self):
+        with pytest.raises(ValidationError, match="KRATOS_ADMIN_CLIENT_SECRET"):
+            Settings(GUEST_ENABLED=False, **{**self.VALUES, "KRATOS_ADMIN_CLIENT_SECRET": ""})

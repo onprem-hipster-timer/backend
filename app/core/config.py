@@ -84,8 +84,14 @@ class Settings(BaseSettings):
     OIDC_DISCOVERY_URL: str | None = None  # 기본: OIDC_ISSUER_URL/.well-known/openid-configuration
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
 
-    # Kratos admin API. 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
-    KRATOS_ADMIN_URL: str = ""  # 예: http://127.0.0.1:4434
+    # Kratos admin API (인증 서버의 /identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
+    KRATOS_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
+    # admin API 호출 토큰 (app/core/kratos_admin.py). KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 OIDC_ISSUER_URL
+    # discovery의 token_endpoint에서 client_credentials로 받은 토큰을 Authorization: Bearer로 싣는다. 비어 있으면 헤더 없이 부른다.
+    # 셋 중 하나를 설정하면 셋 모두와 OIDC_ISSUER_URL이 있어야 기동한다
+    KRATOS_ADMIN_CLIENT_ID: str = ""
+    KRATOS_ADMIN_CLIENT_SECRET: str = ""
+    KRATOS_ADMIN_AUDIENCE: str = ""
 
     # 게스트 계정 (docs/guides/guest.ko.md, https://onprem-hipster-timer.github.io/auth/features/guest/). 끄면 게스트 엔드포인트와
     # Kratos 훅 엔드포인트는 404이고, 게스트 schema의 토큰은 모든 경로에서 거부된다 (켜고 끄는 것과 상관없이
@@ -224,6 +230,21 @@ class Settings(BaseSettings):
                 and not (self.REALTIME_PUSH_URL and self.REALTIME_PUSH_SECRET)
         ):
             raise ValueError("REALTIME_BACKEND=cloudflare에는 REALTIME_PUSH_URL과 REALTIME_PUSH_SECRET이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
+    def validate_kratos_admin_client(self) -> Self:
+        """admin API 호출 토큰 설정이 일부만 있거나 발급자가 없으면 기동 실패 (admin 요청이 매번 실패하기 전에)"""
+        client = {
+            "KRATOS_ADMIN_CLIENT_ID": self.KRATOS_ADMIN_CLIENT_ID,
+            "KRATOS_ADMIN_CLIENT_SECRET": self.KRATOS_ADMIN_CLIENT_SECRET,
+            "KRATOS_ADMIN_AUDIENCE": self.KRATOS_ADMIN_AUDIENCE,
+        }
+        if not any(client.values()):
+            return self
+        missing = [name for name, value in {**client, "OIDC_ISSUER_URL": self.OIDC_ISSUER_URL}.items() if not value]
+        if missing:
+            raise ValueError(f"Kratos admin API 호출 토큰 설정에는 {', '.join(missing)} 값이 필요합니다")
         return self
 
     @model_validator(mode="after")
