@@ -4,6 +4,7 @@ OIDC 클라이언트
 joserfc를 사용한 OIDC discovery, JWKS 캐싱, JWT Access Token 검증.
 이 서버는 OIDC Resource Server(Relying Party)로서 외부 Provider 발급 토큰을 검증한다.
 """
+import asyncio
 import logging
 import time
 from typing import Any
@@ -40,6 +41,10 @@ def token_audiences(claims: dict[str, Any]) -> list[str]:
     return []
 
 
+def _has_kid(jwks: KeySet, kid: object) -> bool:
+    return any(key.kid == kid for key in jwks.keys)
+
+
 class OIDCClient:
     """
     외부 OIDC Provider와 통신하는 클라이언트
@@ -62,6 +67,7 @@ class OIDCClient:
             ttl=settings.OIDC_JWKS_CACHE_TTL_SECONDS
         )
         self._jwks_refetched_at: float | None = None
+        self._jwks_refetch_lock = asyncio.Lock()
 
     @property
     def discovery_url(self) -> str:
@@ -101,6 +107,12 @@ class OIDCClient:
         if cache_key in self._jwks_cache:
             return self._jwks_cache[cache_key]
 
+        jwks = await self._fetch_jwks()
+        self._jwks_cache[cache_key] = jwks
+        return jwks
+
+    async def _fetch_jwks(self) -> KeySet:
+        """discovery의 jwks_uri에서 JWKS를 받는다 (캐시를 거치지 않는다)"""
         metadata = await self.get_metadata()
         jwks_uri = metadata.get("jwks_uri")
         if not jwks_uri:
@@ -112,27 +124,34 @@ class OIDCClient:
             jwks_data = response.json()
 
         jwks = KeySet.import_key_set(jwks_data)
-        self._jwks_cache[cache_key] = jwks
         logger.info(f"JWKS loaded from {jwks_uri}")
         return jwks
 
     async def _get_jwks_for(self, token: str) -> KeySet:
-        """토큰 헤더의 kid가 캐시한 키 묶음에 없으면 JWKS를 한 번 다시 받는다 (키 교체 반영)"""
+        """토큰 헤더의 kid가 캐시한 키 묶음에 없으면 JWKS를 한 번 다시 받는다 (키 교체 반영).
+
+        동시에 온 요청은 한 번의 다시 받기를 함께 쓰고, 캐시는 받기에 성공했을 때만 바꾼다.
+        대기 시간(JWKS_REFETCH_COOLDOWN_SECONDS)은 성공한 다시 받기부터 센다.
+        """
         jwks = await self.get_jwks()
         kid = jws.extract_compact(token.encode()).headers().get("kid")
-        if kid is None or any(key.kid == kid for key in jwks.keys):
+        if kid is None or _has_kid(jwks, kid):
             return jwks
 
-        now = time.monotonic()
-        if (
-            self._jwks_refetched_at is not None
-            and now - self._jwks_refetched_at < JWKS_REFETCH_COOLDOWN_SECONDS
-        ):
-            return jwks
+        async with self._jwks_refetch_lock:
+            jwks = await self.get_jwks()
+            if _has_kid(jwks, kid):
+                return jwks
+            if (
+                self._jwks_refetched_at is not None
+                and time.monotonic() - self._jwks_refetched_at < JWKS_REFETCH_COOLDOWN_SECONDS
+            ):
+                return jwks
 
-        self._jwks_refetched_at = now
-        self._jwks_cache.clear()
-        return await self.get_jwks()
+            fresh = await self._fetch_jwks()
+            self._jwks_cache["jwks"] = fresh
+            self._jwks_refetched_at = time.monotonic()
+            return fresh
 
     async def verify_token(self, token: str, audience: str | None = None) -> dict[str, Any]:
         """

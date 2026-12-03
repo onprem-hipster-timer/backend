@@ -3,7 +3,10 @@ OIDC 인증 모듈 테스트
 
 OIDCClient, CurrentUser, get_current_user dependency 테스트
 """
+import asyncio
+import json
 import time
+from base64 import urlsafe_b64encode
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -510,6 +513,7 @@ class FakeIssuer:
         self.jwks_fetches = 0
         self.metadata_fetches = 0
         self.fail_jwks = False
+        self.jwks_delay = 0.0
 
     async def get(self, url):
         response = MagicMock()
@@ -520,6 +524,7 @@ class FakeIssuer:
             return response
         assert url == REFETCH_JWKS_URI
         self.jwks_fetches += 1
+        await asyncio.sleep(self.jwks_delay)
         if self.fail_jwks:
             raise httpx.ConnectError("unreachable")
         response.json.return_value = {"keys": [k.as_dict(private=False) for k in self.keys]}
@@ -653,6 +658,63 @@ class TestJwksRefetchOnUnknownKid:
 
         assert exc_info.value.status_code == 503
         assert "unavailable" in exc_info.value.detail.lower()
+
+    @pytest.mark.asyncio
+    async def test_다시_받기가_실패해도_알던_kid_토큰은_캐시한_키로_통과한다(self, issuer):
+        from app.core.auth import OIDCClient
+
+        client = OIDCClient()
+        old = issuer.keys[0]
+        await client.verify_token(_signed(old, "old"))
+        issuer.fail_jwks = True
+        with pytest.raises(HTTPException):
+            await client.verify_token(_signed(_ec_key("new"), "new"))
+
+        assert (await client.verify_token(_signed(old, "old")))["sub"] == "rotated-user"
+
+    @pytest.mark.asyncio
+    async def test_다시_받기가_실패한_뒤_발급자가_돌아오면_새_kid_토큰이_통과한다(self, issuer):
+        from app.core.auth import OIDCClient
+
+        client = OIDCClient()
+        await client.verify_token(_signed(issuer.keys[0], "old"))
+        new = _ec_key("new")
+        issuer.fail_jwks = True
+        with pytest.raises(HTTPException):
+            await client.verify_token(_signed(new, "new"))
+
+        issuer.fail_jwks = False
+        issuer.keys.append(new)
+
+        assert (await client.verify_token(_signed(new, "new")))["sub"] == "rotated-user"
+
+    @pytest.mark.asyncio
+    async def test_새_kid_토큰이_동시에_와도_모두_통과하고_한_번만_다시_받는다(self, issuer):
+        from app.core.auth import OIDCClient
+
+        client = OIDCClient()
+        await client.verify_token(_signed(issuer.keys[0], "old"))
+        new = _ec_key("new")
+        issuer.keys.append(new)
+        issuer.jwks_delay = 0.01
+
+        results = await asyncio.gather(*(client.verify_token(_signed(new, "new")) for _ in range(5)))
+
+        assert [claims["sub"] for claims in results] == ["rotated-user"] * 5
+        assert issuer.jwks_fetches == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kid", [123, ["old"], {"a": 1}, None, ""])
+    async def test_kid가_문자열이_아니거나_빈_토큰은_401이다(self, issuer, kid):
+        from app.core.auth import OIDCClient
+
+        client = OIDCClient()
+        _, payload, signature = _signed(issuer.keys[0], "old").split(".")
+        header = urlsafe_b64encode(json.dumps({"alg": "ES256", "kid": kid}).encode()).rstrip(b"=").decode()
+        with pytest.raises(HTTPException) as exc_info:
+            await client.verify_token(f"{header}.{payload}.{signature}")
+
+        assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio
     async def test_알던_kid는_TTL_동안_다시_받지_않는다(self, issuer):
