@@ -115,77 +115,55 @@ DB_POOL_RECYCLE=3600
 
 프로덕션 환경에서는 **반드시** OIDC 인증을 활성화하세요.
 
+인증 서버의 설치는 [설치](https://onprem-hipster-timer.github.io/auth/start/install/)에, 운영 중인 Kratos의 계정을 인증 서버로 옮기는 순서는 [기존 Kratos 이전](https://onprem-hipster-timer.github.io/auth/start/migration/)에 있습니다.
+
 ### 필수 환경 변수
 
 ```bash
 OIDC_ENABLED=true
-OIDC_ISSUER_URL=https://api.example.com/auth/
-OIDC_AUDIENCE=your-client-id
+# 토큰의 iss와 같은 값. 인증 서버의 공개 주소 뒤에 / 를 붙인다
+OIDC_ISSUER_URL=https://auth.example.com/
+# 앱 클라이언트를 등록할 때 정한 audience
+OIDC_AUDIENCE=app-api
 ```
 
 ### JWKS 캐시 설정
 
 ```bash
-# JWKS 캐시 TTL (기본: 3600초 = 1시간)
+# discovery 문서와 공개 키의 캐시 TTL (기본: 3600초 = 1시간)
 OIDC_JWKS_CACHE_TTL_SECONDS=3600
 ```
 
-### Kratos 연동
+### Kratos admin API
 
-Kratos를 사이드카로 함께 띄우면 backend가 `/auth/*`를 Kratos 공개 API로 프록시하고, Kratos 세션 토크나이저가 발급한 JWT를 검증합니다.
+회원 탈퇴의 세션 만료·계정 삭제, 미인증 가입 정리, 게스트 계정 생성·삭제에 씁니다. 비우면 부르지 않습니다.
 
 ```bash
-# Kratos public base_url과 같은 값 (끝 슬래시 포함)
-OIDC_ISSUER_URL=https://api.example.com/auth/
-OIDC_AUDIENCE=https://api.example.com
-# Kratos 서명 키의 공개 JWKS (Kratos는 discovery가 없어 이 값으로 검증)
-OIDC_JWKS='{"keys":[...]}'
-# /auth/* 프록시 대상. 비우면 /auth/*는 404
-KRATOS_PUBLIC_URL=http://127.0.0.1:4433
-# 회원 탈퇴 때 세션 폐기·identity 삭제
-KRATOS_ADMIN_URL=http://127.0.0.1:4434
+# 인증 서버의 /identity/ 주소
+KRATOS_ADMIN_URL=https://auth.example.com/identity/
+# admin API 토큰을 받는 클라이언트 (관리 리스너로 부르면 세 값을 비운다)
+KRATOS_ADMIN_CLIENT_ID=<클라이언트 id>
+KRATOS_ADMIN_CLIENT_SECRET=<클라이언트 비밀 값>
+KRATOS_ADMIN_AUDIENCE=<admin API audience>
 ```
 
-프록시의 판정 순서와 응답 전체는 [`/auth` 프록시](../guides/auth-proxy.ko.md)에 있습니다.
-
-Kratos의 클레임 매퍼는 모든 identity의 JWT에 `schema_id`를 넣어야 합니다. backend는 `schema_id`가 없는 토큰을 `401`로 거부합니다. 매퍼가 `schema_id`를 넣지 않던 배포에서는 매퍼를 먼저 바꾸고 tokenizer `ttl`(기본 10분)이 지난 뒤 backend를 배포합니다([인증 가이드](../guides/auth.ko.md)).
-
-- `/auth` 접두사를 떼고 넘깁니다. 예: `/auth/sessions/whoami` → `http://127.0.0.1:4433/sessions/whoami`
-- 넘기는 요청 헤더는 `X-Session-Token`, `Authorization`, `Accept`, `Content-Type`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `Cf-Connecting-IP`뿐입니다.
-- 쿠키는 쓰지 않습니다. 인증은 세션 토큰과 JWT로만 하므로 요청의 `Cookie`는 넘기지 않고, Kratos 응답의 `Set-Cookie`는 버립니다.
-- 설정 제출(`POST /auth/self-service/settings`)은 메일로 받은 복구 코드로 만든 세션(`authentication_methods`의 마지막이 `code_recovery`)의 비밀번호 변경만 넘기고, 나머지는 403 `settings_require_email_recovery`로 거절합니다. 비밀번호가 새어도 메일 확인 없이 비밀번호·이메일을 바꾸거나 다른 소셜 계정을 연결해 계정을 차지하지 못하게 하기 위해서입니다. 확인을 위해 Kratos `whoami`를 한 번 더 부릅니다. `GUEST_ENABLED=true`면 게스트 세션의 `method: profile` 제출(이름 변경)도 넘기고, 바꿀 수 있는 항목은 Kratos 설정 훅이 정합니다. 같은 리소스의 다른 게스트가 쓰는 이름이면 넘기지 않고 409 `guest_name_taken`입니다.
-- 로그인·가입·설정·인증·복구 제출 경로로 가는 요청의 쿼리 문자열에는 GET을 포함해 메서드와 상관없이 `flow`만 받습니다(키는 대소문자 구분 없이 비교). 인증 경로의 GET은 인증 메일의 링크처럼 `code`도 받습니다. 다른 키가 있으면 400 `invalid_request_body`로 거절합니다. Kratos가 쿼리 문자열의 제출 값도 읽기 때문에 본문만 검사해서는 넘길 값을 정할 수 없습니다.
-- 로그인·가입·설정·인증·복구 제출(GET 밖)의 본문은 `Content-Type`이 `application/json`(키가 겹치지 않는 객체, 최상위 키에 `.` 없음, `traits`는 객체)이나 `application/x-www-form-urlencoded`(UTF-8, 키가 겹치지 않음, `traits` 필드 없음)인 것만 넘깁니다. 아니면 400 `invalid_request_body`입니다. Kratos는 이 밖의 표현에서도 제출 값을 읽습니다.
-- 인증·복구 제출의 `email`이 `@guest.invalid`로 끝나면 넘기지 않고 400 `address_not_accepted`입니다.
-- 로그인·가입·인증·복구 제출의 식별자(로그인 `identifier`, 가입 `traits.email`, 인증·복구 `email`)에 ASCII 밖의 문자가 있으면 넘기지 않고 400 `invalid_identifier`입니다.
-- Kratos로 보낼 URL을 만들 수 없는 요청(퍼센트 인코딩을 푼 경로나 쿼리 문자열의 제어 문자, 65536자를 넘는 URL)은 넘기지 않고 400 `invalid_request_url`입니다.
-- `GUEST_ENABLED=true`면 로그인 제출의 `identifier`가 `@guest.invalid`로 끝날 때와 게스트 세션의 설정 제출일 때 `X-Turnstile-Token` 헤더의 토큰을 확인한 뒤 넘깁니다. 토큰이 없거나, 거절되거나, 이미 쓴 토큰이면 403 `guest_verification_failed`, 확인할 수 없으면 503 `guest_verification_unavailable`입니다. 이 헤더는 Kratos에 넘기지 않습니다.
-- `/auth`로 가는 GET 밖의 요청과 제출 경로로 가는 GET은 IP당 분당 60회이고, 토큰이 있어도 IP로 셉니다. 로그인·가입·인증·복구 제출은 같은 IP에서 같은 식별자(로그인 식별자, 이메일)로 분당 5회까지입니다. GET 밖의 설정 제출은 IP로 세지 않고, 세션 확인을 통과한 뒤 identity당 분당 10회입니다(`app/ratelimit/config.py`의 `AUTH_*` 규칙).
-- 소셜 로그인·가입 제출(`method: oidc`)에서는 클라이언트가 보낸 `traits.email`을 버립니다. 이메일은 제공자가 검증해 준 값만 씁니다. 키가 겹쳐 `method`를 하나로 읽을 수 없는 본문은 400으로 거절합니다.
-- CORS는 backend가 응답합니다(Kratos CORS는 끕니다). 브라우저 앱의 origin을 `CORS_ALLOWED_ORIGINS`에 넣습니다.
+세 값 중 하나라도 설정했으면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동합니다. 클라이언트 등록 값과 관리 리스너 주소는 [인증 가이드](../guides/auth.ko.md#kratos-admin-api)에 있습니다.
 
 #### 게스트 계정
 
-게스트 계정은 `GUEST_ENABLED=true`, Kratos 설정(게스트 schema, 클레임 매퍼의 `schema_id`, 로그인·설정 훅, 앞단을 거치지 않고 출처 확인을 쓰는 backend에 닿는 배포에서는 훅의 `headers`), 인증 서버가 훅 요청에 싣는 훅 토큰, Cloudflare Turnstile을 함께 갖춰야 켜집니다. 설정 전체와 확인 절차는 [게스트 계정 설정 (Kratos)](kratos-guest.ko.md)에 있습니다.
+게스트 계정은 `GUEST_ENABLED=true`, 인증 서버의 게스트 설정([게스트](https://onprem-hipster-timer.github.io/auth/features/guest/)), Cloudflare Turnstile을 함께 갖춰야 켜집니다.
 
 ```bash
 GUEST_ENABLED=true
 KRATOS_HOOK_JWT_AUDIENCE=kratos-hooks   # 훅 토큰의 aud. OIDC_AUDIENCE와 다른 값
 KRATOS_HOOK_JWT_SUBJECTS=<훅 호출용 클라이언트의 id>
-TURNSTILE_SECRET_KEY=<Turnstile 비밀 키>   # 없으면 기동하지 않는다
+TURNSTILE_SECRET_KEY=<Turnstile 비밀 키>
 ```
 
-#### 메일 발송 (courier 잡)
-
-Kratos 메일은 Cloud Run 잡이 보냅니다. 가입, 인증·복구 코드 요청, 설정 변경 제출이 성공하면 backend가 응답하기 전에 `KRATOS_COURIER_JOB` 실행을 요청하고, 접수까지만 기다립니다.
-
-```bash
-KRATOS_COURIER_JOB=projects/<project>/locations/<region>/jobs/kratos-courier
-```
-
-- 실행 중인 courier와 겹치지 않게 하는 것과 처리 중에 멈춘 메일 복구는 잡이 맡습니다. backend는 요청마다 실행을 요청합니다.
-- 실패해도 요청은 실패하지 않습니다. 로그에만 남습니다.
-- 런타임 서비스 계정에 잡의 `roles/run.developer`가 필요합니다. 토큰은 메타데이터 서버에서 받습니다.
+- `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE` 중 하나라도 비어 있거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같으면 기동하지 않습니다.
+- 인증 서버의 `KRATOS_HOOK_URL`에는 backend의 `/internal/kratos/hooks` 주소를 넣습니다. 훅 요청의 토큰 확인과 응답은 [게스트 가이드](../guides/guest.ko.md#kratos-훅-internalkratoshooks)에 있습니다.
+- Turnstile 위젯의 사이트 키는 클라이언트에, 비밀 키는 `TURNSTILE_SECRET_KEY`에 넣습니다. backend에서 `challenges.cloudflare.com`으로 나가는 HTTPS가 열려 있어야 합니다.
+- `CORS_ALLOW_HEADERS`를 목록으로 정했다면 `X-Turnstile-Token`을 넣습니다.
 
 #### 회원 탈퇴 파기
 
@@ -198,7 +176,7 @@ ACCOUNT_PURGE_TOKEN=<무작위 값>   # 호출할 때 X-Purge-Token 헤더로 �
 - 응답은 `{"purged": 지운 계정 수, "kratos_pending": Kratos identity 삭제가 남은 계정 수, "unverified_removed": 지운 미인증 가입 수, "guests_discarded": 폐기한 게스트 수}`입니다. 삭제가 남은 회원 identity는 다음 호출이 다시 지웁니다.
 - `guests_discarded`는 게스트 행을 지운 수입니다. 게스트의 Kratos identity 삭제가 실패해도 세고, 그 identity는 다시 지우지 않습니다(로그에 남는다).
 - `ORIGIN_VERIFY_HEADER`를 쓰면 스케줄러 요청에도 그 헤더를 붙입니다.
-- 로그인·가입·탈퇴 신청·취소·파기는 stdout에 `{"audit": "account_access", "event", "identity_id", "ip", "at"}` JSON 한 줄로 남습니다. 보존 기간은 로그 설정에서 정합니다.
+- 탈퇴 신청·취소·파기와 미인증 가입 삭제는 stdout에 `{"audit": "account_access", "event", "identity_id", "ip", "at"}` JSON 한 줄로 남습니다. 보존 기간은 로그 설정에서 정합니다.
 
 > 📖 **상세 가이드**: [Authentication Guide](../guides/auth.ko.md)
 
@@ -245,7 +223,7 @@ CORS_ALLOW_CREDENTIALS=true
 CORS_ALLOW_METHODS=GET,POST,PUT,PATCH,DELETE,OPTIONS
 
 # 허용할 헤더
-CORS_ALLOW_HEADERS=Authorization,Content-Type,X-Session-Token,X-Turnstile-Token
+CORS_ALLOW_HEADERS=Authorization,Content-Type,X-Turnstile-Token
 ```
 
 !!! warning "주의"
@@ -300,7 +278,7 @@ docker run -d \
   -e ENVIRONMENT=production \
   -e DATABASE_URL=postgresql://user:password@db-host:5432/hipster_timer \
   -e OIDC_ENABLED=true \
-  -e OIDC_ISSUER_URL=https://api.example.com/auth/ \
+  -e OIDC_ISSUER_URL=https://auth.example.com/ \
   -e OIDC_AUDIENCE=hipster-timer-frontend \
   -e CORS_ALLOWED_ORIGINS=https://app.example.com,wss://api.example.com \
   -e CORS_ALLOW_CREDENTIALS=true \
@@ -354,7 +332,7 @@ volumes:
 
 ```bash
 DB_PASSWORD=your-secure-password-here
-OIDC_ISSUER_URL=https://api.example.com/auth/
+OIDC_ISSUER_URL=https://auth.example.com/
 OIDC_AUDIENCE=hipster-timer-frontend
 CORS_ALLOWED_ORIGINS=https://app.example.com,wss://api.example.com
 ```
@@ -425,8 +403,8 @@ docker compose -f compose.production.yaml up -d
 | `ENVIRONMENT` | `production` | 프로덕션 모드 활성화 |
 | `DATABASE_URL` | `postgresql://...` | PostgreSQL 연결 문자열 |
 | `OIDC_ENABLED` | `true` | OIDC 인증 활성화 |
-| `OIDC_ISSUER_URL` | Provider URL | OIDC Provider Issuer URL |
-| `OIDC_AUDIENCE` | Client ID | 토큰 검증용 Client ID |
+| `OIDC_ISSUER_URL` | 인증 서버 공개 주소 + `/` | 토큰의 `iss`와 같은 값 |
+| `OIDC_AUDIENCE` | 등록한 audience | 토큰의 `aud`에 있어야 하는 값 |
 | `CORS_ALLOWED_ORIGINS` | 명시적 도메인 + `wss://` | 허용할 프론트엔드/WebSocket origin (예: `https://app.example.com,wss://api.example.com`) |
 
 ### 선택 환경 변수
@@ -448,6 +426,10 @@ docker compose -f compose.production.yaml up -d
 | `CORS_ALLOW_METHODS` | `*` | 명시적 지정 | 허용 HTTP 메서드 |
 | `CORS_ALLOW_HEADERS` | `*` | 명시적 지정 | 허용 헤더 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | `3600` | `3600` | JWKS 캐시 TTL |
+| `KRATOS_ADMIN_URL` | - | 인증 서버의 `/identity/` 주소 | Kratos admin API 주소 |
+| `KRATOS_ADMIN_CLIENT_ID` | - | 클라이언트 id | admin API 토큰을 받는 클라이언트 |
+| `KRATOS_ADMIN_CLIENT_SECRET` | - | 클라이언트 비밀 값 | 그 클라이언트의 비밀 값 |
+| `KRATOS_ADMIN_AUDIENCE` | - | admin API audience | admin API 토큰 요청의 audience |
 
 ### 프로덕션 .env 파일 예시
 
@@ -462,14 +444,14 @@ MAX_OVERFLOW=20
 
 # 인증
 OIDC_ENABLED=true
-OIDC_ISSUER_URL=https://api.example.com/auth/
+OIDC_ISSUER_URL=https://auth.example.com/
 OIDC_AUDIENCE=hipster-timer-frontend
 
 # CORS (HTTP/HTTPS + WebSocket wss:// 필수)
 CORS_ALLOWED_ORIGINS=https://app.example.com,https://www.example.com,wss://api.example.com
 CORS_ALLOW_CREDENTIALS=true
 CORS_ALLOW_METHODS=GET,POST,PUT,PATCH,DELETE,OPTIONS
-CORS_ALLOW_HEADERS=Authorization,Content-Type,X-Session-Token,X-Turnstile-Token
+CORS_ALLOW_HEADERS=Authorization,Content-Type,X-Turnstile-Token
 
 # Rate Limiting
 RATE_LIMIT_ENABLED=true
