@@ -89,23 +89,24 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | 변수 | 설명 | 기본값 |
 |------|------|--------|
 | `OIDC_ENABLED` | OIDC 인증 활성화 | `True` |
-| `OIDC_ISSUER_URL` | OIDC Provider Issuer URL | - |
-| `OIDC_AUDIENCE` | 토큰 검증용 Client ID | - |
-| `OIDC_DISCOVERY_URL` | 사용자 지정 Discovery 엔드포인트 | 자동 생성 |
-| `OIDC_JWKS` | 공개 JWKS JSON. 설정하면 discovery 대신 이 키로 검증 (Kratos처럼 discovery가 없는 발급자). `GET /auth/.well-known/jwks.json`으로 공개되므로 비밀 키 성분이 있으면 기동 실패 | - |
-| (토큰의 `schema_id`) | 설정 값이 아니다. backend는 `schema_id` 클레임(비어 있지 않은 문자열)이 없는 토큰을 401로 거부한다. Kratos 클레임 매퍼가 넣는다 ([인증 가이드](../guides/auth.ko.md)) | - |
-| `OIDC_JWKS_CACHE_TTL_SECONDS` | JWKS 캐시 TTL | `3600` |
-| `KRATOS_PUBLIC_URL` | `/auth/*`를 프록시할 Kratos 공개 API 주소. 비우면 `/auth/*`는 404 | - |
-| `KRATOS_ADMIN_URL` | Kratos admin API 주소. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
-| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_API_KEY`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`가 없을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 계정 설정](../deployment/kratos-guest.ko.md)) | `False` |
+| `OIDC_ISSUER_URL` | 토큰의 `iss`와 글자 하나까지 같은 값. 인증 서버의 공개 주소 뒤에 `/`를 붙인다 (예: `https://auth.example.com/`) | - |
+| `OIDC_AUDIENCE` | 토큰의 `aud`에 있어야 하는 값. 앱 클라이언트를 등록할 때 정한 audience. 비우면 `aud`를 확인하지 않는다 | - |
+| `OIDC_DISCOVERY_URL` | discovery 문서 주소. 공개 키(`jwks_uri`)와 `token_endpoint`를 여기서 읽는다 | issuer 아래의 `.well-known/openid-configuration` |
+| (토큰의 `schema_id`) | 설정 값이 아니다. backend는 `schema_id` 클레임(비어 있지 않은 문자열)이 없는 토큰을 401로 거부한다. 인증 서버가 넣는다 ([인증 가이드](../guides/auth.ko.md)) | - |
+| `OIDC_JWKS_CACHE_TTL_SECONDS` | discovery 문서와 공개 키의 캐시 TTL. 캐시에 없는 `kid`의 토큰이 오면 공개 키를 다시 받는다 | `3600` |
+| `KRATOS_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). Kratos admin API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
+| `KRATOS_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
+| `KRATOS_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |
+| `KRATOS_ADMIN_AUDIENCE` | 토큰 요청의 `audience`. 세 값 중 하나라도 설정하면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동한다 | - |
+| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE`가 없거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 가이드](../guides/guest.ko.md)) | `False` |
 | `KRATOS_GUEST_SCHEMA_ID` | Kratos의 게스트 identity schema id. 토큰의 `schema_id`가 이 값이면 게스트 | `guest` |
-| `KRATOS_HOOK_API_KEY` | Kratos web_hook이 `X-Kratos-Hook-Key` 헤더로 보내는 값. `/internal/kratos/hooks/*`는 이 값이 맞아야 응답한다 | - |
-| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile 위젯의 비밀 키. 게스트 단계(이름 찾기, 생성, 자기 삭제, 게스트 로그인 제출, 게스트 세션의 설정 제출)의 `X-Turnstile-Token` 헤더를 확인한다. Cloudflare 테스트 키로는 토큰을 한 번만 받는 기록을 하지 않는다. `GUEST_ENABLED=true`면 필수 | - |
+| `KRATOS_HOOK_JWT_AUDIENCE` | Kratos 훅 요청의 `Authorization: Bearer` 토큰의 `aud`에 있어야 하는 값. 토큰의 발급자·서명 키는 회원 토큰과 같다. `OIDC_AUDIENCE`와 달라야 한다 ([Kratos 훅](../guides/guest.ko.md#kratos-훅-internalkratoshooks)) | - |
+| `KRATOS_HOOK_JWT_SUBJECTS` | 그 토큰의 `sub`로 받는 값(훅 호출용 클라이언트 id). 여럿이면 콤마로 나눈다 | - |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile 위젯의 비밀 키. 게스트 단계(이름 찾기, 생성, 자기 삭제)의 `X-Turnstile-Token` 헤더를 확인한다. Cloudflare 테스트 키로는 토큰을 한 번만 받는 기록을 하지 않는다. `GUEST_ENABLED=true`면 필수 | - |
 | `TURNSTILE_VERIFY_URL` | Turnstile 토큰 확인 주소 | `https://challenges.cloudflare.com/turnstile/v0/siteverify` |
 | `ACCOUNT_DELETION_GRACE_DAYS` | 탈퇴 신청 뒤 파기까지의 유예 기간(일) | `3` |
 | `UNVERIFIED_SIGNUP_RETENTION_HOURS` | 이메일 인증을 마치지 않은 가입 정보를 계정 정리 때 지우기까지의 시간 | `24` |
 | `ACCOUNT_PURGE_TOKEN` | `POST /internal/accounts/purge`의 `X-Purge-Token` 값. 비우면 그 엔드포인트는 404 | - |
-| `KRATOS_COURIER_JOB` | Kratos 메일을 보내는 Cloud Run 잡 이름. 비우면 메일 잡을 실행하지 않음 | - |
 
 > 📖 **상세 가이드**: [인증 가이드](../guides/auth.ko.md)
 

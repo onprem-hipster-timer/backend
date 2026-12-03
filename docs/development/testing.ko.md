@@ -165,9 +165,9 @@ SQLite에서는 건너뛰고 `TEST_DATABASE_URL`이 PostgreSQL일 때만 도는 
 | `tests/domain/consent/test_record_concurrency.py` | 같은 약관 버전의 동의 기록이 겹쳐도 처음 동의한 행이 남고, 사용성 분석 동의(`analytics`)는 마지막으로 보낸 값이 남는다 |
 | `tests/domain/consent/test_announcement_concurrency.py` | 같은 약관 예고로 여러 인스턴스가 함께 기동해도 예고 기록이 한 행만 남고 처음 기록 시각이 바뀌지 않는다 |
 
-## 게스트 계정을 실제 Kratos로 확인
+## 게스트 계정 테스트의 Kratos
 
-`tests/domain/guest/`는 가짜 Kratos(`tests/domain/guest/fakes.py`)로 돕니다. Kratos 설정 파일(`dev/kratos/kratos.guest.yml`, 훅 본문, 클레임 매퍼)이 backend와 맞는지는 `tests/domain/guest/test_kratos_config.py`가 파일을 읽어 확인합니다. 실제 Kratos로 생성 → 로그인 → JWT → 이름 변경 → 폐기를 확인하는 방법은 [게스트 계정 설정 (Kratos)](../deployment/kratos-guest.ko.md)의 "설정 후 확인"과 "로컬에서 켜기"에 있습니다.
+`tests/domain/guest/`는 가짜 Kratos admin API(`tests/domain/guest/fakes.py`)로 돕니다. 인증 서버는 띄우지 않습니다.
 
 ---
 

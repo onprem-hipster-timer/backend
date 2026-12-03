@@ -5,7 +5,7 @@ Guests Router
 
 - POST /v1/guests/lookup: 인증 없음. 리소스에서 그 이름의 게스트 로그인 식별자(handle)를 돌려준다
 - POST /v1/guests: 인증 없음. 새 게스트를 만들고 handle을 돌려준다
-  클라이언트는 handle과 비밀번호로 회원처럼 /auth로 Kratos에 로그인하고 JWT를 받는다
+  클라이언트는 handle과 비밀번호로 회원처럼 인증 서버에 로그인하고 JWT를 받는다
 - DELETE /v1/guests/me: 게스트 토큰. 게스트가 자기를 폐기한다
 - GET /v1/guests/me/consent: 게스트 토큰. 지금 동의해야 하는 약관 버전과 동의 여부, 예고한 다음 약관을 돌려준다
 - PUT /v1/guests/me/consent: 게스트 토큰. 현재 약관 버전 동의를 기록한다

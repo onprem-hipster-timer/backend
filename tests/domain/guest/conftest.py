@@ -1,7 +1,7 @@
 """게스트 테스트 fixture
 
 - guest_db: 앱 세션 매니저를 테스트 엔진으로 바꾼다 (게스트 서비스는 자기 세션을 연다)
-- kratos: 가짜 Kratos admin·공개 API(/auth 프록시가 넘기는 곳), 가짜 Turnstile, GUEST_ENABLED=true 설정
+- kratos: 가짜 Kratos admin API, 가짜 Turnstile, GUEST_ENABLED=true 설정
 - turnstile: 가짜 Turnstile siteverify와 Cloudflare 테스트 키 (kratos가 함께 켠다). 토큰 재사용을 거절하지 않는다
 - strict_turnstile: 운영 비밀 키의 Turnstile. 토큰은 한 번만 받는다
 - host: MEETING 리소스 종류에 등록한 가짜 호스트
@@ -13,7 +13,6 @@ import pytest
 from sqlmodel import SQLModel
 
 import app.core.config as app_config
-from app.api import auth_proxy
 from app.core import kratos_admin, turnstile as turnstile_client
 from app.domain.guest.events import GuestDiscarded, GuestRenamed
 from app.domain.guest.host import register_guest_host, unregister_guest_host
@@ -21,7 +20,6 @@ from app.models.visibility import ResourceType
 from app.shared import messagebus
 from tests.domain.guest.fakes import (
     KRATOS_ADMIN,
-    KRATOS_PUBLIC,
     TURNSTILE_PRODUCTION_SECRET,
     TURNSTILE_SECRET,
     TURNSTILE_VERIFY,
@@ -30,7 +28,9 @@ from tests.domain.guest.fakes import (
     FakeTurnstile,
 )
 
-HOOK_KEY = "test-hook-key"
+# 훅 토큰의 aud와 sub (Tokens.hook)
+HOOK_AUDIENCE = "kratos-hooks"
+HOOK_SUBJECT = "kratos-hook-client"
 
 
 @pytest.fixture
@@ -71,17 +71,12 @@ def kratos(monkeypatch, turnstile):
     fake = FakeKratos()
     monkeypatch.setattr(app_config.settings, "GUEST_ENABLED", True)
     monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
-    monkeypatch.setattr(app_config.settings, "KRATOS_PUBLIC_URL", KRATOS_PUBLIC)
-    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_API_KEY", HOOK_KEY)
+    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
+    monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
     monkeypatch.setattr(
         kratos_admin,
         "_make_client",
         lambda: httpx.AsyncClient(base_url=KRATOS_ADMIN, transport=httpx.MockTransport(fake.admin)),
-    )
-    monkeypatch.setattr(
-        auth_proxy,
-        "_make_client",
-        lambda: httpx.AsyncClient(base_url=KRATOS_PUBLIC, transport=httpx.MockTransport(fake.public)),
     )
     return fake
 
@@ -127,12 +122,10 @@ class Tokens:
     """Kratos tokenizer 모양의 ES256 JWT를 만든다"""
 
     def __init__(self):
-        import json
-
-        from joserfc.jwk import ECKey
+        from joserfc.jwk import ECKey, KeySet
 
         self.key = ECKey.generate_key("P-256", parameters={"kid": "guest-test", "use": "sig"}, private=True)
-        self.jwks = json.dumps({"keys": [self.key.as_dict(private=False)]})
+        self.jwks = KeySet.import_key_set({"keys": [self.key.as_dict(private=False)]})
 
     def make(self, sub: str, schema_id: str | None, **claims) -> str:
         import time
@@ -150,6 +143,11 @@ class Tokens:
     def guest(self, identity_id: str) -> dict:
         return {"Authorization": f"Bearer {self.make(identity_id, 'guest', name='게스트')}"}
 
+    def hook(self, **claims) -> dict:
+        """인증 서버가 훅 호출에 싣는 토큰 (같은 발급자, aud와 sub만 훅용)"""
+        token = self.make(claims.pop("sub", HOOK_SUBJECT), None, **{"aud": HOOK_AUDIENCE, **claims})
+        return {"Authorization": f"Bearer {token}"}
+
     def member(self, sub: str = "member-1") -> dict:
         token = self.make(sub, "default", email=f"{sub}@example.com", email_verified=True)
         return {"Authorization": f"Bearer {token}"}
@@ -157,7 +155,6 @@ class Tokens:
 
 def _settings_objects() -> list:
     """모듈마다 import 때 묶어 둔 settings까지 (테스트가 app.core.config.settings를 바꿔 끼웠을 수 있다)"""
-    import app.api.auth_proxy
     import app.api.v1.graphql
     import app.core.auth.client
     import app.core.auth.dependencies
@@ -172,7 +169,6 @@ def _settings_objects() -> list:
             app.core.auth.middleware.settings,
             app.api.v1.graphql.settings,
             app.websocket.auth.settings,
-            app.api.auth_proxy.settings,
     ):
         objects[id(obj)] = obj
     return list(objects.values())
@@ -195,15 +191,17 @@ def guest_client(monkeypatch, guest_db, kratos, host, tokens):
         monkeypatch.setattr(obj, "OIDC_ENABLED", True)
         monkeypatch.setattr(obj, "OIDC_ISSUER_URL", ISSUER)
         monkeypatch.setattr(obj, "OIDC_AUDIENCE", AUDIENCE)
-        monkeypatch.setattr(obj, "OIDC_JWKS", tokens.jwks)
         monkeypatch.setattr(obj, "GUEST_ENABLED", True)
         monkeypatch.setattr(obj, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
-        monkeypatch.setattr(obj, "KRATOS_PUBLIC_URL", KRATOS_PUBLIC)
-        monkeypatch.setattr(obj, "KRATOS_HOOK_API_KEY", HOOK_KEY)
+        monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
+        monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
         monkeypatch.setattr(obj, "RATE_LIMIT_ENABLED", False)
-    oidc_client._jwks_cache.clear()
+
+    async def get_jwks():
+        return tokens.jwks
+
+    monkeypatch.setattr(oidc_client, "get_jwks", get_jwks)
     yield TestClient(app)
-    oidc_client._jwks_cache.clear()
 
 
 @pytest.fixture

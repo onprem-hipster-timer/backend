@@ -137,11 +137,11 @@
 
 | 기능 | 설명 |
 |------|------|
-| **리소스에 속한 계정** | 회원 가입 없이 리소스 하나에 이름과 비밀번호로 들어가는 Kratos 계정 (`GUEST_ENABLED`, 기본 꺼짐) |
+| **리소스에 속한 계정** | 회원 가입 없이 리소스 하나에 이름과 비밀번호로 들어가는 인증 서버의 계정 (`GUEST_ENABLED`, 기본 꺼짐) |
 | **이름** | 리소스 안에서 겹치지 않음, 게스트가 변경 가능 |
 | **접근 범위** | 자기 리소스의 게스트 경로만. 회원 경로는 403 |
 | **수명** | 리소스가 없어지거나 게스트 기간이 끝나면 폐기 |
-| **필요한 것** | Kratos 설정(게스트 schema, 훅), Cloudflare Turnstile |
+| **필요한 것** | 인증 서버의 게스트 설정, Cloudflare Turnstile |
 
 ---
 
@@ -213,8 +213,8 @@ docker compose up
 - [Friend 가이드](docs/guides/friend.ko.md)
 - [Visibility 가이드](docs/guides/visibility.ko.md)
 - [Meeting 가이드](docs/guides/meeting.ko.md)
-- [Guest 가이드](docs/guides/guest.ko.md) · [게스트 계정 설정 (Kratos)](docs/deployment/kratos-guest.ko.md)
-- [인증 가이드](docs/guides/auth.ko.md) · [`/auth` 프록시](docs/guides/auth-proxy.ko.md)
+- [Guest 가이드](docs/guides/guest.ko.md)
+- [인증 가이드](docs/guides/auth.ko.md)
 
 ### GraphQL API
 
@@ -747,8 +747,8 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `OIDC_ENABLED` | OIDC 인증 활성화 | `True` |
-| `OIDC_ISSUER_URL` | OIDC Provider의 Issuer URL | - |
-| `OIDC_AUDIENCE` | 토큰 검증용 Client ID | - |
+| `OIDC_ISSUER_URL` | 토큰의 `iss`와 같은 값 (인증 서버의 공개 주소 + `/`) | - |
+| `OIDC_AUDIENCE` | 토큰의 `aud`에 있어야 하는 값 | - |
 | `OIDC_DISCOVERY_URL` | 커스텀 Discovery 엔드포인트 | 자동 생성 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | JWKS 캐시 TTL (초) | `3600` |
 
@@ -760,8 +760,8 @@ OIDC_ENABLED=false
 
 # 프로덕션 환경
 OIDC_ENABLED=true
-OIDC_ISSUER_URL=https://auth.example.com/realms/myrealm
-OIDC_AUDIENCE=my-frontend-app
+OIDC_ISSUER_URL=https://auth.example.com/
+OIDC_AUDIENCE=app-api
 ```
 
 #### Rate Limit (요청 제한)

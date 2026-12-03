@@ -1,7 +1,6 @@
 """
 CORS 환경변수 설정 테스트
 """
-import logging
 import os
 
 import pytest
@@ -178,41 +177,16 @@ class TestCORSSettings:
         assert settings.CORS_ALLOW_CREDENTIALS is True
 
 
-class TestOIDCJwksSetting:
-    """OIDC_JWKS 형식 검증 (잘못된 시크릿은 기동 시 실패)"""
-
-    def test_accepts_jwks_json(self):
-        jwks = '{"keys": [{"kty": "EC", "crv": "P-256", "kid": "k", "x": "x", "y": "y"}]}'
-        assert Settings(OIDC_JWKS=jwks).OIDC_JWKS == jwks
-
-    @pytest.mark.parametrize("value", ["not-json", '{"kid": "k"}', "[]"])
-    def test_rejects_non_jwks(self, value):
-        with pytest.raises(ValidationError, match="OIDC_JWKS"):
-            Settings(OIDC_JWKS=value)
-
-    def test_empty_keys_logs_warning(self, caplog):
-        with caplog.at_level(logging.WARNING, logger="app.core.config"):
-            Settings(OIDC_JWKS='{"keys": []}')
-        assert "OIDC_JWKS" in caplog.text
-
-    @pytest.mark.parametrize("key", [
-        '{"kty": "EC", "crv": "P-256", "kid": "k", "x": "x", "y": "y", "d": "secret"}',
-        '{"kty": "oct", "kid": "k", "k": "secret"}',
-    ])
-    def test_rejects_private_or_symmetric_keys(self, key):
-        """OIDC_JWKS는 /auth/.well-known/jwks.json으로 공개되므로 비밀 키가 있으면 기동 실패"""
-        with pytest.raises(ValidationError, match="OIDC_JWKS"):
-            Settings(OIDC_JWKS='{"keys": [' + key + ']}')
-
-
 class TestGuestSettings:
     """게스트 기능 플래그와 기동 검증"""
 
     REQUIRED = {
-        "KRATOS_PUBLIC_URL": "http://127.0.0.1:4433",
         "KRATOS_ADMIN_URL": "http://127.0.0.1:4434",
-        "KRATOS_HOOK_API_KEY": "hook-key",
+        "KRATOS_HOOK_JWT_AUDIENCE": "kratos-hooks",
+        "KRATOS_HOOK_JWT_SUBJECTS": "hook-client",
         "TURNSTILE_SECRET_KEY": "turnstile-secret",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+        "OIDC_AUDIENCE": "https://api.example.com",
     }
 
     def test_guest_is_off_by_default(self):
@@ -225,16 +199,88 @@ class TestGuestSettings:
         assert Settings(GUEST_ENABLED=False, TURNSTILE_SECRET_KEY="").GUEST_ENABLED is False
 
     def test_off_needs_no_kratos_settings(self):
-        assert Settings(GUEST_ENABLED=False, KRATOS_PUBLIC_URL="", KRATOS_ADMIN_URL="").GUEST_ENABLED is False
+        assert Settings(GUEST_ENABLED=False, KRATOS_ADMIN_URL="").GUEST_ENABLED is False
 
     def test_on_with_all_settings(self):
         assert Settings(GUEST_ENABLED=True, **self.REQUIRED).GUEST_ENABLED is True
 
     @pytest.mark.parametrize(
         "name",
-        ["KRATOS_PUBLIC_URL", "KRATOS_ADMIN_URL", "KRATOS_HOOK_API_KEY", "KRATOS_GUEST_SCHEMA_ID", "TURNSTILE_SECRET_KEY"],
+        [
+            "KRATOS_ADMIN_URL",
+            "KRATOS_HOOK_JWT_AUDIENCE",
+            "KRATOS_HOOK_JWT_SUBJECTS",
+            "KRATOS_GUEST_SCHEMA_ID",
+            "TURNSTILE_SECRET_KEY",
+            "OIDC_ISSUER_URL",
+            "OIDC_AUDIENCE",
+        ],
     )
     def test_on_without_required_setting_fails(self, name):
         values = {**self.REQUIRED, name: ""}
         with pytest.raises(ValidationError, match=name):
             Settings(GUEST_ENABLED=True, **values)
+
+
+    def test_허용_sub가_빈_값뿐이면_기동하지_않는다(self):
+        with pytest.raises(ValidationError, match="KRATOS_HOOK_JWT_SUBJECTS"):
+            Settings(GUEST_ENABLED=True, **{**self.REQUIRED, "KRATOS_HOOK_JWT_SUBJECTS": " , "})
+
+    def test_허용_sub는_콤마로_나누고_공백과_빈_값을_뺀다(self):
+        settings = Settings(GUEST_ENABLED=True, **{**self.REQUIRED, "KRATOS_HOOK_JWT_SUBJECTS": " a , ,b,"})
+        assert settings.kratos_hook_jwt_subjects == ["a", "b"]
+
+    def test_훅_aud가_OIDC_AUDIENCE와_같으면_기동하지_않는다(self):
+        values = {**self.REQUIRED, "KRATOS_HOOK_JWT_AUDIENCE": self.REQUIRED["OIDC_AUDIENCE"]}
+        with pytest.raises(ValidationError, match="OIDC_AUDIENCE와 달라야"):
+            Settings(GUEST_ENABLED=True, **values)
+
+    def test_게스트를_끄면_훅_설정을_보지_않는다(self):
+        settings = Settings(GUEST_ENABLED=False, KRATOS_HOOK_JWT_AUDIENCE="x", OIDC_AUDIENCE="x")
+        assert settings.GUEST_ENABLED is False
+
+    def test_공유_키_설정은_더_받지_않는다(self, monkeypatch):
+        """환경 변수에 남은 KRATOS_HOOK_API_KEY는 읽지 않는다"""
+        monkeypatch.setenv("KRATOS_HOOK_API_KEY", "hook-key")
+        settings = Settings(GUEST_ENABLED=True, **self.REQUIRED)
+        assert not hasattr(settings, "KRATOS_HOOK_API_KEY")
+
+
+class TestKratosAdminClientSettings:
+    """Kratos admin API 호출 토큰 설정의 기동 검증"""
+
+    VALUES = {
+        "KRATOS_ADMIN_CLIENT_ID": "backend-admin",
+        "KRATOS_ADMIN_CLIENT_SECRET": "client-secret",
+        "KRATOS_ADMIN_AUDIENCE": "kratos-admin",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+    }
+
+    def test_셋_모두_비어_있으면_기동한다(self):
+        settings = Settings(OIDC_ISSUER_URL="")
+        assert (settings.KRATOS_ADMIN_CLIENT_ID, settings.KRATOS_ADMIN_CLIENT_SECRET, settings.KRATOS_ADMIN_AUDIENCE) == (
+            "", "", ""
+        )
+
+    @pytest.mark.parametrize("guest_enabled", [False, True])
+    def test_셋과_OIDC_ISSUER_URL이_모두_있으면_기동한다(self, guest_enabled):
+        guest = TestGuestSettings.REQUIRED if guest_enabled else {}
+        settings = Settings(GUEST_ENABLED=guest_enabled, **{**guest, **self.VALUES})
+        assert settings.KRATOS_ADMIN_CLIENT_ID == "backend-admin"
+
+    @pytest.mark.parametrize(
+        "name",
+        ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE", "OIDC_ISSUER_URL"],
+    )
+    def test_하나라도_빠지면_기동하지_않는다(self, name):
+        with pytest.raises(ValidationError, match=name):
+            Settings(**{**self.VALUES, name: ""})
+
+    @pytest.mark.parametrize("name", ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE"])
+    def test_하나만_설정해도_나머지를_요구한다(self, name):
+        with pytest.raises(ValidationError, match="KRATOS_ADMIN_"):
+            Settings(OIDC_ISSUER_URL="", **{name: self.VALUES[name]})
+
+    def test_게스트를_꺼도_검증한다(self):
+        with pytest.raises(ValidationError, match="KRATOS_ADMIN_CLIENT_SECRET"):
+            Settings(GUEST_ENABLED=False, **{**self.VALUES, "KRATOS_ADMIN_CLIENT_SECRET": ""})

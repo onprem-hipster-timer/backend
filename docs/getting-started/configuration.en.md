@@ -89,23 +89,24 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `OIDC_ENABLED` | Enable OIDC authentication | `True` |
-| `OIDC_ISSUER_URL` | OIDC Provider issuer URL | - |
-| `OIDC_AUDIENCE` | Client ID for token validation | - |
-| `OIDC_DISCOVERY_URL` | Custom discovery endpoint | Auto-generated |
-| `OIDC_JWKS` | Public JWKS JSON. When set, tokens are verified with these keys instead of discovery (issuers without discovery, such as Kratos). Served at `GET /auth/.well-known/jwks.json`, so startup fails if it contains private key material | - |
-| (token `schema_id`) | Not a setting. The backend refuses tokens without a `schema_id` claim (a non-empty string) with 401. The Kratos claims mapper sets it ([Authentication guide](../guides/auth.ko.md)) | - |
-| `OIDC_JWKS_CACHE_TTL_SECONDS` | JWKS cache TTL | `3600` |
-| `KRATOS_PUBLIC_URL` | Kratos public API that `/auth/*` is proxied to. A path in it is kept: with `http://kratos:4433/kratos`, `/auth/sessions/whoami` goes to `/kratos/sessions/whoami`. When empty, `/auth/*` returns 404 | - |
-| `KRATOS_ADMIN_URL` | Kratos admin API. Used to revoke sessions and delete identities on account deletion, and to create and delete guest identities. When empty, it is not called and identity deletion of purged accounts stays pending until it is set | - |
-| `GUEST_ENABLED` | Turns on guest accounts. When on, startup fails without `KRATOS_PUBLIC_URL`, `KRATOS_ADMIN_URL`, `KRATOS_HOOK_API_KEY`, `KRATOS_GUEST_SCHEMA_ID` and `TURNSTILE_SECRET_KEY`. When off, `/v1/guests/*` and `/internal/kratos/hooks/*` return 404 and guest tokens get 403 ([Guest accounts (Kratos)](../deployment/kratos-guest.ko.md)) | `False` |
+| `OIDC_ISSUER_URL` | Must equal the token `iss` exactly: the authentication server's public URL followed by `/` (e.g. `https://auth.example.com/`) | - |
+| `OIDC_AUDIENCE` | Value that must be in the token `aud`: the audience set when registering the app client. When empty, `aud` is not checked | - |
+| `OIDC_DISCOVERY_URL` | Discovery document URL. Public keys (`jwks_uri`) and `token_endpoint` are read from it | `.well-known/openid-configuration` under the issuer |
+| (token `schema_id`) | Not a setting. The backend refuses tokens without a `schema_id` claim (a non-empty string) with 401. The authentication server sets it ([Authentication guide](../guides/auth.ko.md)) | - |
+| `OIDC_JWKS_CACHE_TTL_SECONDS` | Cache TTL of the discovery document and public keys. A token whose `kid` is not cached makes the backend fetch the public keys again | `3600` |
+| `KRATOS_ADMIN_URL` | The authentication server's `/identity/` URL (e.g. `https://auth.example.com/identity/`); the Kratos admin API is called under it. Used to revoke sessions and delete identities on account deletion, and to create and delete guest identities. When empty, it is not called and identity deletion of purged accounts stays pending until it is set | - |
+| `KRATOS_ADMIN_CLIENT_ID` | Id of the client that gets admin API tokens. When set, each admin request carries `Authorization: Bearer` with a token from the issuer's `token_endpoint` by the `client_credentials` grant. When empty, requests carry no such header (admin listener) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
+| `KRATOS_ADMIN_CLIENT_SECRET` | Secret of that client (sent with `client_secret_post`) | - |
+| `KRATOS_ADMIN_AUDIENCE` | `audience` of the token request. When any of the three is set, all three and `OIDC_ISSUER_URL` are required or startup fails | - |
+| `GUEST_ENABLED` | Turns on guest accounts. When on, startup fails without `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL` and `OIDC_AUDIENCE`, or when `KRATOS_HOOK_JWT_AUDIENCE` equals `OIDC_AUDIENCE`. When off, `/v1/guests/*` and `/internal/kratos/hooks/*` return 404 and guest tokens get 403 ([Guest guide](../guides/guest.ko.md)) | `False` |
 | `KRATOS_GUEST_SCHEMA_ID` | Kratos identity schema id of guests. A token whose `schema_id` equals it is a guest | `guest` |
-| `KRATOS_HOOK_API_KEY` | Value Kratos web hooks send in the `X-Kratos-Hook-Key` header. `/internal/kratos/hooks/*` only answer when it matches | - |
-| `TURNSTILE_SECRET_KEY` | Secret key of the Cloudflare Turnstile widget. Verifies the `X-Turnstile-Token` header on every guest step (lookup, creation, self-deletion, guest login submissions, settings submissions from guest sessions). With a Cloudflare testing key, tokens are not recorded as used. Required when `GUEST_ENABLED=true` | - |
+| `KRATOS_HOOK_JWT_AUDIENCE` | Value that must be in the `aud` of the `Authorization: Bearer` token on Kratos hook requests. The token's issuer and signing keys are those of member tokens. Must differ from `OIDC_AUDIENCE` | - |
+| `KRATOS_HOOK_JWT_SUBJECTS` | Accepted `sub` values of that token (the hook client's id), comma-separated | - |
+| `TURNSTILE_SECRET_KEY` | Secret key of the Cloudflare Turnstile widget. Verifies the `X-Turnstile-Token` header on the guest steps (lookup, creation, self-deletion). With a Cloudflare testing key, tokens are not recorded as used. Required when `GUEST_ENABLED=true` | - |
 | `TURNSTILE_VERIFY_URL` | Turnstile token verification endpoint | `https://challenges.cloudflare.com/turnstile/v0/siteverify` |
 | `ACCOUNT_DELETION_GRACE_DAYS` | Days between an account deletion request and the purge | `3` |
 | `UNVERIFIED_SIGNUP_RETENTION_HOURS` | Hours after which the purge run deletes sign-ups whose email was never verified | `24` |
 | `ACCOUNT_PURGE_TOKEN` | `X-Purge-Token` value for `POST /internal/accounts/purge`. When empty, that endpoint returns 404 | - |
-| `KRATOS_COURIER_JOB` | Cloud Run job that sends Kratos mail. When empty, no mail job is run | - |
 
 > 📖 **Detailed Guide**: [Authentication Guide](../guides/auth.ko.md)
 
