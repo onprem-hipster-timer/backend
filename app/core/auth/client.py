@@ -6,11 +6,12 @@ joserfc를 사용한 OIDC discovery, JWKS 캐싱, JWT Access Token 검증.
 """
 import json
 import logging
+import time
 from typing import Any
 
 import httpx
 from cachetools import TTLCache
-from joserfc import jwt
+from joserfc import jws, jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 from joserfc.jwt import JWTClaimsRegistry
@@ -22,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 # 허용 서명 알고리즘 (비대칭만 허용 — alg 혼동/none 공격 방지)
 ALLOWED_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
+
+# 캐시에 없는 kid로 JWKS를 다시 받는 최소 간격(초). 이 간격 안의 모르는 kid는 캐시한 키로만 검증한다
+JWKS_REFETCH_COOLDOWN_SECONDS = 30
 
 # JWT 표준 클레임(exp/nbf/iat) 검증 레지스트리
 _claims_registry = JWTClaimsRegistry()
@@ -42,7 +46,7 @@ class OIDCClient:
     외부 OIDC Provider와 통신하는 클라이언트
 
     - OIDC discovery를 통해 issuer 메타데이터 로딩
-    - JWKS 캐싱 (TTL 기반)
+    - JWKS 캐싱 (TTL 기반), 토큰의 kid가 캐시에 없으면 다시 받기
     - JWT Access Token 검증
 
     Note: 이 서버는 OIDC Resource Server (Relying Party)입니다.
@@ -58,6 +62,7 @@ class OIDCClient:
             maxsize=1,
             ttl=settings.OIDC_JWKS_CACHE_TTL_SECONDS
         )
+        self._jwks_refetched_at: float | None = None
 
     @property
     def discovery_url(self) -> str:
@@ -121,6 +126,24 @@ class OIDCClient:
         logger.info(f"JWKS loaded from {jwks_uri}")
         return jwks
 
+    async def _get_jwks_for(self, token: str) -> KeySet:
+        """토큰 헤더의 kid가 캐시한 키 묶음에 없으면 JWKS를 한 번 다시 받는다 (키 교체 반영)"""
+        jwks = await self.get_jwks()
+        kid = jws.extract_compact(token.encode()).headers().get("kid")
+        if kid is None or any(key.kid == kid for key in jwks.keys):
+            return jwks
+
+        now = time.monotonic()
+        if (
+            self._jwks_refetched_at is not None
+            and now - self._jwks_refetched_at < JWKS_REFETCH_COOLDOWN_SECONDS
+        ):
+            return jwks
+
+        self._jwks_refetched_at = now
+        self._jwks_cache.clear()
+        return await self.get_jwks()
+
     async def verify_token(self, token: str, audience: str | None = None) -> dict[str, Any]:
         """
         JWT Access Token 검증
@@ -136,7 +159,7 @@ class OIDCClient:
             HTTPException: 토큰 검증 실패 시
         """
         try:
-            jwks = await self.get_jwks()
+            jwks = await self._get_jwks_for(token)
 
             # JWT 디코딩 및 서명 검증 (허용된 비대칭 알고리즘만)
             decoded = jwt.decode(token, jwks, algorithms=ALLOWED_JWT_ALGORITHMS)
