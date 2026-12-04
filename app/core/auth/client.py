@@ -21,9 +21,6 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# 허용 서명 알고리즘 (비대칭만 허용 — alg 혼동/none 공격 방지)
-ALLOWED_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
-
 # 캐시에 없는 kid로 JWKS를 다시 받는 최소 간격(초). 이 간격 안의 모르는 kid는 캐시한 키로만 검증한다
 JWKS_REFETCH_COOLDOWN_SECONDS = 30
 
@@ -170,8 +167,8 @@ class OIDCClient:
         try:
             jwks = await self._get_jwks_for(token)
 
-            # JWT 디코딩 및 서명 검증 (허용된 비대칭 알고리즘만)
-            decoded = jwt.decode(token, jwks, algorithms=ALLOWED_JWT_ALGORITHMS)
+            # JWT 디코딩 및 서명 검증 (OIDC_JWT_ALGORITHMS의 비대칭 알고리즘만)
+            decoded = jwt.decode(token, jwks, algorithms=settings.oidc_jwt_algorithms)
             claims = decoded.claims
 
             # 표준 클레임(exp/nbf/iat) 검증

@@ -284,3 +284,31 @@ class TestKratosAdminClientSettings:
     def test_게스트를_꺼도_검증한다(self):
         with pytest.raises(ValidationError, match="KRATOS_ADMIN_CLIENT_SECRET"):
             Settings(GUEST_ENABLED=False, **{**self.VALUES, "KRATOS_ADMIN_CLIENT_SECRET": ""})
+
+
+class TestOidcJwtAlgorithmSettings:
+    """받는 토큰 서명 알고리즘 설정의 기동 검증"""
+
+    def test_기본값은_RS와_ES_알고리즘_여섯_개다(self):
+        assert Settings().oidc_jwt_algorithms == ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
+
+    @pytest.mark.parametrize("value", ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "ML-DSA-65,RS256"])
+    def test_ML_DSA를_넣으면_기동한다(self, value):
+        assert Settings(OIDC_JWT_ALGORITHMS=value).oidc_jwt_algorithms == value.split(",")
+
+    def test_콤마로_나누고_공백과_빈_값을_뺀다(self):
+        assert Settings(OIDC_JWT_ALGORITHMS=" ML-DSA-65 , ,ES256,").oidc_jwt_algorithms == ["ML-DSA-65", "ES256"]
+
+    def test_환경_변수로_설정한다(self, monkeypatch):
+        monkeypatch.setenv("OIDC_JWT_ALGORITHMS", "ML-DSA-87")
+        assert Settings().oidc_jwt_algorithms == ["ML-DSA-87"]
+
+    @pytest.mark.parametrize("value", ["", " , "])
+    def test_비어_있으면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="하나 이상"):
+            Settings(OIDC_JWT_ALGORITHMS=value)
+
+    @pytest.mark.parametrize("value", ["HS256", "none", "ml-dsa-65", "EdDSA", "RS256,PS256"])
+    def test_모르는_이름이_있으면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="모르는 알고리즘"):
+            Settings(OIDC_JWT_ALGORITHMS=value)
