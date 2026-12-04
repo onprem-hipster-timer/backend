@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.04-34ae170] - 2026-12-04
+
 ### Added
 
 - **ML-DSA token signatures (RFC 9964)**: tokens signed with `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` are verified with a JWKS key of `kty` `AKP` whose `kid` matches the token and whose `alg` equals the token's `alg`. The signature is checked over the JWS signing input with an empty context. An `AKP` key without `alg` or `pub`, or with a `pub` whose length does not match its `alg`, is left out of the key set and the other keys of the JWKS are still used; a `priv` member is ignored. Key lookup, refetch on an unknown `kid`, caching, claim checks and error responses are the same as for `RS256` and `ES256` tokens.
@@ -593,7 +599,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...HEAD
+[v2026.12.04-34ae170]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...v2026.12.04-34ae170
 [v2026.12.03-4150f0f]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...v2026.12.03-4150f0f
 [v2026.12.02-109fe82]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...v2026.12.02-109fe82
 [v2026.11.18-2062a11]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.17-888f3e5...v2026.11.18-2062a11
