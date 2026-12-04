@@ -12,13 +12,13 @@ ML-DSA 공개 키는 JWKS에서 `kty`가 `AKP`이고 `alg`와 `pub`가 있는 �
 
 인증 서버의 서명을 RS256에서 ML-DSA로 바꿀 때는 다음 순서로 진행하면 유효한 토큰이 거절되지 않습니다.
 
-1. backend의 `OIDC_JWT_ALGORITHMS`에 쓰던 알고리즘과 ML-DSA를 `RS256,ML-DSA-65`처럼 함께 넣습니다.
+1. backend의 `OIDC_JWT_ALGORITHMS`에 쓰던 알고리즘과 ML-DSA를 `RS256,ML-DSA-44`처럼 함께 넣습니다.
 2. 인증 서버가 ML-DSA로 서명하도록 바꿉니다.
 3. RS256으로 서명한 토큰이 모두 만료된 뒤 `OIDC_JWT_ALGORITHMS`에서 `RS256`을 뺍니다.
 
 ### 토큰 크기
 
-ML-DSA-65로 서명한 액세스 토큰은 약 4.9 KB입니다. 이미지의 uvicorn은 64 KB의 `Authorization` 헤더도 받습니다. backend 앞의 프록시와 로드 밸런서는 각자의 헤더 크기 제한을 따릅니다.
+ML-DSA-44로 서명한 액세스 토큰은 약 3.8 KB, ML-DSA-65는 약 5 KB입니다. 이미지의 uvicorn은 64 KB의 `Authorization` 헤더도 받습니다. backend 앞의 프록시와 로드 밸런서는 각자의 헤더 크기 제한을 따릅니다.
 
 ## 연결 구간의 키 교환
 
