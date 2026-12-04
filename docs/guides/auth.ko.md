@@ -63,6 +63,7 @@ sequenceDiagram
 | `OIDC_AUDIENCE` | O | - | 토큰의 `aud`에 있어야 하는 값. 앱 클라이언트를 등록할 때 정한 audience (예: `app-api`). 비우면 `aud`를 확인하지 않는다 |
 | `OIDC_DISCOVERY_URL` | X | issuer 아래의 `.well-known/openid-configuration` | discovery 문서 주소 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | X | `3600` | discovery 문서와 공개 키의 캐시 시간 (초) |
+| `OIDC_JWT_ALGORITHMS` | X | `RS256,RS384,RS512,ES256,ES384,ES512` | 받는 토큰 서명 알고리즘 (콤마 구분). `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`도 넣을 수 있다. 비었거나 모르는 이름이 있으면 기동하지 않는다 |
 | `KRATOS_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
 | `KRATOS_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
 | `KRATOS_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
@@ -126,12 +127,16 @@ backend는 `Authorization: Bearer` 토큰을 다음 순서로 확인합니다. �
 
 | 확인 | 조건 |
 |------|------|
-| 서명 | 토큰 헤더의 `kid`에 맞는 공개 키로 검증된다. 알고리즘은 `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`만 받는다 |
+| 서명 | 토큰 헤더의 `kid`에 맞는 공개 키로 검증된다. 알고리즘은 `OIDC_JWT_ALGORITHMS`에 있는 것만 받는다 |
 | 시각 | `exp`, `nbf`, `iat`가 맞다 |
 | `iss` | `OIDC_ISSUER_URL`과 글자 하나까지 같다. 끝의 `/`도 같아야 한다 |
 | `aud` | 문자열이나 배열이고 `OIDC_AUDIENCE`를 담는다 |
 | `sub` | 비어 있지 않다 |
 | `schema_id` | 비어 있지 않은 문자열이다 |
+
+ML-DSA 토큰은 JWKS의 `kty`가 `AKP`인 키로 검증합니다(RFC 9964). 키의 `alg`가 토큰 헤더의 `alg`와 같아야 합니다.
+
+`alg`나 `pub`가 없거나 `pub` 길이가 `alg`와 맞지 않는 `AKP` 키는 쓰지 않습니다. 같은 JWKS의 다른 키는 그대로 씁니다.
 
 `schema_id`가 `KRATOS_GUEST_SCHEMA_ID`(기본 `guest`)인 토큰은 게스트 토큰입니다. 회원 경로는 게스트 토큰을 `403`으로 거절합니다([게스트 계정 가이드의 회원 경로](guest.ko.md#회원-경로)).
 
