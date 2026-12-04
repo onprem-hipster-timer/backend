@@ -72,9 +72,14 @@ def check_control() -> bool:
     return result.returncode == 0
 
 
+def trusted() -> ssl.SSLContext:
+    """실행할 때 만든 CA로 서버 인증서와 호스트 이름을 확인하는 설정."""
+    return ssl.create_default_context(cafile=CA_FILE)
+
+
 async def asyncpg_select() -> None:
     conn = await asyncpg.connect(
-        host=POSTGRES[0], port=POSTGRES[1], user="postgres", database="postgres", ssl="require", timeout=5
+        host=POSTGRES[0], port=POSTGRES[1], user="postgres", database="postgres", ssl=trusted(), timeout=5
     )
     try:
         await conn.fetchval("SELECT 1")
@@ -84,13 +89,19 @@ async def asyncpg_select() -> None:
 
 async def psycopg_select() -> None:
     async with await psycopg.AsyncConnection.connect(
-        host=POSTGRES[0], port=POSTGRES[1], user="postgres", dbname="postgres", sslmode="require", connect_timeout=5
+        host=POSTGRES[0],
+        port=POSTGRES[1],
+        user="postgres",
+        dbname="postgres",
+        sslmode="verify-full",
+        sslrootcert=CA_FILE,
+        connect_timeout=5,
     ) as conn:
         await conn.execute("SELECT 1")
 
 
 async def httpx_get() -> None:
-    async with httpx.AsyncClient(verify=ssl.create_default_context(cafile=CA_FILE), timeout=5) as client:
+    async with httpx.AsyncClient(verify=trusted(), timeout=5) as client:
         (await client.get(f"https://{HTTPS[0]}:{HTTPS[1]}/")).raise_for_status()
 
 
