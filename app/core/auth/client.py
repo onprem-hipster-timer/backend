@@ -14,9 +14,11 @@ from cachetools import TTLCache
 from joserfc import jws, jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
+from joserfc.jws import JWSRegistry
 from joserfc.jwt import JWTClaimsRegistry
 from fastapi import HTTPException, status
 
+from app.core.auth import mldsa
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,13 @@ def token_audiences(claims: dict[str, Any]) -> list[str]:
     if isinstance(aud, list):
         return aud
     return []
+
+
+def _jws_registry() -> JWSRegistry:
+    """OIDC_JWT_ALGORITHMS만 받고, ML-DSA 서명 길이까지 읽는 JWS 레지스트리"""
+    registry = JWSRegistry(algorithms=settings.oidc_jwt_algorithms)
+    registry.max_signature_length = mldsa.MAX_SIGNATURE_SEGMENT_LENGTH
+    return registry
 
 
 def _has_kid(jwks: KeySet, kid: object) -> bool:
@@ -131,7 +140,7 @@ class OIDCClient:
         대기 시간(JWKS_REFETCH_COOLDOWN_SECONDS)은 성공한 다시 받기부터 센다.
         """
         jwks = await self.get_jwks()
-        kid = jws.extract_compact(token.encode()).headers().get("kid")
+        kid = jws.extract_compact(token.encode(), registry=_jws_registry()).headers().get("kid")
         if kid is None or _has_kid(jwks, kid):
             return jwks
 
@@ -168,7 +177,7 @@ class OIDCClient:
             jwks = await self._get_jwks_for(token)
 
             # JWT 디코딩 및 서명 검증 (OIDC_JWT_ALGORITHMS의 비대칭 알고리즘만)
-            decoded = jwt.decode(token, jwks, algorithms=settings.oidc_jwt_algorithms)
+            decoded = jwt.decode(token, jwks, registry=_jws_registry())
             claims = decoded.claims
 
             # 표준 클레임(exp/nbf/iat) 검증
