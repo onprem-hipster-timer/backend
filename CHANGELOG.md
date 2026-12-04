@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **Post-quantum key exchange check**: `docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check` runs `scripts/check_pq_key_exchange.py` in the image built from `Dockerfile` and checks that asyncpg and psycopg connect to a PostgreSQL server, and httpx to an HTTPS server, that accept only TLS 1.3 with X25519MLKEM768. It first checks that both servers refuse a connection offering only X25519, and names each connection that fails. `.github/workflows/pq-key-exchange.yml` runs it on pull requests and `main` pushes that change `Dockerfile`, `requirements.txt` or the check, and weekly. Docs: `docs/development/testing.ko.md`.
 
 ---
 

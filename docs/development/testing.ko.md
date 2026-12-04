@@ -165,6 +165,17 @@ SQLite에서는 건너뛰고 `TEST_DATABASE_URL`이 PostgreSQL일 때만 도는 
 | `tests/domain/consent/test_record_concurrency.py` | 같은 약관 버전의 동의 기록이 겹쳐도 처음 동의한 행이 남고, 사용성 분석 동의(`analytics`)는 마지막으로 보낸 값이 남는다 |
 | `tests/domain/consent/test_announcement_concurrency.py` | 같은 약관 예고로 여러 인스턴스가 함께 기동해도 예고 기록이 한 행만 남고 처음 기록 시각이 바뀌지 않는다 |
 
+## 양자내성 키 교환 확인
+
+pytest와 따로 돕니다. `Dockerfile`로 빌드한 이미지에서 `scripts/check_pq_key_exchange.py`를 실행해, asyncpg와 psycopg가 PostgreSQL에, httpx가 https 서버에 X25519MLKEM768로 연결하는지 확인합니다. 두 서버는 TLS 1.3과 X25519MLKEM768만 받고, 인증서는 실행할 때마다 새로 만듭니다. 먼저 X25519만 제안하는 연결이 두 서버에서 거절되는지 확인하고, 연결하지 못한 구간이 있으면 그 구간을 출력하고 실패합니다.
+
+```bash
+docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check
+docker compose -f docker-compose.pq-key-exchange.yaml down -v
+```
+
+CI(`.github/workflows/pq-key-exchange.yml`)는 `Dockerfile`, `requirements.txt`나 이 확인을 바꾼 PR과 `main` 푸시, 그리고 기반 이미지의 변경을 잡도록 매주 월요일에 실행합니다.
+
 ## 게스트 계정 테스트의 Kratos
 
 `tests/domain/guest/`는 가짜 Kratos admin API(`tests/domain/guest/fakes.py`)로 돕니다. 인증 서버는 띄우지 않습니다.

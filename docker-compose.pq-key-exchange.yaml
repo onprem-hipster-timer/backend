@@ -1,0 +1,100 @@
+# X25519MLKEM768 연결 확인용 Docker Compose
+# Dockerfile로 빌드한 이미지에서 scripts/check_pq_key_exchange.py를 실행해, asyncpg·psycopg·httpx가
+# TLS 1.3과 X25519MLKEM768만 받는 PostgreSQL(postgres-mlkem)과 https 서버(https-mlkem)에 연결하는지 확인한다.
+# 인증서와 키는 mlkem-certs가 실행할 때마다 새로 만든다. 호스트에 여는 포트는 없다.
+#
+# 사용법:
+#   확인: docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check
+#   정리: docker compose -f docker-compose.pq-key-exchange.yaml down -v
+
+x-image: &image
+  build: .
+  image: backend-pq-key-exchange
+
+services:
+  mlkem-certs:
+    <<: *image
+    network_mode: none
+    working_dir: /certs
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=pq-key-exchange-ca \
+          -addext keyUsage=critical,keyCertSign -keyout ca.key -out ca.crt 2>/dev/null
+        openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=pq-key-exchange \
+          -keyout server.key -out server.csr 2>/dev/null
+        printf 'subjectAltName=DNS:postgres-mlkem,DNS:https-mlkem\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid\n' |
+          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 1 -extfile /dev/stdin -out server.crt 2>/dev/null
+        rm ca.key server.csr
+        # https-mlkem은 nginx 사용자로 키를 읽는다
+        chmod 644 server.key
+    volumes:
+      - mlkem-certs:/certs
+
+  postgres-mlkem:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    depends_on:
+      mlkem-certs:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        install -o postgres -g postgres -m 600 /certs/server.key /tmp/server.key
+        printf 'local all all trust\nhostssl all all all trust\n' > /tmp/pg_hba.conf
+        exec docker-entrypoint.sh postgres -c hba_file=/tmp/pg_hba.conf -c ssl=on -c ssl_cert_file=/certs/server.crt \
+          -c ssl_key_file=/tmp/server.key -c ssl_min_protocol_version=TLSv1.3 -c ssl_groups=X25519MLKEM768
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - mlkem-certs:/certs:ro
+
+  https-mlkem:
+    image: nginx/nginx-unprivileged:1.31.9-alpine@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6
+    depends_on:
+      mlkem-certs:
+        condition: service_completed_successfully
+    command: ["nginx", "-c", "/etc/nginx/mlkem.conf", "-g", "daemon off;"]
+    configs:
+      - source: https-mlkem
+        target: /etc/nginx/mlkem.conf
+    volumes:
+      - mlkem-certs:/certs:ro
+
+  check:
+    <<: *image
+    depends_on:
+      postgres-mlkem:
+        condition: service_healthy
+      https-mlkem:
+        condition: service_started
+    command: ["python", "scripts/check_pq_key_exchange.py"]
+    volumes:
+      - mlkem-certs:/certs:ro
+
+configs:
+  https-mlkem:
+    content: |
+      pid /tmp/nginx.pid;
+      events {}
+      http {
+        server {
+          listen 8443 ssl;
+          ssl_certificate /certs/server.crt;
+          ssl_certificate_key /certs/server.key;
+          ssl_protocols TLSv1.3;
+          ssl_ecdh_curve X25519MLKEM768;
+          location / {
+            return 200 "ok\n";
+          }
+        }
+      }
+
+volumes:
+  mlkem-certs:

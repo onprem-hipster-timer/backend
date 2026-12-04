@@ -1,0 +1,50 @@
+name: Post-Quantum Key Exchange Check
+
+# Dockerfile로 빌드한 이미지의 asyncpg·psycopg·httpx가 X25519MLKEM768만 받는 서버에 연결하는지 확인한다.
+# 기반 이미지(python:3.14-slim)는 태그가 같아도 내용이 바뀌므로 매주 다시 확인한다
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'docker-compose.pq-key-exchange.yaml'
+      - 'scripts/check_pq_key_exchange.py'
+      - '.github/workflows/pq-key-exchange.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'docker-compose.pq-key-exchange.yaml'
+      - 'scripts/check_pq_key_exchange.py'
+      - '.github/workflows/pq-key-exchange.yml'
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: X25519MLKEM768만 받는 서버에 연결
+        run: docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check
+
+      - name: 연결하지 못한 쪽의 기록
+        if: failure()
+        run: docker compose -f docker-compose.pq-key-exchange.yaml logs postgres-mlkem https-mlkem
+
+      - name: 정리
+        if: always()
+        run: docker compose -f docker-compose.pq-key-exchange.yaml down -v
