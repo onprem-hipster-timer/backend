@@ -138,6 +138,8 @@ ML-DSA 토큰은 JWKS의 `kty`가 `AKP`인 키로 검증합니다(RFC 9964). 키
 
 `alg`나 `pub`가 없거나 `pub` 길이가 `alg`와 맞지 않는 `AKP` 키는 쓰지 않습니다. 같은 JWKS의 다른 키는 그대로 씁니다.
 
+알고리즘 전환 순서와 토큰 크기는 [양자내성](../deployment/post-quantum.md)에 있습니다.
+
 `schema_id`가 `KRATOS_GUEST_SCHEMA_ID`(기본 `guest`)인 토큰은 게스트 토큰입니다. 회원 경로는 게스트 토큰을 `403`으로 거절합니다([게스트 계정 가이드의 회원 경로](guest.ko.md#회원-경로)).
 
 ### 공개 키 캐시
