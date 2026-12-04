@@ -27,7 +27,7 @@ ML-DSA-44로 서명한 액세스 토큰은 약 3.8 KB, ML-DSA-65는 약 5 KB입�
 | 구간 | 사용 조건 |
 |------|-----------|
 | backend가 보내는 HTTPS 요청(인증 서버의 discovery, JWKS, 토큰 요청, admin API 등) | 받는 서버가 X25519MLKEM768을 지원할 때 |
-| PostgreSQL(asyncpg, psycopg)과의 TLS 연결 | PostgreSQL 서버가 X25519MLKEM768을 지원할 때(OpenSSL 3.5 이상으로 빌드한 서버) |
+| PostgreSQL(asyncpg, psycopg)과의 TLS 연결 | PostgreSQL 서버가 X25519MLKEM768을 지원할 때(OpenSSL 3.5 이상으로 빌드하고 `ssl_groups`에 X25519MLKEM768을 넣은 서버) |
 
 상대가 지원하지 않으면 고전 키 교환으로 연결합니다. backend는 X25519MLKEM768을 강제하지 않습니다.
 
