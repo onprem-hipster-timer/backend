@@ -45,8 +45,7 @@ def handshake(host: str, port: int, postgres: bool) -> None:
             sock.sendall(SSL_REQUEST)
             if sock.recv(1) != b"S":
                 raise RuntimeError("PostgreSQL이 TLS 연결을 받지 않음")
-        with context.wrap_socket(sock, server_hostname=host):
-            pass
+        context.wrap_socket(sock, server_hostname=host).close()
 
 
 def classical_rejected() -> int:
