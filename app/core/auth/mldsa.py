@@ -8,11 +8,10 @@ import typing as t
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import mldsa
-from joserfc._rfc7515.model import JWSAlgModel
 from joserfc._rfc7517.models import AsymmetricKey, NativeKeyBinding
 from joserfc.errors import InvalidKeyTypeError, JoseError
 from joserfc.jwk import JWKRegistry
-from joserfc.jws import JWSRegistry
+from joserfc.jws import JWSAlgModel, JWSRegistry
 from joserfc.registry import KeyParameter
 from joserfc.util import to_bytes, urlsafe_b64decode
 
