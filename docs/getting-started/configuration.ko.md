@@ -94,6 +94,7 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | `OIDC_DISCOVERY_URL` | discovery 문서 주소. 공개 키(`jwks_uri`)와 `token_endpoint`를 여기서 읽는다 | issuer 아래의 `.well-known/openid-configuration` |
 | (토큰의 `schema_id`) | 설정 값이 아니다. backend는 `schema_id` 클레임(비어 있지 않은 문자열)이 없는 토큰을 401로 거부한다. 인증 서버가 넣는다 ([인증 가이드](../guides/auth.ko.md)) | - |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | discovery 문서와 공개 키의 캐시 TTL. 캐시에 없는 `kid`의 토큰이 오면 공개 키를 다시 받는다 | `3600` |
+| `OIDC_JWT_ALGORITHMS` | 받는 토큰 서명 알고리즘. 여럿이면 콤마로 나눈다. 넣을 수 있는 값은 `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`이다. 비었거나 그 밖의 이름이 있으면 기동하지 않는다 ([토큰 검증](../guides/auth.ko.md#3-토큰-검증), [양자내성](../deployment/post-quantum.md)) | `RS256,RS384,RS512,ES256,ES384,ES512` |
 | `KRATOS_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). Kratos admin API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
 | `KRATOS_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
 | `KRATOS_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |

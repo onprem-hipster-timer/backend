@@ -19,6 +19,9 @@ from fastapi.security import HTTPAuthorizationCredentials
 from joserfc import jwt
 from joserfc.jwk import ECKey, KeySet, RSAKey
 
+# OIDC_JWT_ALGORITHMS 기본값
+DEFAULT_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
+
 
 # ============================================================================
 # 테스트용 RSA 키 동적 생성
@@ -323,6 +326,7 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             mock_settings.OIDC_AUDIENCE = "test-client-id"
 
             client = OIDCClient()
@@ -353,6 +357,7 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             mock_settings.OIDC_AUDIENCE = "test-client-id"
 
             client = OIDCClient()
@@ -382,6 +387,7 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             mock_settings.OIDC_AUDIENCE = "correct-client-id"
 
             client = OIDCClient()
@@ -412,6 +418,7 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             mock_settings.OIDC_AUDIENCE = "test-client-id"
 
             client = OIDCClient()
@@ -446,6 +453,7 @@ class TestOIDCClient:
             mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             mock_settings.OIDC_AUDIENCE = "test-client-id"
 
             client = OIDCClient()
@@ -460,6 +468,29 @@ class TestOIDCClient:
                     with pytest.raises(HTTPException) as exc_info:
                         await client.verify_token(token, audience=audience)
                     assert exc_info.value.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_OIDC_JWT_ALGORITHMS에_없는_알고리즘의_토큰은_401이다(self):
+        from app.core.auth import OIDCClient
+
+        token = create_test_token(iss="https://issuer.example.com")
+
+        with patch("app.core.auth.client.settings") as mock_settings:
+            mock_settings.OIDC_ISSUER_URL = "https://issuer.example.com"
+            mock_settings.OIDC_DISCOVERY_URL = None
+            mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = ["ES256"]
+            mock_settings.OIDC_AUDIENCE = "test-client-id"
+
+            client = OIDCClient()
+
+            with patch.object(client, "get_jwks", new_callable=AsyncMock) as mock_get_jwks:
+                mock_get_jwks.return_value = KeySet.import_key_set(TEST_JWKS)
+
+                with pytest.raises(HTTPException) as exc_info:
+                    await client.verify_token(token)
+
+                assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio
     async def test_verify_token_http_error(self):
@@ -540,6 +571,7 @@ def issuer():
         mock_settings.OIDC_DISCOVERY_URL = None
         mock_settings.OIDC_AUDIENCE = "test-client-id"
         mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+        mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=fake.get)
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -787,6 +819,7 @@ class TestEs256Token:
             mock_settings.OIDC_AUDIENCE = KRATOS_AUDIENCE
             mock_settings.OIDC_DISCOVERY_URL = None
             mock_settings.OIDC_JWKS_CACHE_TTL_SECONDS = 3600
+            mock_settings.oidc_jwt_algorithms = DEFAULT_JWT_ALGORITHMS
             yield mock_settings
 
     @pytest.mark.asyncio

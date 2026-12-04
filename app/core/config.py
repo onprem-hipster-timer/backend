@@ -15,6 +15,9 @@ from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
 
+# OIDC_JWT_ALGORITHMS에 넣을 수 있는 서명 알고리즘
+OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+
 
 class Settings(BaseSettings):
     """애플리케이션 설정"""
@@ -83,6 +86,8 @@ class Settings(BaseSettings):
     OIDC_AUDIENCE: str = ""  # Client ID (Access Token의 aud 클레임과 매칭)
     OIDC_DISCOVERY_URL: str | None = None  # 기본: OIDC_ISSUER_URL/.well-known/openid-configuration
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
+    # 받는 토큰 서명 알고리즘 (콤마 구분, OIDC_JWT_ALGORITHM_CHOICES 중에서). 비었거나 모르는 이름이 있으면 기동 실패
+    OIDC_JWT_ALGORITHMS: str = "RS256,RS384,RS512,ES256,ES384,ES512"
 
     # Kratos admin API (인증 서버의 /identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
     KRATOS_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
@@ -233,6 +238,20 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def validate_oidc_jwt_algorithms(self) -> Self:
+        """받는 토큰 서명 알고리즘이 비었거나 모르는 이름이 있으면 기동 실패"""
+        algorithms = self.oidc_jwt_algorithms
+        if not algorithms:
+            raise ValueError("OIDC_JWT_ALGORITHMS에는 알고리즘이 하나 이상 있어야 합니다")
+        unknown = [name for name in algorithms if name not in OIDC_JWT_ALGORITHM_CHOICES]
+        if unknown:
+            raise ValueError(
+                f"OIDC_JWT_ALGORITHMS에 모르는 알고리즘이 있습니다 ({', '.join(unknown)}). "
+                f"넣을 수 있는 값은 {', '.join(OIDC_JWT_ALGORITHM_CHOICES)}입니다"
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_kratos_admin_client(self) -> Self:
         """admin API 호출 토큰 설정이 일부만 있거나 발급자가 없으면 기동 실패 (admin 요청이 매번 실패하기 전에)"""
         client = {
@@ -290,6 +309,11 @@ class Settings(BaseSettings):
         if self.CORS_ALLOW_HEADERS == "*":
             return ["*"]
         return [header.strip() for header in self.CORS_ALLOW_HEADERS.split(",") if header.strip()]
+
+    @property
+    def oidc_jwt_algorithms(self) -> list[str]:
+        """OIDC_JWT_ALGORITHMS를 리스트로 반환"""
+        return [name.strip() for name in self.OIDC_JWT_ALGORITHMS.split(",") if name.strip()]
 
     @property
     def kratos_hook_jwt_subjects(self) -> list[str]:

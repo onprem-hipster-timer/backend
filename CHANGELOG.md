@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **ML-DSA token signatures (RFC 9964)**: tokens signed with `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` are verified with a JWKS key of `kty` `AKP` whose `kid` matches the token and whose `alg` equals the token's `alg`. The signature is checked over the JWS signing input with an empty context. An `AKP` key without `alg` or `pub`, or with a `pub` whose length does not match its `alg`, is left out of the key set and the other keys of the JWKS are still used; a `priv` member is ignored. Key lookup, refetch on an unknown `kid`, caching, claim checks and error responses are the same as for `RS256` and `ES256` tokens.
+- **`OIDC_JWT_ALGORITHMS`**: the accepted token signature algorithms, comma-separated, from `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87`. The default `RS256,RS384,RS512,ES256,ES384,ES512` keeps the previous behavior; ML-DSA tokens are accepted only when their algorithm is listed. An empty list or any other name fails startup. Configuration: `docs/getting-started/configuration.ko.md`.
 
 ---
 

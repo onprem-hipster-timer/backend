@@ -96,6 +96,7 @@ nav:
   - Deployment:
     - Docker: deployment/docker.md
     - Production: deployment/production.md
+    - Post-Quantum Cryptography: deployment/post-quantum.md
     - Release: deployment/release.md
   - Development:
     - Domain Events & Read/Write: development/domain-events.md
