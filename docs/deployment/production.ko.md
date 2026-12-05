@@ -427,6 +427,7 @@ docker compose -f compose.production.yaml up -d
 | `CORS_ALLOW_HEADERS` | `*` | 명시적 지정 | 허용 헤더 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | `3600` | `3600` | JWKS 캐시 TTL |
 | `OIDC_JWT_ALGORITHMS` | `RS256,RS384,RS512,ES256,ES384,ES512` | 인증 서버가 쓰는 알고리즘만 | 받는 토큰 서명 알고리즘 (콤마 구분, `ML-DSA-44`·`ML-DSA-65`·`ML-DSA-87` 포함, [양자내성](post-quantum.md)) |
+| `MCP_AUDIENCE` | - | MCP 서버의 공개 주소 (MCP를 쓸 때) | MCP 토큰의 `aud` ([MCP 토큰](../guides/auth.ko.md#mcp-토큰)) |
 | `KRATOS_ADMIN_URL` | - | 인증 서버의 `/identity/` 주소 | Kratos admin API 주소 |
 | `KRATOS_ADMIN_CLIENT_ID` | - | 클라이언트 id | admin API 토큰을 받는 클라이언트 |
 | `KRATOS_ADMIN_CLIENT_SECRET` | - | 클라이언트 비밀 값 | 그 클라이언트의 비밀 값 |
