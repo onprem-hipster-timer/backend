@@ -25,6 +25,7 @@ def engine():
         engine = create_engine(TEST_DATABASE_URL, pool_size=1, max_overflow=0)
     else:
         engine = create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    TABLE.drop(engine, checkfirst=True)
     TABLE.create(engine)
     original = _session_manager.engine
     _session_manager.engine = engine
