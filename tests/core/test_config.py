@@ -353,9 +353,10 @@ class TestMcpSettings:
         [
             "mcp.example.com", "ftp://mcp.example.com", "https://", "https://mcp.example.com?x=1",
             "https://mcp.example.com#a", "https://mcp.example.com?", 'https://mcp.example.com/"', "https://mcp.example.com/ a",
+            "https://mcp.example.com/", "https://example.com/mcp/",
         ],
     )
-    def test_MCP_aud가_쿼리_fragment_없는_http_주소가_아니면_기동하지_않는다(self, value):
+    def test_MCP_aud가_쿼리_fragment_끝_슬래시_없는_http_주소가_아니면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="절대 주소"):
             Settings(MCP_AUDIENCE=value)
 
