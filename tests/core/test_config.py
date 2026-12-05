@@ -347,3 +347,18 @@ class TestMcpSettings:
     def test_읽기와_쓰기_scope_이름이_같으면_기동하지_않는다(self):
         with pytest.raises(ValidationError, match="달라야"):
             Settings(MCP_READ_SCOPE="mcp", MCP_WRITE_SCOPE="mcp")
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "mcp.example.com", "ftp://mcp.example.com", "https://", "https://mcp.example.com?x=1",
+            "https://mcp.example.com#a", "https://mcp.example.com?", 'https://mcp.example.com/"', "https://mcp.example.com/ a",
+        ],
+    )
+    def test_MCP_aud가_쿼리_fragment_없는_http_주소가_아니면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="절대 주소"):
+            Settings(MCP_AUDIENCE=value)
+
+    @pytest.mark.parametrize("value", ["https://mcp.example.com", "https://example.com/mcp", "http://127.0.0.1:8000/mcp"])
+    def test_MCP_aud는_경로가_있거나_없는_http_주소다(self, value):
+        assert Settings(MCP_AUDIENCE=value).MCP_AUDIENCE == value

@@ -263,8 +263,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_mcp(self) -> Self:
-        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP aud가 다른 aud와 같으면 기동 실패
-        (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름은 WWW-Authenticate 헤더에 그대로 들어간다)
+        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP aud가 다른 aud와 같거나
+        http(s) 절대 주소(쿼리·fragment·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
+        (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP aud로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
         for name in ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"):
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
@@ -273,6 +274,12 @@ class Settings(BaseSettings):
             raise ValueError("MCP_READ_SCOPE와 MCP_WRITE_SCOPE는 달라야 합니다")
         if not self.MCP_AUDIENCE:
             return self
+        parts = urlsplit(self.MCP_AUDIENCE)
+        if (
+                parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment
+                or self.MCP_AUDIENCE.endswith(("?", "#")) or re.search(r'[\s"\\]', self.MCP_AUDIENCE)
+        ):
+            raise ValueError("MCP_AUDIENCE는 쿼리·fragment 없는 http(s) 절대 주소여야 합니다")
         for name in ("OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"):
             if self.MCP_AUDIENCE == getattr(self, name):
                 raise ValueError(f"MCP_AUDIENCE는 {name}와 달라야 합니다")
