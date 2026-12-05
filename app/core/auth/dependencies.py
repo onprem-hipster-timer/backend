@@ -82,9 +82,12 @@ async def authenticate_request(
     return await verify_access_token(credentials.credentials)
 
 
-async def verify_access_token(token: str) -> CurrentUser:
-    """토큰 문자열을 검증해 사용자를 만든다 (서명·iss·aud·exp, sub 필수). 실패하면 401 (JWKS를 받지 못하면 503)"""
-    claims = await oidc_client.verify_token(token)
+async def verify_access_token(token: str, audience: str | None = None) -> CurrentUser:
+    """토큰 문자열을 검증해 사용자를 만든다 (서명·iss·aud·exp, sub 필수). 실패하면 401 (JWKS를 받지 못하면 503)
+
+    audience는 OIDCClient.verify_token과 같다 (None이면 OIDC_AUDIENCE)
+    """
+    claims = await oidc_client.verify_token(token, audience)
 
     # sub 클레임 필수
     sub = claims.get("sub")

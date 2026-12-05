@@ -165,7 +165,8 @@ class OIDCClient:
 
         Args:
             token: Bearer 토큰 문자열
-            audience: aud에 있어야 하는 값. None이면 OIDC_AUDIENCE, 빈 문자열이면 aud를 보지 않는다
+            audience: aud에 있어야 하는 값. None이면 OIDC_AUDIENCE이고 aud에 MCP_AUDIENCE가 있으면 거절한다.
+                빈 문자열이면 aud를 보지 않는다
 
         Returns:
             검증된 JWT 클레임
@@ -190,9 +191,13 @@ class OIDCClient:
                     detail=f"Invalid issuer: {claims.get('iss')}",
                 )
 
-            # audience 검증
+            # audience 검증. MCP 토큰(aud에 MCP_AUDIENCE)은 OIDC_AUDIENCE를 함께 담아도 기본 audience로는 받지 않는다
             expected_audience = settings.OIDC_AUDIENCE if audience is None else audience
-            if expected_audience and expected_audience not in token_audiences(claims):
+            audiences = token_audiences(claims)
+            if (
+                    (expected_audience and expected_audience not in audiences)
+                    or (audience is None and settings.MCP_AUDIENCE and settings.MCP_AUDIENCE in audiences)
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid audience",
