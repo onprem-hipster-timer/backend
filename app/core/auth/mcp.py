@@ -1,14 +1,14 @@
 """
 MCP 토큰 인증과 scope 확인
 
-MCP 경로는 McpRoute로 만든 경로다 (APIRouter(route_class=McpRoute)). aud에 MCP_AUDIENCE가 있는 토큰(MCP 토큰)은
+MCP 경로는 McpRoute로 만든 경로다 (APIRouter(route_class=McpRoute)). aud에 MCP_RESOURCE가 있는 토큰(MCP 토큰)은
 MCP 경로에서만 받고, 그 밖의 경로는 OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 
 - McpRoute: 모든 경로가 get_mcp_user를 거친다 (경로 함수가 사용자를 받으려면 Depends(get_mcp_user)를 함께 쓴다. 검증은 한 번)
 - get_mcp_user: MCP 경로의 인증 의존성. MCP 토큰을 검증하고 회원(ensure_member)과 읽기 scope를 확인한다
 - require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. MCP 경로면 쓰기 scope까지 확인한다
 - McpRoute.writes: 요청이 데이터를 바꾸는지. 바꾸는 요청이면 get_mcp_user가 읽기·쓰기 scope를 함께 확인한다
-- MCP_AUDIENCE가 비어 있으면 MCP 경로는 404
+- MCP_RESOURCE가 비어 있으면 MCP 경로는 404
 - OIDC_ENABLED=false면 mock 사용자이고 scope를 보지 않는다
 
 scope는 토큰에서만 읽는다. scp 클레임(문자열 목록)이나 scope 클레임(공백으로 나눈 문자열, RFC 9068).
@@ -53,8 +53,8 @@ def token_scopes(claims: dict[str, Any]) -> frozenset[str]:
 
 
 def resource_metadata_url() -> str:
-    """MCP_AUDIENCE의 보호 리소스 메타데이터 주소. 호스트와 경로 사이에 well-known 경로를 넣는다 (RFC 9728 3.1)"""
-    parts = urlsplit(app_config.settings.MCP_AUDIENCE)
+    """MCP_RESOURCE의 보호 리소스 메타데이터 주소. 호스트와 경로 사이에 well-known 경로를 넣는다 (RFC 9728 3.1)"""
+    parts = urlsplit(app_config.settings.MCP_RESOURCE)
     return f"{parts.scheme}://{parts.netloc}{PROTECTED_RESOURCE_WELL_KNOWN}{parts.path}"
 
 
@@ -87,7 +87,7 @@ async def _authenticate(
         return user
 
     settings = app_config.settings
-    if not settings.MCP_AUDIENCE:
+    if not settings.MCP_RESOURCE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     if not settings.OIDC_ENABLED:
@@ -100,7 +100,7 @@ async def _authenticate(
                 headers=_challenge(scope=_all_scopes()),
             )
         try:
-            user = await verify_access_token(credentials.credentials, settings.MCP_AUDIENCE)
+            user = await verify_access_token(credentials.credentials, settings.MCP_RESOURCE)
         except HTTPException as e:
             if e.status_code == status.HTTP_401_UNAUTHORIZED:
                 e.headers = _challenge(error="invalid_token", scope=_all_scopes())
@@ -122,7 +122,7 @@ async def get_mcp_user(
 ) -> CurrentUser:
     """FastAPI Dependency: MCP 경로의 인증. MCP 토큰의 회원을 돌려준다
 
-    - MCP_AUDIENCE가 비어 있으면 404
+    - MCP_RESOURCE가 비어 있으면 404
     - 토큰이 없거나 검증에 실패하면 401 (Bearer error="invalid_token"은 검증 실패일 때만). 헤더의 scope는 읽기·쓰기 scope
     - 게스트 토큰은 403, schema_id 클레임이 없으면 401 (ensure_member)
     - 읽기 scope가 없으면 403 insufficient_scope. 경로의 writes가 True인 요청은 읽기·쓰기 scope를 함께 확인하고 둘 다 요구한다

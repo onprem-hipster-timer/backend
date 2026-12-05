@@ -319,24 +319,24 @@ class TestMcpSettings:
 
     def test_기본값은_MCP를_끄고_scope_이름은_mcp_read와_mcp_write다(self):
         settings = Settings()
-        assert (settings.MCP_AUDIENCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == ("", "mcp:read", "mcp:write")
+        assert (settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == ("", "mcp:read", "mcp:write")
 
     def test_환경_변수로_설정한다(self, monkeypatch):
-        monkeypatch.setenv("MCP_AUDIENCE", "https://mcp.example.com")
+        monkeypatch.setenv("MCP_RESOURCE", "https://mcp.example.com")
         monkeypatch.setenv("MCP_READ_SCOPE", "calendar.read")
         monkeypatch.setenv("MCP_WRITE_SCOPE", "calendar.write")
         settings = Settings()
-        assert (settings.MCP_AUDIENCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == (
+        assert (settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == (
             "https://mcp.example.com", "calendar.read", "calendar.write"
         )
 
     @pytest.mark.parametrize("name", ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"])
-    def test_MCP_aud가_다른_aud와_같으면_기동하지_않는다(self, name):
-        with pytest.raises(ValidationError, match=f"MCP_AUDIENCE는 {name}와 달라야"):
-            Settings(MCP_AUDIENCE="https://mcp.example.com", **{name: "https://mcp.example.com"})
+    def test_MCP_resource가_다른_audience_설정과_같으면_기동하지_않는다(self, name):
+        with pytest.raises(ValidationError, match=f"MCP_RESOURCE는 {name}와 달라야"):
+            Settings(MCP_RESOURCE="https://mcp.example.com", **{name: "https://mcp.example.com"})
 
     def test_MCP를_끄면_비어_있는_다른_aud와_겹치지_않는다(self):
-        assert Settings(MCP_AUDIENCE="", OIDC_AUDIENCE="").MCP_AUDIENCE == ""
+        assert Settings(MCP_RESOURCE="", OIDC_AUDIENCE="").MCP_RESOURCE == ""
 
     @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE"])
     @pytest.mark.parametrize("value", ["", "mcp read", 'mcp"read', "mcp\\read", "mcp:읽기", "mcp\tread"])
@@ -356,10 +356,10 @@ class TestMcpSettings:
             "https://mcp.example.com/", "https://example.com/mcp/",
         ],
     )
-    def test_MCP_aud가_쿼리_fragment_끝_슬래시_없는_http_주소가_아니면_기동하지_않는다(self, value):
+    def test_MCP_resource가_쿼리_fragment_끝_슬래시_없는_http_주소가_아니면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="절대 주소"):
-            Settings(MCP_AUDIENCE=value)
+            Settings(MCP_RESOURCE=value)
 
     @pytest.mark.parametrize("value", ["https://mcp.example.com", "https://example.com/mcp", "http://127.0.0.1:8000/mcp"])
-    def test_MCP_aud는_경로가_있거나_없는_http_주소다(self, value):
-        assert Settings(MCP_AUDIENCE=value).MCP_AUDIENCE == value
+    def test_MCP_resource는_경로가_있거나_없는_http_주소다(self, value):
+        assert Settings(MCP_RESOURCE=value).MCP_RESOURCE == value

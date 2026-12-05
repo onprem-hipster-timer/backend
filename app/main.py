@@ -242,7 +242,7 @@ app.include_router(api_router)
 app.include_router(internal.router)
 # Kratos 훅 수신 (/internal/kratos/hooks/*). 게스트를 켠 Kratos가 Bearer 토큰으로 호출한다. GUEST_ENABLED가 꺼져 있으면 404
 app.include_router(kratos_hooks.router)
-# MCP 서버 (/mcp, 보호 리소스 메타데이터). MCP_AUDIENCE가 비어 있으면 404
+# MCP 서버 (/mcp, 보호 리소스 메타데이터). MCP_RESOURCE가 비어 있으면 404
 app.include_router(mcp_server.router)
 
 

@@ -1,7 +1,7 @@
 """
 Rate Limit Middleware
 
-FastAPI 미들웨어로 /v1/* 요청과 MCP 서버 경로(MCP_AUDIENCE를 넣었을 때)에 레이트 리밋 적용
+FastAPI 미들웨어로 /v1/* 요청과 MCP 서버 경로(MCP_RESOURCE를 넣었을 때)에 레이트 리밋 적용
 """
 import logging
 
@@ -85,7 +85,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         method = request.method
 
         # /v1/* 경로와 MCP 서버 경로만 레이트 리밋 적용
-        if not (path.startswith("/v1") or (path == MCP_PATH and app_config.settings.MCP_AUDIENCE)):
+        if not (path.startswith("/v1") or (path == MCP_PATH and app_config.settings.MCP_RESOURCE)):
             return await call_next(request)
 
         # 규칙 찾기

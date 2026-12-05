@@ -3,14 +3,14 @@
 - 2026-07-28 요청과 그 전 판(initialize 핸드셰이크)의 요청을 모두 stateless로 처리한다
 - 잘못된 JSON-RPC, 모르는 메서드·도구, 배치, 큰 본문은 DB에 닿지 않고 판의 규칙대로 답한다
 - 보호 리소스 메타데이터 (RFC 9728)
-- MCP_AUDIENCE가 비어 있으면 /mcp와 메타데이터는 404
+- MCP_RESOURCE가 비어 있으면 /mcp와 메타데이터는 404
 - Origin 헤더 확인, 출처 확인 헤더(ORIGIN_VERIFY_*)를 켠 배포
 """
 import json
 
 import pytest
 
-from tests.mcp.conftest import ACCEPT, LEGACY, MCP_AUDIENCE, METADATA, MODERN, READ, WRITE, Mcp, mcp_token
+from tests.mcp.conftest import ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MODERN, READ, WRITE, Mcp, mcp_token
 
 
 def _raw(client, body: bytes | str, headers: dict, version: str = MODERN):
@@ -205,7 +205,7 @@ def test_출처_확인을_켜도_헤더가_맞으면_MCP와_메타데이터가_�
 # ============ 보호 리소스 메타데이터 ============
 
 EXPECTED_METADATA = {
-    "resource": MCP_AUDIENCE,
+    "resource": MCP_RESOURCE,
     "authorization_servers": ["http://localhost:2614/auth/"],
     "scopes_supported": ["mcp:read", "mcp:write"],
     "bearer_methods_supported": ["header"],
@@ -215,15 +215,15 @@ EXPECTED_METADATA = {
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 
 
-def test_메타데이터는_인증_없이_MCP_aud와_발급자와_scope를_알린다(client, no_db):
+def test_메타데이터는_인증_없이_MCP_resource와_발급자와_scope를_알린다(client, no_db):
     r = client.get(METADATA_PATH)
     assert r.status_code == 200
     assert r.json() == EXPECTED_METADATA
 
 
 @pytest.mark.parametrize("resource", ["https://mcp.example.com", "https://api.example.com/mcp"])
-def test_메타데이터는_경로가_있든_없든_MCP_aud를_그대로_알리고_mcp_경로에_맞춘_곳에만_있다(client, mcp_on, resource):
-    mcp_on("MCP_AUDIENCE", resource)
+def test_메타데이터는_경로가_있든_없든_MCP_resource를_그대로_알리고_mcp_경로에_맞춘_곳에만_있다(client, mcp_on, resource):
+    mcp_on("MCP_RESOURCE", resource)
     assert client.get(METADATA_PATH).json()["resource"] == resource
 
 
@@ -251,8 +251,8 @@ def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
         ("https://api.example.com/mcp", "https://api.example.com/.well-known/oauth-protected-resource/mcp"),
     ],
 )
-def test_401의_resource_metadata는_MCP_aud에서_만들고_요청의_Host를_따르지_않는다(client, mcp_on, resource, url):
-    mcp_on("MCP_AUDIENCE", resource)
+def test_401의_resource_metadata는_MCP_resource에서_만들고_요청의_Host를_따르지_않는다(client, mcp_on, resource, url):
+    mcp_on("MCP_RESOURCE", resource)
     r = _raw(client, "{}", {"Host": "internal.example.net"})
     assert r.headers["WWW-Authenticate"] == f'Bearer scope="mcp:read mcp:write", resource_metadata="{url}"'
 
@@ -261,7 +261,7 @@ def test_401의_resource_metadata는_MCP_aud에서_만들고_요청의_Host를_�
 
 @pytest.fixture
 def mcp_off(mcp_on):
-    mcp_on("MCP_AUDIENCE", "")
+    mcp_on("MCP_RESOURCE", "")
 
 
 @pytest.mark.parametrize("method", ["get", "post", "delete"])

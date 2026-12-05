@@ -11,7 +11,7 @@ from sqlmodel import SQLModel
 from app.core.auth import oidc_client
 from tests.domain.guest.conftest import AUDIENCE, ISSUER, Tokens, _settings_objects
 
-MCP_AUDIENCE = "https://mcp.example.com"
+MCP_RESOURCE = "https://mcp.example.com"
 READ = "mcp:read"
 WRITE = "mcp:write"
 METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource"
@@ -48,7 +48,7 @@ def tokens():
 
 @pytest.fixture
 def mcp_on(monkeypatch, db, tokens):
-    """OIDC 토큰 검증과 MCP_AUDIENCE를 켠다. 설정을 바꾸는 함수를 돌려준다"""
+    """OIDC 토큰 검증과 MCP_RESOURCE를 켠다. 설정을 바꾸는 함수를 돌려준다"""
     def set_setting(name, value):
         for obj in _settings_objects():
             monkeypatch.setattr(obj, name, value)
@@ -56,7 +56,7 @@ def mcp_on(monkeypatch, db, tokens):
     set_setting("OIDC_ENABLED", True)
     set_setting("OIDC_ISSUER_URL", ISSUER)
     set_setting("OIDC_AUDIENCE", AUDIENCE)
-    set_setting("MCP_AUDIENCE", MCP_AUDIENCE)
+    set_setting("MCP_RESOURCE", MCP_RESOURCE)
     set_setting("RATE_LIMIT_ENABLED", False)
 
     async def get_jwks():
@@ -68,7 +68,7 @@ def mcp_on(monkeypatch, db, tokens):
 
 def mcp_token(tokens: Tokens, *scopes: str, sub: str = "member-1", schema_id: str = "default", **claims) -> dict:
     """인증 서버가 MCP 클라이언트에 주는 모양의 토큰 헤더"""
-    body = {"aud": [MCP_AUDIENCE], "scp": list(scopes), **claims}
+    body = {"aud": [MCP_RESOURCE], "scp": list(scopes), **claims}
     token = tokens.make(sub, schema_id, email=f"{sub}@example.com", email_verified=True, **body)
     return {"Authorization": f"Bearer {token}"}
 

@@ -8,7 +8,7 @@ MCP 서버의 HTTP 경로
 2026-07-28 요청은 그 판의 단일 요청 처리로, 그 전 판(initialize 핸드셰이크)의 요청은 stateless 처리로 간다.
 토큰 검증은 우리 것(get_mcp_user) 하나이고 SDK의 인증은 쓰지 않는다.
 
-- MCP_AUDIENCE가 비어 있으면 두 경로 모두 404
+- MCP_RESOURCE가 비어 있으면 두 경로 모두 404
 - POST가 아니면 405 (Allow: POST)
 - Origin 헤더가 있고 CORS_ALLOWED_ORIGINS에 없으면 403 (Streamable HTTP의 Origin 확인)
 - 본문이 SDK의 상한(4 MiB)을 넘으면 413
@@ -126,7 +126,7 @@ class McpServerRoute(McpRoute):
         handler = super().get_route_handler()
 
         async def route_handler(request: Request) -> Response:
-            if not app_config.settings.MCP_AUDIENCE:
+            if not app_config.settings.MCP_RESOURCE:
                 return JSONResponse({"detail": "Not Found"}, status_code=status.HTTP_404_NOT_FOUND)
             if request.method != "POST":
                 return Response(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"})
@@ -181,13 +181,13 @@ metadata_router = APIRouter()
 def protected_resource_metadata() -> dict:
     """보호 리소스 메타데이터 (RFC 9728 2). /mcp 경로에 맞춘 경로(RFC 9728 3.1)에서 준다
 
-    resource는 MCP_AUDIENCE 그대로다. 앞단이 경로 없는 공개 주소를 이 경로로 넘기면 그 주소의 메타데이터가 된다
+    resource는 MCP_RESOURCE 그대로다. 앞단이 경로 없는 공개 주소를 이 경로로 넘기면 그 주소의 메타데이터가 된다
     """
     settings = app_config.settings
-    if not settings.MCP_AUDIENCE:
+    if not settings.MCP_RESOURCE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return {
-        "resource": settings.MCP_AUDIENCE,
+        "resource": settings.MCP_RESOURCE,
         "authorization_servers": [settings.OIDC_ISSUER_URL],
         "scopes_supported": [settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE],
         "bearer_methods_supported": ["header"],

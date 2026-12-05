@@ -1,6 +1,6 @@
 """MCP 토큰 인증 (app/core/auth/mcp.py)
 
-- aud에 MCP_AUDIENCE가 있는 토큰은 MCP 경로에서만 받고, 그 밖의 경로의 토큰(aud에 OIDC_AUDIENCE)은 MCP 경로에서 받지 않는다
+- aud에 MCP_RESOURCE가 있는 토큰은 MCP 경로에서만 받고, 그 밖의 경로의 토큰(aud에 OIDC_AUDIENCE)은 MCP 경로에서 받지 않는다
 - MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션(get_db_transactional, CommittingSession)은 쓰기 scope까지 있어야 한다
 - scope는 토큰의 scp(문자열 목록)나 scope(공백으로 나눈 문자열)에서만 읽는다
 
@@ -19,7 +19,7 @@ from app.core.auth.mcp import McpRoute, get_mcp_user, is_mcp_route, resource_met
 from app.db.session import CommittingSession, get_db, get_db_transactional
 from tests.domain.guest.conftest import AUDIENCE, HOOK_AUDIENCE, ISSUER, Tokens, _settings_objects
 
-MCP_AUDIENCE = "https://mcp.example.com"
+MCP_RESOURCE = "https://mcp.example.com"
 READ = "mcp:read"
 WRITE = "mcp:write"
 METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource"
@@ -118,12 +118,12 @@ def tokens():
 
 @pytest.fixture
 def mcp_on(monkeypatch, db, tokens):
-    """OIDC 토큰 검증과 MCP_AUDIENCE를 켠다"""
+    """OIDC 토큰 검증과 MCP_RESOURCE를 켠다"""
     for obj in _settings_objects():
         monkeypatch.setattr(obj, "OIDC_ENABLED", True)
         monkeypatch.setattr(obj, "OIDC_ISSUER_URL", ISSUER)
         monkeypatch.setattr(obj, "OIDC_AUDIENCE", AUDIENCE)
-        monkeypatch.setattr(obj, "MCP_AUDIENCE", MCP_AUDIENCE)
+        monkeypatch.setattr(obj, "MCP_RESOURCE", MCP_RESOURCE)
         monkeypatch.setattr(obj, "RATE_LIMIT_ENABLED", False)
 
     async def get_jwks():
@@ -154,7 +154,7 @@ def _bearer(token: str) -> dict:
 
 def mcp_token(tokens: Tokens, *scopes: str, sub: str = "member-1", schema_id: str = "default", **claims) -> dict:
     """인증 서버가 MCP 클라이언트에 주는 모양의 토큰 (aud는 목록, scope는 scp 목록)"""
-    body = {"aud": [MCP_AUDIENCE], "scp": list(scopes), **claims}
+    body = {"aud": [MCP_RESOURCE], "scp": list(scopes), **claims}
     return _bearer(tokens.make(sub, schema_id, email=f"{sub}@example.com", email_verified=True, **body))
 
 
@@ -199,7 +199,7 @@ def test_MCP_토큰은_기존_API에서_401이다(mcp_on, tokens):
 def test_OIDC_AUDIENCE를_함께_담은_MCP_토큰도_기존_API에서_401이다(mcp_on, tokens):
     from app.main import app
 
-    headers = mcp_token(tokens, READ, WRITE, aud=[AUDIENCE, MCP_AUDIENCE])
+    headers = mcp_token(tokens, READ, WRITE, aud=[AUDIENCE, MCP_RESOURCE])
     assert TestClient(app).get("/v1/users/me", headers=headers).status_code == 401
 
 
@@ -212,11 +212,11 @@ def test_OIDC_AUDIENCE가_비어_있어도_MCP_토큰은_기존_API에서_401이
     assert client.get("/v1/users/me", headers=tokens.member()).status_code == 200
 
 
-def test_MCP를_끄면_MCP_aud를_함께_담은_토큰도_기존_API에서_그대로_받는다(mcp_on, tokens):
+def test_MCP를_끄면_aud에_MCP_resource를_함께_담은_토큰도_기존_API에서_그대로_받는다(mcp_on, tokens):
     from app.main import app
 
-    mcp_on("MCP_AUDIENCE", "")
-    headers = mcp_token(tokens, READ, aud=[AUDIENCE, MCP_AUDIENCE])
+    mcp_on("MCP_RESOURCE", "")
+    headers = mcp_token(tokens, READ, aud=[AUDIENCE, MCP_RESOURCE])
     assert TestClient(app).get("/v1/users/me", headers=headers).status_code == 200
 
 
@@ -245,8 +245,8 @@ def test_MCP_토큰은_MCP_경로에서_회원으로_통과한다(probe, tokens,
     assert r.json() == {"sub": "member-7"}
 
 
-def test_aud_목록에_다른_값이_함께_있어도_MCP_aud가_있으면_MCP_경로에서_통과한다(probe, tokens):
-    headers = mcp_token(tokens, READ, aud=["other", MCP_AUDIENCE])
+def test_aud_목록에_다른_값이_함께_있어도_MCP_resource가_있으면_MCP_경로에서_통과한다(probe, tokens):
+    headers = mcp_token(tokens, READ, aud=["other", MCP_RESOURCE])
     assert probe.get("/mcp/whoami", headers=headers).status_code == 200
 
 
@@ -281,13 +281,13 @@ def test_게스트의_MCP_토큰은_403이다(probe, tokens, ran):
 
 
 def test_schema_id가_없는_MCP_토큰은_401이다(probe, tokens):
-    body = {"aud": [MCP_AUDIENCE], "scp": [READ, WRITE]}
+    body = {"aud": [MCP_RESOURCE], "scp": [READ, WRITE]}
     headers = _bearer(tokens.make("member-1", None, **body))
     assert probe.get("/mcp/whoami", headers=headers).status_code == 401
 
 
 def test_MCP를_끄면_MCP_경로는_404다(probe, tokens, mcp_on, ran):
-    mcp_on("MCP_AUDIENCE", "")
+    mcp_on("MCP_RESOURCE", "")
     assert probe.get("/mcp/whoami", headers=mcp_token(tokens, READ, WRITE)).status_code == 404
     assert probe.post("/mcp/write", headers=mcp_token(tokens, READ, WRITE)).status_code == 404
     assert probe.post("/mcp/session-first", headers=mcp_token(tokens, READ, WRITE)).status_code == 404
@@ -333,7 +333,7 @@ def test_scope가_하나도_없으면_403이다(probe, tokens):
 
 
 def test_RFC_9068의_scope_문자열도_읽는다(probe, tokens):
-    body = {"aud": [MCP_AUDIENCE], "scope": "mcp:read mcp:write"}
+    body = {"aud": [MCP_RESOURCE], "scope": "mcp:read mcp:write"}
     headers = _bearer(tokens.make("member-1", "default", **body))
     assert probe.post("/mcp/write", headers=headers).status_code == 200
 
@@ -409,8 +409,8 @@ def test_데이터를_바꾸는지는_토큰을_검증한_뒤에만_본다(writi
         ("http://127.0.0.1:8000/a/mcp", "http://127.0.0.1:8000/.well-known/oauth-protected-resource/a/mcp"),
     ],
 )
-def test_메타데이터_주소는_MCP_aud의_호스트와_경로_사이에_well_known_경로를_넣은_것이다(mcp_on, audience, url):
-    mcp_on("MCP_AUDIENCE", audience)
+def test_메타데이터_주소는_MCP_resource의_호스트와_경로_사이에_well_known_경로를_넣은_것이다(mcp_on, audience, url):
+    mcp_on("MCP_RESOURCE", audience)
     assert resource_metadata_url() == url
 
 
@@ -515,7 +515,7 @@ def test_한_요청에서_MCP_토큰은_한_번만_검증한다(probe, tokens, m
     monkeypatch.setattr(oidc_client, "verify_token", counting)
     assert probe.post("/mcp/session-first", headers=mcp_token(tokens, READ, WRITE)).status_code == 200
     # AuthMiddleware의 기본 audience 검증 한 번, MCP audience 검증 한 번
-    assert calls == [None, MCP_AUDIENCE]
+    assert calls == [None, MCP_RESOURCE]
 
 
 # ============ 앱의 모든 경로 ============
