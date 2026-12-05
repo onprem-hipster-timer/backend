@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # OIDC_JWT_ALGORITHMS에 넣을 수 있는 서명 알고리즘
 OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
 
+# scope 이름 하나의 문법 (RFC 6749 3.3 scope-token)
+_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5B\x5D-\x7E]+")
+
 
 class Settings(BaseSettings):
     """애플리케이션 설정"""
@@ -88,6 +91,13 @@ class Settings(BaseSettings):
     OIDC_JWKS_CACHE_TTL_SECONDS: int = 3600  # JWKS 캐시 TTL (기본 1시간)
     # 받는 토큰 서명 알고리즘 (콤마 구분, OIDC_JWT_ALGORITHM_CHOICES 중에서). 비었거나 모르는 이름이 있으면 기동 실패
     OIDC_JWT_ALGORITHMS: str = "RS256,RS384,RS512,ES256,ES384,ES512"
+
+    # MCP 서버의 공개 주소. aud에 이 값이 있는 토큰은 MCP 경로(app/core/auth/mcp.py)에서만 받고 그 밖의 경로에서는 401이다.
+    # 비어 있으면 MCP 경로는 404이고 그 밖의 동작은 바뀌지 않는다. OIDC_AUDIENCE·KRATOS_HOOK_JWT_AUDIENCE와 달라야 한다
+    MCP_AUDIENCE: str = ""
+    # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다
+    MCP_READ_SCOPE: str = "mcp:read"
+    MCP_WRITE_SCOPE: str = "mcp:write"
 
     # Kratos admin API (인증 서버의 /identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
     KRATOS_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
@@ -249,6 +259,23 @@ class Settings(BaseSettings):
                 f"OIDC_JWT_ALGORITHMS에 모르는 알고리즘이 있습니다 ({', '.join(unknown)}). "
                 f"넣을 수 있는 값은 {', '.join(OIDC_JWT_ALGORITHM_CHOICES)}입니다"
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_mcp(self) -> Self:
+        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP aud가 다른 aud와 같으면 기동 실패
+        (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름은 WWW-Authenticate 헤더에 그대로 들어간다)
+        """
+        for name in ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"):
+            if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
+                raise ValueError(f"{name}은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
+        if self.MCP_READ_SCOPE == self.MCP_WRITE_SCOPE:
+            raise ValueError("MCP_READ_SCOPE와 MCP_WRITE_SCOPE는 달라야 합니다")
+        if not self.MCP_AUDIENCE:
+            return self
+        for name in ("OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"):
+            if self.MCP_AUDIENCE == getattr(self, name):
+                raise ValueError(f"MCP_AUDIENCE는 {name}와 달라야 합니다")
         return self
 
     @model_validator(mode="after")
