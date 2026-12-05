@@ -4,11 +4,14 @@
 토큰을 best-effort로 검증해 request.state.current_user를 사전 설정한다(거부하지 않음).
 RateLimitMiddleware 등 라우팅 전 단계나 Depends에서 중복 검증 없이 재사용하기 위함.
 실제 401 게이트는 get_current_user 의존성이 담당한다.
+MCP 서버 경로(MCP_PATH)는 MCP_AUDIENCE로 검증한다 (그 경로의 요청 한도를 MCP 토큰의 사용자로 센다).
+MCP 경로의 인증은 get_mcp_user가 따로 한다.
 """
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.core.auth.client import oidc_client
+from app.core.auth.mcp import MCP_PATH
 from app.core.auth.model import CurrentUser
 from app.core.config import settings
 
@@ -44,8 +47,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header[7:]
+            audience = settings.MCP_AUDIENCE if settings.MCP_AUDIENCE and request.url.path == MCP_PATH else None
             try:
-                claims = await oidc_client.verify_token(token)
+                claims = await oidc_client.verify_token(token, audience)
                 sub = claims.get("sub")
                 if sub:
                     request.state.current_user = CurrentUser.from_claims(claims)

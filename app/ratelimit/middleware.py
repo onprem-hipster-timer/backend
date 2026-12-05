@@ -1,7 +1,7 @@
 """
 Rate Limit Middleware
 
-FastAPI 미들웨어로 /v1/* 요청에 레이트 리밋 적용
+FastAPI 미들웨어로 /v1/* 요청과 MCP 서버 경로(MCP_AUDIENCE를 넣었을 때)에 레이트 리밋 적용
 """
 import logging
 
@@ -10,6 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import JSONResponse
 
 from app.core import config as app_config
+from app.core.auth.mcp import MCP_PATH
 from app.ratelimit.cloudflare import get_real_client_ip
 from app.ratelimit.config import get_rule_for_request
 from app.ratelimit.limiter import get_limiter
@@ -64,7 +65,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     레이트 리밋 미들웨어
     
     처리 흐름:
-    1. 요청 경로가 /v1/*인지 확인
+    1. 요청 경로가 /v1/*이나 MCP 서버 경로인지 확인
     2. 경로에 맞는 규칙 찾기
     3. 사용자 식별 (Authorization 헤더 -> sub 또는 Client IP, 규칙이 per_ip면 항상 Client IP)
     4. 레이트 리밋 체크
@@ -83,8 +84,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         method = request.method
 
-        # /v1/* 경로만 레이트 리밋 적용
-        if not path.startswith("/v1"):
+        # /v1/* 경로와 MCP 서버 경로만 레이트 리밋 적용
+        if not (path.startswith("/v1") or (path == MCP_PATH and app_config.settings.MCP_AUDIENCE)):
             return await call_next(request)
 
         # 규칙 찾기
