@@ -30,6 +30,8 @@ import app.core.config as app_config
 from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
 
+# MCP 서버의 경로 (app/mcp/server.py). AuthMiddleware와 RateLimitMiddleware가 이 경로의 요청을 MCP 토큰의 사용자로 센다
+MCP_PATH = "/mcp"
 # 보호 리소스 메타데이터의 well-known 경로 (RFC 9728 3)
 PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource"
 
@@ -53,7 +55,7 @@ def token_scopes(claims: dict[str, Any]) -> frozenset[str]:
 def resource_metadata_url() -> str:
     """MCP_AUDIENCE의 보호 리소스 메타데이터 주소. 호스트와 경로 사이에 well-known 경로를 넣는다 (RFC 9728 3.1)"""
     parts = urlsplit(app_config.settings.MCP_AUDIENCE)
-    return f"{parts.scheme}://{parts.netloc}{PROTECTED_RESOURCE_WELL_KNOWN}{parts.path.rstrip('/')}"
+    return f"{parts.scheme}://{parts.netloc}{PROTECTED_RESOURCE_WELL_KNOWN}{parts.path}"
 
 
 def _challenge(**params: str) -> dict[str, str]:

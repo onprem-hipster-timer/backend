@@ -405,9 +405,8 @@ def test_데이터를_바꾸는지는_토큰을_검증한_뒤에만_본다(writi
     ("audience", "url"),
     [
         ("https://mcp.example.com", "https://mcp.example.com/.well-known/oauth-protected-resource"),
-        ("https://mcp.example.com/", "https://mcp.example.com/.well-known/oauth-protected-resource"),
         ("https://example.com/mcp", "https://example.com/.well-known/oauth-protected-resource/mcp"),
-        ("http://127.0.0.1:8000/a/mcp/", "http://127.0.0.1:8000/.well-known/oauth-protected-resource/a/mcp"),
+        ("http://127.0.0.1:8000/a/mcp", "http://127.0.0.1:8000/.well-known/oauth-protected-resource/a/mcp"),
     ],
 )
 def test_메타데이터_주소는_MCP_aud의_호스트와_경로_사이에_well_known_경로를_넣은_것이다(mcp_on, audience, url):
