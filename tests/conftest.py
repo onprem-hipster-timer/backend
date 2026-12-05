@@ -58,8 +58,8 @@ def db_sessions(monkeypatch):
     original = _session_manager.get_session
 
     @contextmanager
-    def tracking_get_session():
-        with original() as session:
+    def tracking_get_session(**kwargs):
+        with original(**kwargs) as session:
             record.opened.append(session)
             try:
                 yield session

@@ -30,6 +30,10 @@ def _is_postgresql() -> bool:
     return settings.DATABASE_URL.startswith("postgresql")
 
 
+# 세션이 연결을 받을 때마다 적용한다. 연결이 풀로 돌아가면 SQLAlchemy가 되돌린다. postgresql 밖의 dialect는 이 옵션을 보지 않는다
+_READ_ONLY_EXECUTION_OPTIONS = {"postgresql_readonly": True}
+
+
 class SessionManager:
     """세션 관리자 - Context Manager 패턴"""
 
@@ -94,12 +98,14 @@ class SessionManager:
         logger.info("✅ Database engine initialized: %s", settings.DATABASE_URL.split("://")[0])
 
     @contextmanager
-    def get_session(self):
+    def get_session(self, read_only: bool = False):
         """
         Context Manager를 통한 세션 관리
         - with 블록 종료 시 자동 close
+        - read_only면 PostgreSQL에서 세션의 모든 트랜잭션을 READ ONLY로 연다 (SQLite는 그대로)
         """
-        with Session(self.engine) as session:
+        execution_options = _READ_ONLY_EXECUTION_OPTIONS if read_only else {}
+        with Session(self.engine, execution_options=execution_options) as session:
             yield session
 
     def init_db(self):
@@ -120,11 +126,14 @@ def get_db() -> Generator[Session, None, None]:
     """
     읽기 전용 세션 (commit 없음)
     - GET 요청 등 읽기 작업에 사용
+    - PostgreSQL에서는 트랜잭션을 READ ONLY로 열어 쓰기가 DB에서 실패한다 (SQLite는 요청 끝의 rollback만)
     - FastAPI가 자동으로 세션 close 처리
+
+    테스트: tests/db/test_read_only_session.py
     """
     from app.shared.uow import clear_events
 
-    with _session_manager.get_session() as session:
+    with _session_manager.get_session(read_only=True) as session:
         try:
             yield session
         except Exception:
