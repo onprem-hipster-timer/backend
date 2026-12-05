@@ -4,7 +4,7 @@
 - MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션(get_db_transactional, CommittingSession)은 쓰기 scope까지 있어야 한다
 - scope는 토큰의 scp(문자열 목록)나 scope(공백으로 나눈 문자열)에서만 읽는다
 
-MCP 경로는 이 파일의 시험용 라우터(/mcp/...)로 확인한다.
+MCP 경로는 이 파일의 시험용 라우터(McpRoute)로 확인한다.
 """
 import time
 
@@ -15,7 +15,7 @@ from sqlmodel import Session, SQLModel
 
 import app.core.config as app_config
 from app.core.auth import AuthMiddleware, oidc_client
-from app.core.auth.mcp import get_mcp_user, is_mcp_route, token_scopes
+from app.core.auth.mcp import McpRoute, get_mcp_user, is_mcp_route, token_scopes
 from app.db.session import CommittingSession, get_db, get_db_transactional
 from tests.domain.guest.conftest import AUDIENCE, HOOK_AUDIENCE, ISSUER, Tokens, _settings_objects
 
@@ -29,8 +29,11 @@ READ_CHALLENGE = 'Bearer error="insufficient_scope", scope="mcp:read"'
 # ============ 시험용 MCP 라우터 ============
 
 def _probe_app(ran: list[str]) -> FastAPI:
-    """MCP 경로 몇 개와 MCP가 아닌 경로를 단 앱. 본문이 실행된 경로 이름을 ran에 남긴다"""
-    mcp = APIRouter(prefix="/mcp")
+    """MCP 경로 몇 개와 MCP가 아닌 경로를 단 앱. 본문이 실행된 경로 이름을 ran에 남긴다
+
+    MCP 라우터는 앱에 바로 넣지 않고 다른 라우터에 접두사를 붙여 넣는다 (포함 단계를 거쳐도 MCP 경로다)
+    """
+    mcp = APIRouter(route_class=McpRoute)
 
     @mcp.get("/whoami")
     def whoami(user=Depends(get_mcp_user), session: Session = Depends(get_db)):
@@ -52,6 +55,16 @@ def _probe_app(ran: list[str]) -> FastAPI:
         ran.append("session-first")
         return {"sub": user.sub}
 
+    @mcp.post("/no-user")
+    def no_user(session: Session = Depends(get_db_transactional)):
+        ran.append("no-user")
+        return {}
+
+    @mcp.get("/no-user")
+    def no_user_read(session: Session = Depends(get_db)):
+        ran.append("no-user-read")
+        return {}
+
     other = APIRouter()
 
     @other.post("/other/write")
@@ -63,14 +76,17 @@ def _probe_app(ran: list[str]) -> FastAPI:
     def other_mcp_user(user=Depends(get_mcp_user)):
         return {"sub": user.sub}
 
-    @other.post("/mcpx/write")
-    def mcpx_write(session: Session = Depends(get_db_transactional)):
-        ran.append("mcpx-write")
+    @other.post("/mcp/plain-write")
+    def plain_write(session: Session = Depends(get_db_transactional)):
+        ran.append("plain-write")
         return {}
+
+    outer = APIRouter()
+    outer.include_router(mcp, prefix="/mcp")
 
     probe = FastAPI()
     probe.add_middleware(AuthMiddleware)
-    probe.include_router(mcp)
+    probe.include_router(outer)
     probe.include_router(other)
     return probe
 
@@ -279,17 +295,25 @@ def test_MCP가_아닌_경로에서_get_mcp_user를_쓰면_오류다(probe, toke
     assert probe.get("/other/mcp-user", headers=mcp_token(tokens, READ, WRITE)).status_code == 500
 
 
-def test_MCP_경로는_접두사_아래에_선언한_경로다():
+def test_MCP_경로는_McpRoute로_만든_경로다():
     from types import SimpleNamespace
 
-    def connection(path):
-        return SimpleNamespace(scope={"route": SimpleNamespace(path=path)})
+    from fastapi.routing import APIRoute
 
-    assert is_mcp_route(connection("/mcp"))
-    assert is_mcp_route(connection("/mcp/tools/{name}"))
-    assert not is_mcp_route(connection("/mcpx/write"))
-    assert not is_mcp_route(connection("/v1/mcp"))
+    def endpoint():
+        return {}
+
+    assert is_mcp_route(SimpleNamespace(scope={"route": McpRoute("/x", endpoint)}))
+    assert not is_mcp_route(SimpleNamespace(scope={"route": APIRoute("/mcp/x", endpoint)}))
     assert not is_mcp_route(SimpleNamespace(scope={}))
+
+
+def test_McpRoute는_get_mcp_user를_선언하지_않은_경로도_MCP_토큰으로_인증한다(probe, tokens, ran):
+    assert probe.get("/mcp/no-user").status_code == 401
+    assert probe.get("/mcp/no-user", headers=tokens.member()).status_code == 401
+    assert probe.get("/mcp/no-user", headers=mcp_token(tokens, WRITE)).status_code == 403
+    assert probe.get("/mcp/no-user", headers=mcp_token(tokens, READ)).status_code == 200
+    assert ran == ["no-user-read"]
 
 
 # ============ 읽기 scope ============
@@ -318,3 +342,152 @@ def test_scope_이름은_설정을_따른다(probe, tokens, mcp_on):
     assert r.status_code == 403
     assert r.headers["WWW-Authenticate"] == 'Bearer error="insufficient_scope", scope="calendar.read"'
     assert probe.get("/mcp/whoami", headers=mcp_token(tokens, "calendar.read")).status_code == 200
+
+
+# ============ 쓰기 scope (쓰기 세션을 받을 때) ============
+
+@pytest.mark.parametrize("path", ["/mcp/write", "/mcp/commit", "/mcp/session-first"])
+def test_쓰기_scope_없는_MCP_토큰이_쓰기_세션을_받으면_세션을_열기_전에_403이다(probe, tokens, ran, db_sessions, path):
+    r = probe.post(path, headers=mcp_token(tokens, READ))
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == WRITE_CHALLENGE
+    assert ran == []
+    assert db_sessions.opened == []
+
+
+@pytest.mark.parametrize("path", ["/mcp/write", "/mcp/commit", "/mcp/session-first"])
+def test_읽기와_쓰기_scope가_있으면_쓰기_세션을_받는다(probe, tokens, ran, path):
+    r = probe.post(path, headers=mcp_token(tokens, READ, WRITE, sub="member-7"))
+    assert r.status_code == 200
+    assert r.json() == {"sub": "member-7"}
+    assert len(ran) == 1
+
+
+def test_읽기_scope_없이_쓰기_scope만_있으면_쓰기_경로도_403이다(probe, tokens, ran):
+    r = probe.post("/mcp/write", headers=mcp_token(tokens, WRITE))
+    assert r.status_code == 403
+    assert ran == []
+
+
+def test_scope가_하나도_없는_토큰은_쓰기_경로에서도_읽기_scope를_먼저_요구한다(probe, tokens, ran):
+    r = probe.post("/mcp/session-first", headers=mcp_token(tokens))
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == READ_CHALLENGE
+    assert ran == []
+
+
+def test_읽기_scope만_있어도_읽기_세션은_받는다(probe, tokens, ran):
+    assert probe.get("/mcp/whoami", headers=mcp_token(tokens, READ)).status_code == 200
+    assert ran == ["whoami"]
+
+
+def test_세션을_먼저_받는_MCP_경로도_토큰이_없으면_세션을_열기_전에_401이다(probe, ran, db_sessions):
+    r = probe.post("/mcp/session-first")
+    assert r.status_code == 401
+    assert ran == []
+    assert db_sessions.opened == []
+
+
+def test_세션을_먼저_받는_MCP_경로에_기존_API_토큰이_오면_401이다(probe, tokens, ran):
+    assert probe.post("/mcp/session-first", headers=tokens.member()).status_code == 401
+    assert ran == []
+
+
+def test_쓰기_scope_이름은_설정을_따른다(probe, tokens, mcp_on):
+    mcp_on("MCP_READ_SCOPE", "calendar.read")
+    mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    r = probe.post("/mcp/write", headers=mcp_token(tokens, "calendar.read", WRITE))
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == 'Bearer error="insufficient_scope", scope="calendar.read calendar.write"'
+    assert probe.post("/mcp/write", headers=mcp_token(tokens, "calendar.read", "calendar.write")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/other/write", "/mcp/plain-write"])
+def test_MCP가_아닌_경로의_쓰기_세션은_토큰의_scope를_보지_않는다(probe, tokens, ran, path):
+    assert probe.post(path).status_code == 200
+    assert probe.post(path, headers=tokens.member()).status_code == 200
+    assert probe.post(path, headers=mcp_token(tokens, READ)).status_code == 200
+    assert len(ran) == 3
+
+
+def test_기존_API의_쓰기는_앱_토큰으로_그대로_된다(mcp_on, tokens):
+    from app.main import app
+
+    client = TestClient(app)
+    r = client.post("/v1/tags/groups", json={"name": "그룹", "color": "#FF5733"}, headers=tokens.member())
+    assert r.status_code == 201
+
+
+def test_OIDC를_끄면_MCP_경로는_mock_사용자로_쓰기_세션까지_받는다(probe, mcp_on, ran):
+    mcp_on("OIDC_ENABLED", False)
+    r = probe.post("/mcp/write")
+    assert r.status_code == 200
+    assert r.json() == {"sub": "test-user-id"}
+
+
+def test_한_요청에서_MCP_토큰은_한_번만_검증한다(probe, tokens, monkeypatch):
+    calls = []
+    original = oidc_client.verify_token
+
+    async def counting(token, audience=None):
+        calls.append(audience)
+        return await original(token, audience)
+
+    monkeypatch.setattr(oidc_client, "verify_token", counting)
+    assert probe.post("/mcp/session-first", headers=mcp_token(tokens, READ, WRITE)).status_code == 200
+    # AuthMiddleware의 기본 audience 검증 한 번, MCP audience 검증 한 번
+    assert calls == [None, MCP_AUDIENCE]
+
+
+# ============ 앱의 모든 경로 ============
+
+def _dependency_calls(dependant) -> set:
+    calls = set()
+    for dep in dependant.dependencies:
+        calls.add(dep.call)
+        calls |= _dependency_calls(dep)
+    return calls
+
+
+def _routes(application: FastAPI):
+    """앱의 모든 HTTP·WebSocket 경로 (포함한 라우터의 의존성까지 합친 경로)"""
+    from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
+
+    return [
+        rc for rc in iter_route_contexts(application.routes)
+        if isinstance(rc.original_route, (APIRoute, APIWebSocketRoute))
+    ]
+
+
+@pytest.mark.parametrize("application", ["main", "probe"])
+def test_쓰기_세션을_받는_모든_경로는_쓰기_권한_확인을_거친다(application):
+    """get_db_transactional은 require_write_permission에 의존하므로 쓰기 세션을 받는 경로는 모두 그 확인을 거친다"""
+    from app.db.session import get_db_committing, require_write_permission
+    from app.main import app
+
+    target = app if application == "main" else _probe_app([])
+    writers = 0
+    for route in _routes(target):
+        calls = _dependency_calls(route.dependant)
+        if calls & {get_db_transactional, get_db_committing}:
+            writers += 1
+            assert require_write_permission in calls, route.path
+    assert writers > 0
+
+
+@pytest.mark.parametrize("application", ["main", "probe"])
+def test_get_mcp_user를_거치는_경로는_모두_McpRoute다(application):
+    """시험용 앱의 /other/mcp-user만 예외다 (MCP가 아닌 경로에서 쓰면 오류인지 보는 경로)"""
+    from app.main import app
+
+    target = app if application == "main" else _probe_app([])
+    mcp_routes = 0
+    for route in _routes(target):
+        if route.path == "/other/mcp-user":
+            continue
+        uses_mcp_user = get_mcp_user in _dependency_calls(route.dependant)
+        is_mcp = isinstance(route.original_route, McpRoute)
+        assert uses_mcp_user == is_mcp, route.path
+        mcp_routes += is_mcp
+    if application == "probe":
+        assert mcp_routes == 6

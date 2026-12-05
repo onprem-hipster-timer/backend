@@ -1,9 +1,10 @@
 """
 MCP 토큰 인증과 scope 확인
 
-MCP 경로는 MCP_ROUTE_PREFIX 아래에 선언한 경로다. aud에 MCP_AUDIENCE가 있는 토큰(MCP 토큰)은 MCP 경로에서만 받고,
-그 밖의 경로는 OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
+MCP 경로는 McpRoute로 만든 경로다 (APIRouter(route_class=McpRoute)). aud에 MCP_AUDIENCE가 있는 토큰(MCP 토큰)은
+MCP 경로에서만 받고, 그 밖의 경로는 OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 
+- McpRoute: 모든 경로가 get_mcp_user를 거친다 (경로 함수가 사용자를 받으려면 Depends(get_mcp_user)를 함께 쓴다. 검증은 한 번)
 - get_mcp_user: MCP 경로의 인증 의존성. MCP 토큰을 검증하고 회원(ensure_member)과 읽기 scope를 확인한다
 - require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. MCP 경로면 쓰기 scope까지 확인한다
 - MCP_AUDIENCE가 비어 있으면 MCP 경로는 404
@@ -18,6 +19,7 @@ scope가 모자라면 403과 WWW-Authenticate: Bearer error="insufficient_scope"
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
+from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import HTTPConnection
 
@@ -25,14 +27,9 @@ import app.core.config as app_config
 from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
 
-# 이 경로 아래에 선언한 경로가 MCP 경로다
-MCP_ROUTE_PREFIX = "/mcp"
-
-
 def is_mcp_route(connection: HTTPConnection) -> bool:
-    """요청이 맞은 경로가 MCP_ROUTE_PREFIX 아래에 선언된 경로면 True"""
-    path = getattr(connection.scope.get("route"), "path", "")
-    return path == MCP_ROUTE_PREFIX or path.startswith(MCP_ROUTE_PREFIX + "/")
+    """요청이 맞은 경로가 McpRoute면 True"""
+    return isinstance(connection.scope.get("route"), McpRoute)
 
 
 def token_scopes(claims: dict[str, Any]) -> frozenset[str]:
@@ -104,7 +101,7 @@ async def get_mcp_user(
     MCP 경로가 아닌 곳에서 쓰면 RuntimeError (MCP 토큰은 MCP 경로에서만 받는다)
     """
     if not is_mcp_route(connection):
-        raise RuntimeError(f"get_mcp_user는 {MCP_ROUTE_PREFIX} 아래 경로에서만 쓴다")
+        raise RuntimeError("get_mcp_user는 McpRoute 경로에서만 쓴다")
     return await _authenticate(connection, credentials)
 
 
@@ -120,3 +117,10 @@ async def require_mcp_write_scope(connection: HTTPConnection) -> None:
     settings = app_config.settings
     if settings.OIDC_ENABLED and settings.MCP_WRITE_SCOPE not in token_scopes(user.raw_claims):
         raise _insufficient_scope(settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE)
+
+
+class McpRoute(APIRoute):
+    """MCP 경로. 경로의 의존성 맨 앞에 get_mcp_user를 넣는다"""
+
+    def __init__(self, path: str, endpoint, *, dependencies=None, **kwargs) -> None:
+        super().__init__(path, endpoint, dependencies=[Depends(get_mcp_user), *(dependencies or [])], **kwargs)
