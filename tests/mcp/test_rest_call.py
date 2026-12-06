@@ -123,6 +123,31 @@ def test_없는_리소스는_REST와_같은_상태와_내용이다(mcp, client, 
     assert mcp.error("get_todo", {"todo_id": missing}) == {"status_code": 404, "detail": expected.json()["message"]}
 
 
+def test_도구의_REST_요청은_바깥_요청의_헤더와_클라이언트_주소를_쓰고_토큰과_본문_헤더는_넘기지_않는다(
+        mcp, client, extra_tool, extra_route,
+):
+    seen = {}
+
+    def echo(request: Request):
+        seen.update(headers=request.headers.raw, client=request.client, path=request.scope["path"])
+        return {}
+
+    extra_route("/v1/test-only/echo", echo)
+    extra_tool("echo", arguments={}, method="GET", path="/v1/test-only/echo")
+    mcp.ok("echo")
+
+    sent = {name.lower().encode(): value.encode() for name, value in mcp.headers.items()}
+    assert b"authorization" in sent
+    names = [name for name, _ in seen["headers"]]
+    assert b"authorization" not in names
+    assert names.count(b"content-length") == 1 and dict(seen["headers"])[b"content-length"] == b"0"
+    assert b"content-type" not in names
+    assert b"user-agent" in names and dict(seen["headers"])[b"user-agent"] == b"testclient"
+    assert b"mcp-method" in names
+    assert seen["client"] == ("testclient", 50000)
+    assert seen["path"] == "/v1/test-only/echo"
+
+
 def test_REST가_처리하지_못한_예외는_REST와_같은_500_오류_결과다(mcp, client, tokens, extra_tool, extra_route):
     def broken():
         raise RuntimeError("시험용 오류")
