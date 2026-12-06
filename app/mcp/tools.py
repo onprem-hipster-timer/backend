@@ -6,6 +6,7 @@ MCP 도구 (일정·할 일)
 인증, 계정 확인, 세션, 쓰기 scope 확인, 입력 검증, 예외 처리, 요청 한도는 REST 경로의 것 그대로다.
 
 - 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py)
+- 요청은 /mcp 요청을 받은 앱(요청 상태 MCP_APP, app/mcp/server.py가 넣는다)에 넘긴다
 - GET 경로의 도구는 읽기 도구다. 읽기 세션을 받고(app/db/session.py) 도구 목록의 readOnlyHint가 true다.
   그 밖의 도구는 쓰기 도구이고, /mcp가 도구를 실행하기 전에 읽기·쓰기 scope를 확인한다 (app/mcp/server.py)
 - 경로의 자리에 넣는 인자는 퍼센트 인코딩해 그 자리 하나에만 들어간다
@@ -26,6 +27,7 @@ from starlette.requests import HTTPConnection
 from starlette.types import Message
 
 from app.core.auth.mcp import MCP_TOOL_USER
+from app.core.auth.model import CurrentUser
 from app.mcp.schema.dto import (
     CreateScheduleArgs,
     CreateTodoArgs,
@@ -44,6 +46,9 @@ from app.mcp.schema.dto import (
 # REST 요청에 넘기지 않는 /mcp 요청의 헤더. 사용자는 요청 상태로 넘기고 본문은 새로 만든다
 _DROPPED_HEADERS = frozenset({b"authorization", b"content-type", b"content-length", b"transfer-encoding"})
 
+# /mcp 요청을 받은 앱을 담는 요청 상태의 키
+MCP_APP = "mcp_app"
+
 
 # ============ 실행 ============
 
@@ -59,7 +64,7 @@ def _error(status_code: int, detail: Any) -> CallToolResult:
     return CallToolResult(content=[TextContent(text=json.dumps(data, ensure_ascii=False))], is_error=True)
 
 
-async def _send(connection: HTTPConnection, entry: McpTool, args: BaseModel) -> tuple[int, bytes]:
+async def _send(connection: HTTPConnection, user: CurrentUser, entry: McpTool, args: BaseModel) -> tuple[int, bytes]:
     """도구의 REST 요청을 앱에 넘기고 응답의 상태 코드와 본문을 돌려준다"""
     path, query, body = entry.request(args)
     headers = [(name, value) for name, value in connection.scope["headers"] if name not in _DROPPED_HEADERS]
@@ -79,7 +84,7 @@ async def _send(connection: HTTPConnection, entry: McpTool, args: BaseModel) -> 
         "raw_path": path.encode(),
         "query_string": query.encode(),
         "headers": headers,
-        "state": {MCP_TOOL_USER: connection.state.mcp_user},
+        "state": {MCP_TOOL_USER: user},
     }
     received = False
 
@@ -101,7 +106,7 @@ async def _send(connection: HTTPConnection, entry: McpTool, args: BaseModel) -> 
             chunks.append(message.get("body", b""))
 
     try:
-        await connection.app(scope, receive, send)
+        await connection.scope["state"][MCP_APP](scope, receive, send)
     except Exception:
         # 오류 처리기가 500 응답을 보낸 뒤 다시 던진 예외다. 그 응답으로 답한다 (예외는 오류 처리기가 기록했다)
         if not start:
@@ -109,8 +114,10 @@ async def _send(connection: HTTPConnection, entry: McpTool, args: BaseModel) -> 
     return start["status"], b"".join(chunks)
 
 
-async def call_tool(name: str, arguments: dict[str, Any] | None, connection: HTTPConnection) -> CallToolResult:
-    """도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
+async def call_tool(
+        name: str, arguments: dict[str, Any] | None, connection: HTTPConnection, user: CurrentUser,
+) -> CallToolResult:
+    """user로 도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
     인자 검증 → REST 요청 → 결과 모양. 인자가 틀리면 REST 요청을 만들지 않는다
     """
@@ -122,7 +129,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None, connection: HTT
     except ValidationError as e:
         return _error(422, json.loads(e.json(include_url=False)))
 
-    status_code, content = await _send(connection, entry, args)
+    status_code, content = await _send(connection, user, entry, args)
     try:
         data = json.loads(content)
     except ValueError:

@@ -3,6 +3,7 @@
 실제 앱(app.main)에 ES256 토큰으로 요청한다. MCP 토큰은 인증 서버가 MCP 클라이언트에 주는 모양(aud 목록, scp 목록)이다.
 """
 import itertools
+from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +17,10 @@ READ = "mcp:read"
 WRITE = "mcp:write"
 METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource"
 WRITE_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
-READ_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{METADATA}"'
+# 읽기 scope가 없을 때 SDK의 답
+READ_CHALLENGE = (
+    f'Bearer error="insufficient_scope", error_description="Required scope: mcp:read", resource_metadata="{METADATA}"'
+)
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -47,7 +51,13 @@ def tokens():
 
 
 @pytest.fixture
-def mcp_on(monkeypatch, db, tokens):
+def mcp_resource():
+    """MCP_RESOURCE. 시험이 같은 이름으로 parametrize하면 그 값으로 MCP 서버를 띄운다"""
+    return MCP_RESOURCE
+
+
+@pytest.fixture
+def mcp_on(monkeypatch, db, tokens, mcp_resource):
     """OIDC 토큰 검증과 MCP_RESOURCE를 켠다. 설정을 바꾸는 함수를 돌려준다"""
     def set_setting(name, value):
         for obj in _settings_objects():
@@ -56,7 +66,7 @@ def mcp_on(monkeypatch, db, tokens):
     set_setting("OIDC_ENABLED", True)
     set_setting("OIDC_ISSUER_URL", ISSUER)
     set_setting("OIDC_AUDIENCE", AUDIENCE)
-    set_setting("MCP_RESOURCE", MCP_RESOURCE)
+    set_setting("MCP_RESOURCE", mcp_resource)
     set_setting("RATE_LIMIT_ENABLED", False)
 
     async def get_jwks():
@@ -133,11 +143,24 @@ class Mcp:
         return json.loads(result["content"][0]["text"])
 
 
-@pytest.fixture
-def client(mcp_on):
-    from app.main import app
+@contextmanager
+def started(monkeypatch):
+    """MCP 서버를 돌린 앱의 시험 클라이언트. 앱의 lifespan 가운데 MCP 서버(app/mcp/server.py run)만 돌린다
 
-    return TestClient(app, raise_server_exceptions=False)
+    MCP 서버는 기동할 때의 설정(MCP_RESOURCE, scope 이름, OIDC_ENABLED)으로 만들므로 그 설정은 기동 전에 바꾼다
+    """
+    from app.main import app
+    from app.mcp import server
+
+    monkeypatch.setattr(app.router, "lifespan_context", lambda _: server.run())
+    with TestClient(app, raise_server_exceptions=False) as client:
+        yield client
+
+
+@pytest.fixture
+def client(mcp_on, monkeypatch):
+    with started(monkeypatch) as client:
+        yield client
 
 
 @pytest.fixture

@@ -147,6 +147,44 @@ def test_큰_본문의_쓰기_도구_호출은_413이다(client, read_headers, t
     assert _post(client, read_headers, json.dumps(body)).status_code == 413
 
 
+@pytest.mark.asyncio
+async def test_나눠_온_본문은_모아서_가리고_받은_순서대로_SDK에_넘긴다():
+    from app.mcp.server import _read_body, calls_write_tool
+
+    sent = [
+        {"type": "http.request", "body": b'{"jsonrpc":"2.0","id":1,"method":"tools/call",', "more_body": True},
+        {"type": "http.request", "body": b'"params":{"name":"delete_todo"}}', "more_body": False},
+        {"type": "http.disconnect"},
+    ]
+    pending = iter(sent)
+
+    async def receive():
+        return next(pending)
+
+    body, replay = await _read_body(receive)
+    assert calls_write_tool(body)
+    assert [await replay() for _ in sent] == sent
+
+
+@pytest.mark.asyncio
+async def test_상한을_넘는_본문은_가리지_않고_받은_것을_그대로_넘긴다():
+    from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
+
+    from app.mcp.server import _read_body
+
+    half = b"a" * (DEFAULT_MAX_REQUEST_BODY_SIZE // 2 + 1)
+    sent = [{"type": "http.request", "body": half, "more_body": True} for _ in range(3)]
+    sent[-1]["more_body"] = False
+    pending = iter(sent)
+
+    async def receive():
+        return next(pending)
+
+    body, replay = await _read_body(receive)
+    assert body is None
+    assert [await replay() for _ in sent] == sent
+
+
 # ============ scope와 aud ============
 
 @pytest.mark.parametrize(

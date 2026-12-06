@@ -6,6 +6,7 @@
 - 다른 사람의 일정·할 일은 없는 것과 같은 오류다. 공유받은 것은 볼 수만 있다
 - 읽기 도구는 읽기 세션(PostgreSQL에서 READ ONLY)만 열고 DB를 바꾸는 문을 실행하지 않는다. 쓰기 도구는 쓰기 세션으로만 바꾼다
 """
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime
@@ -17,6 +18,7 @@ from sqlmodel import Session, select
 from app.mcp.schema.dto import McpTool
 from app.mcp.tools import TOOLS
 from app.models.todo import Todo
+from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
 
 START = "2024-01-01T10:00:00Z"
@@ -112,15 +114,45 @@ def test_앱_토큰은_401이다(client, tokens):
     assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
 
 
-def test_게스트의_MCP_토큰은_403이다(client, tokens, db_sessions):
+def test_게스트의_MCP_토큰은_401이다(client, tokens, db_sessions):
     r = Mcp(client, mcp_token(tokens, READ, WRITE, sub="guest-1", schema_id="guest")).call("list_todos")
-    assert r.status_code == 403
+    assert r.status_code == 401
+    assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
     assert db_sessions.opened == []
 
 
 def test_schema_id가_없는_MCP_토큰은_401이다(client, tokens):
     token = tokens.make("member-1", None, aud=["https://mcp.example.com"], scp=[READ, WRITE])
     assert Mcp(client, {"Authorization": f"Bearer {token}"}).call("list_todos").status_code == 401
+
+
+@pytest.mark.parametrize("authorization", ["Bearer not-a-jwt", "Basic dXNlcjpwYXNz", "Bearer"])
+def test_토큰_모양이_아닌_Authorization은_401이다(client, authorization):
+    assert Mcp(client, {"Authorization": authorization}).call("list_todos").status_code == 401
+
+
+def test_만료된_MCP_토큰은_401이다(client, tokens):
+    now = int(time.time())
+    headers = mcp_token(tokens, READ, WRITE, iat=now - 600, nbf=now - 600, exp=now - 60)
+    r = Mcp(client, headers).call("list_todos")
+    assert r.status_code == 401
+    assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
+
+
+def test_다른_키로_서명한_MCP_토큰은_401이다(client):
+    assert Mcp(client, mcp_token(Tokens(), READ, WRITE)).call("list_todos").status_code == 401
+
+
+def test_서명_키를_받지_못하면_401이_아니라_500이다(client, tokens, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.core.auth import oidc_client
+
+    async def unavailable():
+        raise HTTPException(status_code=503, detail="JWKS unavailable")
+
+    monkeypatch.setattr(oidc_client, "get_jwks", unavailable)
+    assert Mcp(client, mcp_token(tokens, READ, WRITE)).call("list_todos").status_code == 500
 
 
 def test_aud에_다른_서버가_있어도_MCP_resource가_없으면_401이다(client, tokens):
@@ -398,12 +430,9 @@ def test_읽기_세션으로_바꾼_것은_남지_않는다(mcp, items, db, muta
 
 
 def test_쓰기_도구를_가리지_못해도_쓰기_세션이_쓰기_scope를_확인한다(reader, items, db, monkeypatch):
-    from app.mcp.server import McpServerRoute
+    import app.mcp.server as server
 
-    async def never(self, connection):
-        return False
-
-    monkeypatch.setattr(McpServerRoute, "writes", never)
+    monkeypatch.setattr(server, "calls_write_tool", lambda body: False)
     refused = reader.error("delete_todo", {"todo_id": items["todo"]})
     assert refused == {"status_code": 403, "detail": "Insufficient scope"}
     with Session(db) as session:

@@ -151,7 +151,9 @@ async def lifespan(app: FastAPI):
         raise
 
     # ============ APP 실행 중... ============
-    yield
+    # MCP 서버의 SDK 앱과 세션 관리자 (app/mcp/server.py)
+    async with mcp_server.run():
+        yield
 
     # ============ SHUTDOWN ============
     logger.info("🛑 Shutting down FastAPI application")

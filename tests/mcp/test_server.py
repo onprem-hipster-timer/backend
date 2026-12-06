@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from tests.mcp.conftest import ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MODERN, READ, WRITE, Mcp, mcp_token
+from tests.mcp.conftest import ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MODERN, READ, WRITE, Mcp, mcp_token, started
 
 
 def _raw(client, body: bytes | str, headers: dict, version: str = MODERN):
@@ -153,7 +153,15 @@ def test_POST가_아니면_인증보다_먼저_405다(client, method, no_db):
 def test_토큰이_없으면_DB에_닿지_않고_401이다(client, no_db):
     r = _raw(client, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), {})
     assert r.status_code == 401
-    assert r.headers["WWW-Authenticate"] == f'Bearer scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
+    assert r.headers["WWW-Authenticate"] == (
+        f'Bearer error="invalid_token", error_description="Authentication required", resource_metadata="{METADATA}"'
+    )
+
+
+def test_요청의_Host가_무엇이든_받는다(mcp):
+    """앞단을 거친 요청의 Host는 backend의 주소다. Host로 거절하지 않는다"""
+    assert mcp.post("tools/list", headers={"Host": "api-abc123-an.a.run.app"}).status_code == 200
+    assert mcp.post("tools/list", headers={"Host": "internal.example.net:8443"}).status_code == 200
 
 
 def test_목록과_핸드셰이크는_DB에_닿지_않는다(mcp, client, no_db):
@@ -245,16 +253,41 @@ def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
 
 
 @pytest.mark.parametrize(
-    ("resource", "url"),
+    ("mcp_resource", "url"),
     [
         ("https://mcp.example.com", "https://mcp.example.com/.well-known/oauth-protected-resource"),
         ("https://api.example.com/mcp", "https://api.example.com/.well-known/oauth-protected-resource/mcp"),
     ],
 )
-def test_401의_resource_metadata는_MCP_resource에서_만들고_요청의_Host를_따르지_않는다(client, mcp_on, resource, url):
-    mcp_on("MCP_RESOURCE", resource)
+def test_401의_resource_metadata는_MCP_resource에서_만들고_요청의_Host를_따르지_않는다(client, url):
     r = _raw(client, "{}", {"Host": "internal.example.net"})
-    assert r.headers["WWW-Authenticate"] == f'Bearer scope="mcp:read mcp:write", resource_metadata="{url}"'
+    assert r.headers["WWW-Authenticate"].endswith(f'resource_metadata="{url}"')
+
+
+# ============ 기동할 때의 설정 ============
+
+def test_읽기_scope_이름은_기동할_때의_설정을_따른다(mcp_on, monkeypatch, tokens):
+    mcp_on("MCP_READ_SCOPE", "calendar.read")
+    mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    with started(monkeypatch) as client:
+        r = Mcp(client, mcp_token(tokens, READ, WRITE)).post("tools/list")
+        assert r.status_code == 403
+        assert 'error_description="Required scope: calendar.read"' in r.headers["WWW-Authenticate"]
+        assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
+
+
+def test_OIDC를_끄면_토큰_없이_mock_사용자로_도구를_부른다(mcp_on, monkeypatch):
+    mcp_on("OIDC_ENABLED", False)
+    with started(monkeypatch) as client:
+        created = Mcp(client, {}).ok("create_todo", {"todo": {"title": "개발"}})
+    assert created["owner_id"] == "test-user-id"
+
+
+def test_MCP를_끈_채_기동하면_나중에_켜도_404다(mcp_on, monkeypatch, tokens):
+    mcp_on("MCP_RESOURCE", "")
+    with started(monkeypatch) as client:
+        mcp_on("MCP_RESOURCE", MCP_RESOURCE)
+        assert Mcp(client, mcp_token(tokens, READ, WRITE)).post("tools/list").status_code == 404
 
 
 # ============ 기능 꺼짐 ============

@@ -154,10 +154,10 @@ def get_db() -> Generator[Session, None, None]:
 
 
 async def require_write_permission(connection: HTTPConnection) -> None:
-    """쓰기 세션을 내주기 전의 권한 확인. MCP 경로와 GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 토큰만 통과한다
+    """쓰기 세션을 내주기 전의 권한 확인. GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 토큰의 사용자만 통과한다
     (app/core/auth/mcp.py)
 
-    테스트: tests/core/test_auth_mcp.py
+    테스트: tests/core/test_auth_mcp.py, tests/mcp/test_permissions.py
     """
     # 지연 import: app.core.auth.dependencies가 이 모듈을 import하므로 순환 회피
     from app.core.auth.mcp import require_mcp_write_scope

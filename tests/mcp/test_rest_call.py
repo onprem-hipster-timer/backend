@@ -60,7 +60,7 @@ def test_도구_호출의_토큰은_mcp에서만_검증한다(mcp, monkeypatch):
 
     monkeypatch.setattr(oidc_client, "verify_token", counting)
     mcp.ok("create_todo", {"todo": {"title": "한 번"}})
-    # /mcp의 AuthMiddleware 한 번, get_mcp_user 한 번
+    # /mcp의 AuthMiddleware 한 번, SDK 인증(McpTokenVerifier) 한 번
     assert calls == [AudiencePolicy(required=MCP_RESOURCE)] * 2
 
 

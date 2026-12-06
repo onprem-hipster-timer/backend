@@ -5,7 +5,7 @@
 RateLimitMiddleware 등 라우팅 전 단계나 Depends에서 중복 검증 없이 재사용하기 위함.
 실제 401 게이트는 get_current_user 의존성이 담당한다.
 MCP 서버 경로(MCP_PATH)는 MCP_RESOURCE로 검증한다 (그 경로의 요청 한도를 MCP 토큰의 사용자로 센다).
-MCP 경로의 인증은 get_mcp_user가 따로 한다.
+MCP 경로의 인증은 MCP SDK가 McpTokenVerifier로 따로 한다 (app/mcp/server.py).
 MCP 도구 호출(app/mcp/tools.py가 앱에 넘긴 요청)은 토큰을 다시 검증하지 않고 /mcp에서 검증한 사용자를 쓴다.
 """
 from fastapi import Request, Response
