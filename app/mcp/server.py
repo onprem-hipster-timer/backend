@@ -14,13 +14,14 @@ SDK 앱은 stateless·JSON 응답이라 요청 사이에 남기는 상태가 없
 - Origin 헤더가 있고 CORS_ALLOWED_ORIGINS에 없으면 403. 앞단을 거친 요청의 Host는 설정에서 알 수 없어 SDK의 Host·Origin 확인은 끈다
 - 토큰 (authenticate_mcp, app/core/auth/mcp.py). 없으면 401, 검증하지 못하면 401 invalid_token, 게스트는 403.
   OIDC_ENABLED=false면 mock 사용자
-- scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기·쓰기 scope를 함께 요구한다
+- scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기·쓰기 scope를 함께 요구한다.
+  쓰기 도구 호출인지는 2026-07-28 요청은 Mcp-Method·Mcp-Name 헤더로(SDK가 본문과 다르면 400으로 거절한다),
+  그 전 판 요청은 본문으로 가린다
 도구는 여기서 정한 사용자로 실행한다.
 도구 정의(tools/list)는 /mcp 요청을 받은 앱(요청 상태 MCP_APP)의 OpenAPI 문서로 만든다.
 
 테스트: tests/mcp/
 """
-import json
 from contextlib import asynccontextmanager
 from functools import cache
 
@@ -29,7 +30,10 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, TransportSecuritySettings
+from mcp.shared.inbound import MCP_METHOD_HEADER, MCP_NAME_HEADER, decode_header_value
 from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, Tool
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
+from starlette.datastructures import Headers
 from starlette.requests import HTTPConnection, Request
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -101,24 +105,41 @@ def _sdk_app() -> ASGIApp:
 
 # ============ 쓰기 도구 가리기 ============
 
-def calls_write_tool(body: bytes) -> bool:
-    """본문이 쓰기 도구를 부르는 tools/call이면 True
+def _is_write_tool(name: object) -> bool:
+    entry = TOOLS.get(name) if isinstance(name, str) else None
+    return entry is not None and entry.writes
 
-    SDK는 판에 따라 json.loads와 pydantic_core.from_json으로 본문을 읽는다. 둘 중 하나로라도 쓰기 도구 호출이면 True
+
+def _modern(scope: Scope) -> bool:
+    """SDK가 2026-07-28 처리(헤더와 본문을 맞춰 본다)로 보내는 요청이면 True. SDK와 같이 첫 MCP-Protocol-Version 헤더로 가린다
+
+    mcp/server/streamable_http_manager.py의 _handle_request와 같은 판정이다
     """
-    for parse in (json.loads, pydantic_core.from_json):
-        try:
-            message = parse(body)
-        except (ValueError, RecursionError):
-            continue
-        if not isinstance(message, dict) or message.get("method") != "tools/call":
-            continue
-        params = message.get("params")
-        name = params.get("name") if isinstance(params, dict) else None
-        entry = TOOLS.get(name) if isinstance(name, str) else None
-        if entry is not None and entry.writes:
-            return True
-    return False
+    version = next((v.decode("latin-1") for k, v in scope["headers"] if k == b"mcp-protocol-version"), None)
+    return version is not None and version not in HANDSHAKE_PROTOCOL_VERSIONS
+
+
+def calls_write_tool_by_headers(scope: Scope) -> bool:
+    """2026-07-28 요청의 Mcp-Method·Mcp-Name 헤더가 쓰기 도구를 부르는 tools/call이면 True
+
+    SDK는 헤더가 본문과 다르면 실행하지 않는다 (HEADER_MISMATCH). 풀지 못한 Mcp-Name은 None이라 쓰기 도구가 아니다
+    """
+    headers = Headers(scope=scope)
+    return headers.get(MCP_METHOD_HEADER) == "tools/call" and _is_write_tool(
+        decode_header_value(headers.get(MCP_NAME_HEADER))
+    )
+
+
+def calls_write_tool(body: bytes) -> bool:
+    """그 전 판 요청의 본문이 쓰기 도구를 부르는 tools/call이면 True. SDK의 그 전 판 처리와 같이 pydantic_core.from_json으로 읽는다"""
+    try:
+        message = pydantic_core.from_json(body)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(message, dict) or message.get("method") != "tools/call":
+        return False
+    params = message.get("params")
+    return _is_write_tool(params.get("name") if isinstance(params, dict) else None)
 
 
 async def _read_body(receive: Receive) -> tuple[bytes | None, Receive]:
@@ -153,11 +174,14 @@ def _origin_allowed(origin: str) -> bool:
 async def _authorize(scope: Scope, receive: Receive) -> tuple[CurrentUser, Receive]:
     """요청의 사용자와, 본문을 읽었으면 그 본문을 다시 내주는 receive. 인증·scope가 모자라면 HTTPException
 
-    읽기·쓰기 scope가 함께 있으면 본문을 읽지 않는다. 상한을 넘는 본문은 쓰기 도구 호출로 가리지 않는다 (SDK가 413으로 답한다)
+    읽기·쓰기 scope가 함께 있으면 쓰기 도구 호출인지 보지 않는다. 2026-07-28 요청은 헤더로, 그 전 판 요청은 본문으로 가린다.
+    상한을 넘는 본문은 쓰기 도구 호출로 가리지 않는다 (SDK가 413으로 답한다)
     """
     user = await authenticate_mcp(HTTPConnection(scope))
     writes = False
-    if lacks_mcp_write_scopes(user):
+    if lacks_mcp_write_scopes(user) and _modern(scope):
+        writes = calls_write_tool_by_headers(scope)
+    elif lacks_mcp_write_scopes(user):
         body, receive = await _read_body(receive)
         writes = body is not None and calls_write_tool(body)
     require_mcp_scopes(user, writes)

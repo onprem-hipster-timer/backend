@@ -473,7 +473,8 @@ def test_읽기_세션으로_바꾼_것은_남지_않는다(mcp, items, db, muta
 def test_쓰기_도구를_가리지_못해도_쓰기_세션이_쓰기_scope를_확인한다(reader, items, db, monkeypatch):
     import app.mcp.server as server
 
-    monkeypatch.setattr(server, "calls_write_tool", lambda body: False)
+    # reader는 2026-07-28 요청이라 /mcp는 헤더로 쓰기 도구 호출을 가린다
+    monkeypatch.setattr(server, "calls_write_tool_by_headers", lambda scope: False)
     refused = reader.error("delete_todo", {"todo_id": items["todo"]})
     assert refused == {"status_code": 403, "detail": "Insufficient scope"}
     with Session(db) as session:

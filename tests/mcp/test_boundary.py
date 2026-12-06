@@ -2,6 +2,7 @@
 
 본문을 어떻게 적든 읽기 scope만 있는 토큰으로는 할 일이 지워지지 않고, 쓰기 도구는 호출한 사람의 것만 바꾼다.
 """
+import base64
 import json
 import uuid
 
@@ -66,16 +67,24 @@ def test_같은_메서드_키가_두_번_있어도_마지막_메서드로_가린
     assert r.status_code == 403
 
 
-def test_Mcp_Name_헤더가_읽기_도구여도_본문의_쓰기_도구로_가린다(client, read_headers, todo_id, kept):
+def test_Mcp_Name_헤더가_읽기_도구인데_본문이_쓰기_도구면_헤더_불일치로_거절한다(client, read_headers, todo_id, kept):
     r = _post(client, read_headers, json.dumps(_call_body("delete_todo", todo_id)),
               extra={"Mcp-Method": "tools/call", "Mcp-Name": "get_todo"})
-    assert r.status_code == 403
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == -32020
 
 
 def test_그_전_판_요청은_Mcp_Name_헤더가_읽기_도구여도_본문의_쓰기_도구로_가린다(client, read_headers, todo_id, kept):
     body = _call_body("delete_todo", todo_id)
     body["params"].pop("_meta")
     r = _post(client, read_headers, json.dumps(body), LEGACY, extra={"Mcp-Method": "tools/call", "Mcp-Name": "get_todo"})
+    assert r.status_code == 403
+
+
+def test_base64로_적은_Mcp_Name_헤더도_풀어서_가린다(client, read_headers, todo_id, kept):
+    name = "=?base64?" + base64.b64encode(b"delete_todo").decode() + "?="
+    r = _post(client, read_headers, json.dumps(_call_body("delete_todo", todo_id)),
+              extra={"Mcp-Method": "tools/call", "Mcp-Name": name})
     assert r.status_code == 403
 
 
@@ -128,8 +137,8 @@ def test_id_없는_tools_call은_알림이라_실행하지_않는다(client, wri
     assert r.status_code == 202
 
 
-def test_id_없는_쓰기_도구_호출도_읽기_scope만_있으면_403이다(client, read_headers, todo_id, kept):
-    assert _post(client, read_headers, json.dumps(_call_body("delete_todo", todo_id, request_id=None))).status_code == 403
+def test_id_없는_쓰기_도구_호출은_읽기_scope만_있어도_알림으로_받고_실행하지_않는다(client, read_headers, todo_id, kept):
+    assert _post(client, read_headers, json.dumps(_call_body("delete_todo", todo_id, request_id=None))).status_code == 202
 
 
 def test_본문의_판이_헤더와_다르면_실행하지_않는다(client, write_headers, todo_id, kept):
