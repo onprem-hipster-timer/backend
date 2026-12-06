@@ -24,8 +24,15 @@ from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import HTTPConnection
 
 import app.core.config as app_config
+from app.core.auth.audience import AudiencePolicy
 from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
+
+
+def mcp_audience_policy(settings: Any) -> AudiencePolicy:
+    """MCP 토큰의 규칙. aud에 MCP_AUDIENCE가 있어야 한다"""
+    return AudiencePolicy(required=settings.MCP_AUDIENCE)
+
 
 def is_mcp_route(connection: HTTPConnection) -> bool:
     """요청이 맞은 경로가 McpRoute면 True"""
@@ -75,7 +82,7 @@ async def _authenticate(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         try:
-            user = await verify_access_token(credentials.credentials, settings.MCP_AUDIENCE)
+            user = await verify_access_token(credentials.credentials, mcp_audience_policy(settings))
         except HTTPException as e:
             if e.status_code == status.HTTP_401_UNAUTHORIZED:
                 e.headers = {"WWW-Authenticate": 'Bearer error="invalid_token"'}

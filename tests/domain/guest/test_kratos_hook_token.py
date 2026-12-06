@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from joserfc import jwt
 
 from app.core.auth import AuthMiddleware
+from app.core.auth.audience import ANY_AUDIENCE
 from tests.domain.guest.conftest import AUDIENCE, HOOK_AUDIENCE, HOOK_SUBJECT, ISSUER, Tokens, _settings_objects
 
 LOGIN = "/internal/kratos/hooks/login"
@@ -162,11 +163,11 @@ def test_게스트를_끄면_맞는_훅_토큰이어도_토큰을_보지_않고_
     audiences = []
     original = oidc_client.verify_token
 
-    async def recording(token, audience=None):
-        audiences.append(audience)
-        return await original(token, audience=audience)
+    async def recording(token, policy=None):
+        audiences.append(policy)
+        return await original(token, policy)
 
     monkeypatch.setattr(oidc_client, "verify_token", recording)
     assert guest_client.post(path, json=NON_GUEST, headers=tokens.hook()).status_code == 404
-    # 인증 미들웨어의 회원 토큰 확인(audience 없음) 밖에 훅 토큰 확인(audience="")은 하지 않는다
-    assert "" not in audiences
+    # 인증 미들웨어의 회원 토큰 확인(규칙 없음) 밖에 훅 토큰 확인(ANY_AUDIENCE)은 하지 않는다
+    assert ANY_AUDIENCE not in audiences

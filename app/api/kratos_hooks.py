@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import app.core.config as app_config
+from app.core.auth.audience import ANY_AUDIENCE
 from app.core.auth.client import oidc_client, token_audiences
 from app.domain.guest import service
 
@@ -51,7 +52,7 @@ async def _authorize(authorization: str | None) -> None:
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    claims = await oidc_client.verify_token(token, audience="")
+    claims = await oidc_client.verify_token(token, ANY_AUDIENCE)
     if (
             settings.KRATOS_HOOK_JWT_AUDIENCE not in token_audiences(claims)
             or claims.get("sub") not in settings.kratos_hook_jwt_subjects

@@ -5,6 +5,7 @@ joserfc 기반 OIDC discovery 및 JWT Access Token 검증. 모든 API 엔드포�
 CurrentUser 컨텍스트를 제공한다. 책임별로 분리:
 
 - model:        CurrentUser (인증 주체 모델)
+- audience:     AudiencePolicy (토큰 aud 규칙) / app_audience_policy (앱 토큰의 규칙)
 - client:       OIDCClient / oidc_client (discovery·JWKS·토큰 검증)
 - dependencies: get_current_user / get_optional_current_user / get_current_user_synced,
                 ensure_member (게스트 토큰 거부) / require_schema_id (schema_id 클레임 필수) /

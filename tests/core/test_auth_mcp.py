@@ -15,6 +15,7 @@ from sqlmodel import Session, SQLModel
 
 import app.core.config as app_config
 from app.core.auth import AuthMiddleware, oidc_client
+from app.core.auth.audience import AudiencePolicy
 from app.core.auth.mcp import McpRoute, get_mcp_user, is_mcp_route, token_scopes
 from app.db.session import CommittingSession, get_db, get_db_transactional
 from tests.domain.guest.conftest import AUDIENCE, HOOK_AUDIENCE, ISSUER, Tokens, _settings_objects
@@ -429,14 +430,14 @@ def test_한_요청에서_MCP_토큰은_한_번만_검증한다(probe, tokens, m
     calls = []
     original = oidc_client.verify_token
 
-    async def counting(token, audience=None):
-        calls.append(audience)
-        return await original(token, audience)
+    async def counting(token, policy=None):
+        calls.append(policy)
+        return await original(token, policy)
 
     monkeypatch.setattr(oidc_client, "verify_token", counting)
     assert probe.post("/mcp/session-first", headers=mcp_token(tokens, READ, WRITE)).status_code == 200
     # AuthMiddleware의 기본 audience 검증 한 번, MCP audience 검증 한 번
-    assert calls == [None, MCP_AUDIENCE]
+    assert calls == [None, AudiencePolicy(required=MCP_AUDIENCE)]
 
 
 # ============ 앱의 모든 경로 ============
