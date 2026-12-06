@@ -7,7 +7,8 @@ MCP 도구의 정의(McpTool)와 실행(call_tool)
 
 - 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py)
 - 요청은 /mcp 요청을 받은 앱(요청 상태 MCP_APP, app/mcp/server.py가 넣는다)에 넘긴다
-- 경로의 자리에 넣는 인자는 퍼센트 인코딩해 그 자리 하나에만 들어간다
+- REST 요청은 httpx의 ASGITransport로 앱에 넘긴다. 바깥 요청의 헤더(인증·본문 헤더 빼고)와 클라이언트 주소를 그대로 쓴다
+- 경로의 자리에 넣는 인자는 퍼센트 인코딩해 그 자리 하나에만 들어간다 (요청의 path도 인코딩한 그대로다)
 - 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서(app.openapi())의 그 경로에서 가져온다.
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 도구 정의를 만들 때 실패한다
 - inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
@@ -23,12 +24,12 @@ from collections.abc import Callable, Mapping
 from typing import Any
 from urllib.parse import quote, urlencode
 
-import anyio
+import httpx
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.requests import HTTPConnection
-from starlette.types import Message
+from starlette.types import Receive, Scope, Send
 
 from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
@@ -173,47 +174,23 @@ async def _send(
     if body is not None:
         headers.append((b"content-type", b"application/json"))
     headers.append((b"content-length", str(len(body or b"")).encode()))
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": connection.scope.get("http_version", "1.1"),
-        "method": entry.method,
-        "scheme": connection.scope.get("scheme", "http"),
-        "server": connection.scope.get("server"),
-        "client": connection.scope.get("client"),
-        "root_path": "",
-        "path": path,
-        "raw_path": path.encode(),
-        "query_string": query.encode(),
-        "headers": headers,
-        "state": {MCP_TOOL_USER: user},
-    }
-    received = False
+    app = connection.scope["state"][MCP_APP]
 
-    async def receive() -> Message:
-        nonlocal received
-        if not received:
-            received = True
-            return {"type": "http.request", "body": body or b"", "more_body": False}
-        # 본문 뒤로는 연결이 열려 있는 것처럼 기다린다
-        await anyio.sleep_forever()
+    async def with_user(scope: Scope, receive: Receive, send: Send) -> None:
+        scope["state"] = {MCP_TOOL_USER: user}
+        # 라우팅은 퍼센트 인코딩한 경로로 한다. 경로 자리의 인자에 든 /가 다른 자리로 넘어가지 않는다
+        scope["path"] = scope["raw_path"].decode()
+        await app(scope, receive, send)
 
-    start: dict = {}
-    chunks: list[bytes] = []
-
-    async def send(message: Message) -> None:
-        if message["type"] == "http.response.start":
-            start.update(message)
-        elif message["type"] == "http.response.body":
-            chunks.append(message.get("body", b""))
-
-    try:
-        await connection.scope["state"][MCP_APP](scope, receive, send)
-    except Exception:
-        # 오류 처리기가 500 응답을 보낸 뒤 다시 던진 예외다. 그 응답으로 답한다 (예외는 오류 처리기가 기록했다)
-        if not start:
-            raise
-    return start["status"], b"".join(chunks)
+    # 처리하지 못한 예외는 오류 처리기가 500 응답을 보낸 뒤 다시 던진다. 그 응답으로 답한다 (예외는 오류 처리기가 기록했다)
+    transport = httpx.ASGITransport(with_user, raise_app_exceptions=False, client=connection.scope.get("client"))
+    scheme, server = connection.scope.get("scheme", "http"), connection.scope.get("server")
+    origin = f"{scheme}://{server[0]}:{server[1]}" if server else str(connection.base_url).rstrip("/")
+    # client.send는 클라이언트의 기본 헤더(User-Agent 등)를 더하지 않는다
+    async with httpx.AsyncClient(transport=transport) as client:
+        request = httpx.Request(entry.method, f"{origin}{path}?{query}", headers=headers, content=body)
+        response = await client.send(request)
+    return response.status_code, response.content
 
 
 async def call_tool(
