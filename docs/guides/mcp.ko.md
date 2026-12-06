@@ -97,7 +97,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `update_todo` | 할 일 바꾸기. 완료는 `status`를 `DONE`으로 바꾼다 | 읽기·쓰기 | `PATCH /v1/todos/{id}` |
 | `delete_todo` | 할 일 지우기 | 읽기·쓰기 | `DELETE /v1/todos/{id}` |
 
-도구는 같은 REST 경로와 같은 검증을 거치고 같은 모양으로 답합니다. REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `changes` 인자입니다. 모르는 필드는 REST처럼 무시합니다.
+도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답으로 답합니다. 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다. REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `changes` 인자입니다. 모르는 필드는 REST처럼 무시합니다.
 
 시각은 ISO 8601입니다. 결과의 시각은 UTC이고, `timezone` 인자를 주면 그 시간대로 답합니다.
 
@@ -107,7 +107,9 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 {"items": [], "total": 0, "next_offset": null}
 ```
 
-도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. 바꾸기·지우기 도구는 `destructiveHint`가 `true`입니다.
+`GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. 바꾸기·지우기 도구는 `destructiveHint`가 `true`입니다.
+
+PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ---
 
@@ -122,7 +124,7 @@ WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write",
 
 다른 사람의 일정과 할 일은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있습니다([접근권한](visibility.ko.md)).
 
-계정 확인은 REST와 같습니다. 도구를 실행하기 전에 확인하고, 거절하면 도구 오류로 답합니다.
+계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다.
 
 | 계정 | 도구 오류 |
 |------|-----------|
@@ -138,7 +140,7 @@ MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 �
 
 ## 5. 오류
 
-도구의 오류는 `isError: true`인 결과입니다. 내용은 REST 오류 응답의 상태 코드와 내용입니다.
+도구의 오류는 `isError: true`인 결과입니다. 내용은 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다.
 
 ```json
 {"status_code": 404, "detail": "Todo not found"}
@@ -167,6 +169,8 @@ backend는 요청 사이에 상태를 남기지 않습니다. 세션 id를 만�
 
 `/mcp`는 MCP 토큰의 사용자마다 분당 60개입니다. 토큰이 MCP 토큰이 아니면 IP로 셉니다([Rate Limit 가이드](../development/rate-limit.ko.md)).
 
+도구 호출은 그 도구가 부르는 REST 경로의 한도에도 같은 사용자로 셉니다. 앱과 MCP 클라이언트가 그 한도를 함께 씁니다. 한도를 넘으면 `429` 도구 오류입니다.
+
 ---
 
 ## 8. 테스트
@@ -175,6 +179,7 @@ backend는 요청 사이에 상태를 남기지 않습니다. 세션 id를 만�
 |------|------|
 | `tests/mcp/test_server.py` | 두 판의 요청, 프로토콜 오류, Origin, 메타데이터, 기능 꺼짐 |
 | `tests/mcp/test_tools.py` | 도구의 결과와 입력 검증이 REST와 같은지 |
+| `tests/mcp/test_rest_call.py` | 도구가 부르는 REST 요청의 사용자, REST 오류의 도구 오류 |
 | `tests/mcp/test_permissions.py` | scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류 |
 | `tests/mcp/test_boundary.py` | 본문의 적는 방식과 상관없이 같은 판정 |
 | `tests/mcp/test_rate_limit.py` | 요청 한도 |
