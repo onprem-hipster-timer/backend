@@ -64,8 +64,10 @@ MCP_RESOURCE=https://mcp.example.com
 
 ```http
 HTTP/1.1 401 Unauthorized
-WWW-Authenticate: Bearer error="invalid_token", error_description="Authentication required", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
+
+검증하지 못한 토큰에는 같은 헤더에 `error="invalid_token"`을 더해 답합니다.
 
 메타데이터 문서는 다음과 같습니다. `authorization_servers`는 `OIDC_ISSUER_URL`입니다.
 
@@ -134,7 +136,7 @@ WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write",
 
 MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 쓴 적 없는 회원은 약관에 동의하지 않은 회원이므로, `CONSENT_ENFORCED`이면 앱에서 동의한 뒤에 씁니다.
 
-앱의 토큰(`aud`에 `MCP_RESOURCE`가 없는 토큰)과 게스트 토큰은 `401`입니다.
+앱의 토큰(`aud`에 `MCP_RESOURCE`가 없는 토큰)은 `401`, 게스트 토큰은 `403`입니다.
 
 ---
 
