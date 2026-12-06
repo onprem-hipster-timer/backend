@@ -77,9 +77,9 @@ MCP 클라이언트는 `MCP_RESOURCE` 주소만 알면 됩니다. 인증 서버�
 
 ```mermaid
 sequenceDiagram
+    participant A as 인증 서버
     participant C as MCP 클라이언트
     participant B as backend
-    participant A as 인증 서버
 
     C->>B: POST /mcp (토큰 없음)
     B-->>C: 401, 메타데이터 주소
@@ -157,7 +157,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 
-모르는 인자와 모르는 필드는 REST처럼 무시합니다.
+도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`와 `todo_id`는 UUID입니다.
 
 시각은 ISO 8601입니다. 결과의 시각은 UTC이고, `timezone` 인자를 주면 그 시간대로 답합니다.
 
@@ -234,6 +234,7 @@ MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 �
 | scope 부족, 게스트 토큰 | HTTP `403`과 `WWW-Authenticate` |
 | 모르는 도구 | JSON-RPC 오류 `-32602` (HTTP `400`) |
 | 모르는 메서드 | JSON-RPC 오류 `-32601` (HTTP `404`) |
+| `Mcp-Method`·`Mcp-Name` 헤더가 본문과 다름 (2026-07-28) | JSON-RPC 오류 `-32020` (HTTP `400`) |
 | 도구의 입력 검증, REST 경로의 오류 | `isError: true`인 도구 결과 |
 
 도구 결과의 오류는 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다.
@@ -242,7 +243,11 @@ MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 �
 {"status_code": 404, "detail": "Todo not found"}
 ```
 
-입력 검증 오류는 `status_code`가 `422`이고 `detail`은 검증 오류 목록입니다.
+입력 검증 오류는 `status_code`가 `422`이고 `detail`은 검증 오류 목록입니다. 모르는 인자는 `loc`에 그 위치가 들어갑니다.
+
+```json
+{"status_code": 422, "detail": [{"type": "extra_forbidden", "loc": ["todo", "color"], "msg": "Extra inputs are not permitted"}]}
+```
 
 ---
 
