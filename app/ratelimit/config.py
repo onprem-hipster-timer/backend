@@ -161,6 +161,12 @@ RATE_LIMIT_RULES: List[RateLimitRule] = [
         window_seconds=60,
         max_requests=60,
     ),
+    # MCP 서버 (app/mcp/server.py). 모든 요청이 POST /mcp라 도구와 상관없이 한 규칙으로 센다
+    RateLimitRule(
+        path_pattern="/mcp",
+        window_seconds=60,
+        max_requests=60,
+    ),
 
     # --------------------------------------------------------
     # 전역 폴백 규칙
