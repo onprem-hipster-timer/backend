@@ -13,7 +13,8 @@ import pytest
 
 from app.mcp.common.dto import PageArgs
 from tests.mcp.conftest import (
-    ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token, started,
+    ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
+    reset_tool_definitions, started,
 )
 
 
@@ -347,6 +348,19 @@ TOOLS_LIST = Path(__file__).with_name("tools_list.json")
 
 def test_도구_목록은_tools_list_json과_같다(mcp):
     tools = mcp.post("tools/list").json()["result"]["tools"]
+    assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
+
+
+def test_버전을_숨기고_문서를_끈_앱도_같은_도구_목록을_낸다(mcp, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(app, "version", None)
+    monkeypatch.setattr(app, "openapi_url", None)
+    reset_tool_definitions()
+    try:
+        tools = mcp.post("tools/list").json()["result"]["tools"]
+    finally:
+        reset_tool_definitions()
     assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
 
 
