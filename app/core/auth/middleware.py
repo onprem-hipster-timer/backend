@@ -11,7 +11,7 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.core.auth.client import oidc_client
-from app.core.auth.mcp import MCP_PATH
+from app.core.auth.mcp import MCP_PATH, mcp_audience_policy
 from app.core.auth.model import CurrentUser
 from app.core.config import settings
 
@@ -47,9 +47,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header[7:]
-            audience = settings.MCP_RESOURCE if settings.MCP_RESOURCE and request.url.path == MCP_PATH else None
+            policy = mcp_audience_policy(settings) if settings.MCP_RESOURCE and request.url.path == MCP_PATH else None
             try:
-                claims = await oidc_client.verify_token(token, audience)
+                claims = await oidc_client.verify_token(token, policy)
                 sub = claims.get("sub")
                 if sub:
                     request.state.current_user = CurrentUser.from_claims(claims)

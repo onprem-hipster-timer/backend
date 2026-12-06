@@ -27,6 +27,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import HTTPConnection
 
 import app.core.config as app_config
+from app.core.auth.audience import AudiencePolicy
 from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
 
@@ -34,6 +35,11 @@ from app.core.auth.model import CurrentUser
 MCP_PATH = "/mcp"
 # 보호 리소스 메타데이터의 well-known 경로 (RFC 9728 3)
 PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource"
+
+
+def mcp_audience_policy(settings: Any) -> AudiencePolicy:
+    """MCP 토큰의 규칙. aud에 MCP_RESOURCE가 있어야 한다"""
+    return AudiencePolicy(required=settings.MCP_RESOURCE)
 
 
 def is_mcp_route(connection: HTTPConnection) -> bool:
@@ -100,7 +106,7 @@ async def _authenticate(
                 headers=_challenge(scope=_all_scopes()),
             )
         try:
-            user = await verify_access_token(credentials.credentials, settings.MCP_RESOURCE)
+            user = await verify_access_token(credentials.credentials, mcp_audience_policy(settings))
         except HTTPException as e:
             if e.status_code == status.HTTP_401_UNAUTHORIZED:
                 e.headers = _challenge(error="invalid_token", scope=_all_scopes())

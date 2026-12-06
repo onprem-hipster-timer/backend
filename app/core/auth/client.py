@@ -19,6 +19,7 @@ from joserfc.jwt import JWTClaimsRegistry
 from fastapi import HTTPException, status
 
 from app.core.auth import mldsa
+from app.core.auth.audience import AudiencePolicy, app_audience_policy
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -159,14 +160,13 @@ class OIDCClient:
             self._jwks_refetched_at = time.monotonic()
             return fresh
 
-    async def verify_token(self, token: str, audience: str | None = None) -> dict[str, Any]:
+    async def verify_token(self, token: str, policy: AudiencePolicy | None = None) -> dict[str, Any]:
         """
         JWT Access Token 검증
 
         Args:
             token: Bearer 토큰 문자열
-            audience: aud에 있어야 하는 값. None이면 OIDC_AUDIENCE이고 aud에 MCP_RESOURCE가 있으면 거절한다.
-                빈 문자열이면 aud를 보지 않는다
+            policy: aud 규칙. None이면 앱 토큰의 규칙(app_audience_policy)
 
         Returns:
             검증된 JWT 클레임
@@ -191,13 +191,8 @@ class OIDCClient:
                     detail=f"Invalid issuer: {claims.get('iss')}",
                 )
 
-            # audience 검증. MCP 토큰(aud에 MCP_RESOURCE)은 OIDC_AUDIENCE를 함께 담아도 기본 audience로는 받지 않는다
-            expected_audience = settings.OIDC_AUDIENCE if audience is None else audience
-            audiences = token_audiences(claims)
-            if (
-                    (expected_audience and expected_audience not in audiences)
-                    or (audience is None and settings.MCP_RESOURCE and settings.MCP_RESOURCE in audiences)
-            ):
+            # audience 검증
+            if not (policy or app_audience_policy(settings)).accepts(token_audiences(claims)):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid audience",
