@@ -26,6 +26,7 @@ from starlette.requests import HTTPConnection
 
 import app.core.config as app_config
 from app.core.auth.audience import AudiencePolicy
+from app.core.auth.client import token_audiences
 from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
 
@@ -106,12 +107,15 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
       JWKS를 받지 못하면 503
     - 게스트 토큰은 403 (ensure_member)
     401의 WWW-Authenticate의 scope는 읽기·쓰기 scope다.
-    AuthMiddleware가 MCP_RESOURCE로 검증해 둔 사용자를 쓰고, 없으면 토큰을 다시 검증해 거절 이유를 가린다
+    AuthMiddleware가 검증해 둔 사용자는 aud에 MCP_RESOURCE가 있을 때만 쓰고, 아니면 토큰을 다시 검증한다
     """
     settings = app_config.settings
     if not settings.OIDC_ENABLED:
         return CurrentUser.mock()
     user = connection.scope.get("state", {}).get("current_user")
+    # AuthMiddleware가 앱 토큰의 규칙으로 검증한 사용자는 쓰지 않는다
+    if user is not None and not mcp_audience_policy(settings).accepts(token_audiences(user.raw_claims)):
+        user = None
     if user is None:
         credentials = await security(connection)
         if credentials is None:

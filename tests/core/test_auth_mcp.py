@@ -232,7 +232,7 @@ def verify_calls(monkeypatch):
 async def test_미들웨어가_검증해_둔_사용자가_있으면_토큰을_다시_검증하지_않고_그_사용자다(mcp_on, verify_calls):
     from app.core.auth.model import CurrentUser
 
-    user = CurrentUser.from_claims({"sub": "member-7", "schema_id": "default"})
+    user = CurrentUser.from_claims({"sub": "member-7", "schema_id": "default", "aud": [MCP_RESOURCE]})
     assert await authenticate_mcp(_connection(user, {"Authorization": "Bearer not-a-jwt"})) is user
     assert verify_calls == []
 
@@ -243,10 +243,23 @@ async def test_미들웨어가_검증해_둔_게스트는_403이다(mcp_on):
 
     from app.core.auth.model import CurrentUser
 
-    guest = CurrentUser.from_claims({"sub": "guest-1", "schema_id": "guest"})
+    guest = CurrentUser.from_claims({"sub": "guest-1", "schema_id": "guest", "aud": [MCP_RESOURCE]})
     with pytest.raises(HTTPException) as e:
         await authenticate_mcp(_connection(guest))
     assert e.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_미들웨어가_검증해_둔_사용자의_aud에_MCP_resource가_없으면_토큰을_다시_검증해_401이다(mcp_on, tokens, verify_calls):
+    from fastapi import HTTPException
+
+    from app.core.auth.model import CurrentUser
+
+    user = CurrentUser.from_claims({"sub": "member-7", "schema_id": "default", "aud": [AUDIENCE]})
+    with pytest.raises(HTTPException) as e:
+        await authenticate_mcp(_connection(user, tokens.member("member-7")))
+    assert e.value.status_code == 401
+    assert len(verify_calls) == 1
 
 
 @pytest.mark.asyncio

@@ -115,6 +115,21 @@ def test_앱_토큰은_401이다(client, tokens, db_sessions):
     assert db_sessions.opened == []
 
 
+def test_앞단_경로_접두사_아래에서도_앱_토큰은_401이다(client, tokens, db_sessions):
+    from fastapi.testclient import TestClient
+
+    from tests.mcp.conftest import ACCEPT, LEGACY
+
+    r = TestClient(client.app, root_path="/api").post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={**ACCEPT, "MCP-Protocol-Version": LEGACY, **tokens.member("member-1")},
+    )
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
+    assert db_sessions.opened == []
+
+
 def test_게스트의_MCP_토큰은_403이다(client, tokens, db_sessions):
     r = Mcp(client, mcp_token(tokens, READ, WRITE, sub="guest-1", schema_id="guest")).call("list_todos")
     assert r.status_code == 403

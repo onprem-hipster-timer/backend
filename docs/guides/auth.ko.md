@@ -218,7 +218,7 @@ scope 이름은 공백, 큰따옴표, 역슬래시가 없는 출력 가능한 AS
 | `dependencies.py` | `get_optional_current_user` | 선택적 인증(미인증 허용 엔드포인트용). 토큰이 없으면 `None` 반환. |
 | `dependencies.py` | `get_current_user_synced` | 인증 게이트 + 최소 표시 프로필 JIT 동기화. 인증 REST 라우터 dependency 전용(아래 「인증 라우터 구성」 참고). |
 | `middleware.py` | `AuthMiddleware` | 라우팅 이전 단계에서 토큰을 **best-effort로 검증**해 `request.state.current_user`를 사전 설정(거부하지 않음). 실패/무토큰이면 `None`. |
-| `mcp.py` | `authenticate_mcp`, `require_mcp_scopes`, `require_mcp_write_scope` | [MCP 토큰](#mcp-토큰)의 인증. `/mcp`에서는 `authenticate_mcp`가 `AuthMiddleware`가 검증한 사용자를 `ensure_member`로 넘기고(없으면 MCP 토큰으로 다시 검증해 `401`의 종류를 가린다), `require_mcp_scopes`가 읽기 scope와 쓰기 도구의 scope를 확인한다. MCP SDK는 인증에 관여하지 않는다. `get_db_transactional`은 세션을 열기 전에 `require_mcp_write_scope`를 거쳐 MCP 도구 호출의 쓰기 scope를 확인한다. 테스트는 `tests/core/test_auth_mcp.py`, `tests/mcp/`. |
+| `mcp.py` | `authenticate_mcp`, `require_mcp_scopes`, `require_mcp_write_scope` | [MCP 토큰](#mcp-토큰)의 인증. `/mcp`에서는 `authenticate_mcp`가 `AuthMiddleware`가 검증한 사용자 가운데 aud에 `MCP_RESOURCE`가 있는 사용자만 `ensure_member`로 넘기고(그 밖에는 MCP 토큰으로 다시 검증해 `401`의 종류를 가린다), `require_mcp_scopes`가 읽기 scope와 쓰기 도구의 scope를 확인한다. MCP SDK는 인증에 관여하지 않는다. `get_db_transactional`은 세션을 열기 전에 `require_mcp_write_scope`를 거쳐 MCP 도구 호출의 쓰기 scope를 확인한다. 테스트는 `tests/core/test_auth_mcp.py`, `tests/mcp/`. |
 
 ??? info "CurrentUser와 UserProfile의 차이"
 
