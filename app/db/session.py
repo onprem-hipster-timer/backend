@@ -13,6 +13,7 @@ from fastapi import Depends
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlmodel import SQLModel, create_engine, Session
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 
@@ -27,6 +28,10 @@ def _is_sqlite() -> bool:
 def _is_postgresql() -> bool:
     """PostgreSQL 데이터베이스 여부 확인"""
     return settings.DATABASE_URL.startswith("postgresql")
+
+
+# 세션이 연결을 받을 때마다 적용한다. 연결이 풀로 돌아가면 SQLAlchemy가 되돌린다. postgresql 밖의 dialect는 이 옵션을 보지 않는다
+_READ_ONLY_EXECUTION_OPTIONS = {"postgresql_readonly": True}
 
 
 class SessionManager:
@@ -93,12 +98,14 @@ class SessionManager:
         logger.info("✅ Database engine initialized: %s", settings.DATABASE_URL.split("://")[0])
 
     @contextmanager
-    def get_session(self):
+    def get_session(self, read_only: bool = False):
         """
         Context Manager를 통한 세션 관리
         - with 블록 종료 시 자동 close
+        - read_only면 PostgreSQL에서 세션의 모든 트랜잭션을 READ ONLY로 연다 (SQLite는 그대로)
         """
-        with Session(self.engine) as session:
+        execution_options = _READ_ONLY_EXECUTION_OPTIONS if read_only else {}
+        with Session(self.engine, execution_options=execution_options) as session:
             yield session
 
     def init_db(self):
@@ -119,11 +126,14 @@ def get_db() -> Generator[Session, None, None]:
     """
     읽기 전용 세션 (commit 없음)
     - GET 요청 등 읽기 작업에 사용
+    - PostgreSQL에서는 트랜잭션을 READ ONLY로 열어 쓰기가 DB에서 실패한다 (SQLite는 요청 끝의 rollback만)
     - FastAPI가 자동으로 세션 close 처리
+
+    테스트: tests/db/test_read_only_session.py
     """
     from app.shared.uow import clear_events
 
-    with _session_manager.get_session() as session:
+    with _session_manager.get_session(read_only=True) as session:
         try:
             yield session
         except Exception:
@@ -143,10 +153,24 @@ def get_db() -> Generator[Session, None, None]:
             clear_events(session)
 
 
-def get_db_transactional() -> Generator[Session, None, None]:
+async def require_write_permission(connection: HTTPConnection) -> None:
+    """쓰기 세션을 내주기 전의 권한 확인. MCP 경로는 쓰기 scope가 있는 토큰만 통과한다 (app/core/auth/mcp.py)
+
+    테스트: tests/core/test_auth_mcp.py
+    """
+    # 지연 import: app.core.auth.dependencies가 이 모듈을 import하므로 순환 회피
+    from app.core.auth.mcp import require_mcp_write_scope
+
+    await require_mcp_write_scope(connection)
+
+
+def get_db_transactional(
+        _: None = Depends(require_write_permission),
+) -> Generator[Session, None, None]:
     """
     트랜잭션 자동 관리 세션
     - POST/PUT/DELETE 등 쓰기 작업에 사용
+    - 세션을 열기 전에 require_write_permission을 거친다 (get_db_committing도 이 세션을 쓰므로 함께 거친다)
     - 함수 종료 성공: 미처리 도메인 이벤트 dispatch(안전망) 후 commit 자동
     - 예외 발생: rollback 자동 + 이벤트 큐 clear
     """

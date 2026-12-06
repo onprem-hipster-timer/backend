@@ -19,6 +19,8 @@ from fastapi.security import HTTPAuthorizationCredentials
 from joserfc import jwt
 from joserfc.jwk import ECKey, KeySet, RSAKey
 
+from app.core.auth.audience import ANY_AUDIENCE, AudiencePolicy
+
 # OIDC_JWT_ALGORITHMS 기본값
 DEFAULT_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]
 
@@ -433,18 +435,20 @@ class TestOIDCClient:
                 assert exc_info.value.status_code == 401
 
     @pytest.mark.parametrize(
-        "aud, audience, accepted",
+        "aud, policy, accepted",
         [
-            ("hook-audience", "hook-audience", True),
-            (["other", "hook-audience"], "hook-audience", True),
-            ("test-client-id", "hook-audience", False),
-            ("anything", "", True),
+            ("hook-audience", AudiencePolicy(required="hook-audience"), True),
+            (["other", "hook-audience"], AudiencePolicy(required="hook-audience"), True),
+            ("test-client-id", AudiencePolicy(required="hook-audience"), False),
+            ("anything", ANY_AUDIENCE, True),
+            (["test-client-id", "blocked"], AudiencePolicy(rejected=frozenset({"blocked"})), False),
         ],
-        ids=["문자열_aud가_넘긴_값", "목록_aud에_넘긴_값", "넘긴_값이_aud에_없음", "빈_값이면_aud를_보지_않음"],
+        ids=["문자열_aud가_요구한_값", "목록_aud에_요구한_값", "요구한_값이_aud에_없음", "규칙이_비면_aud를_보지_않음",
+             "거절한_값이_aud에_있음"],
     )
     @pytest.mark.asyncio
-    async def test_넘긴_audience로_aud를_확인한다(self, aud, audience, accepted):
-        """audience를 넘기면 OIDC_AUDIENCE 대신 그 값으로 aud를 본다"""
+    async def test_넘긴_규칙으로_aud를_확인한다(self, aud, policy, accepted):
+        """규칙을 넘기면 앱 토큰의 규칙 대신 그 규칙으로 aud를 본다"""
         from app.core.auth import OIDCClient
 
         token = create_test_token(iss="https://issuer.example.com", aud=aud)
@@ -463,10 +467,10 @@ class TestOIDCClient:
                 mock_get_jwks.return_value = jwks
 
                 if accepted:
-                    assert (await client.verify_token(token, audience=audience))["sub"] == "test-user-123"
+                    assert (await client.verify_token(token, policy))["sub"] == "test-user-123"
                 else:
                     with pytest.raises(HTTPException) as exc_info:
-                        await client.verify_token(token, audience=audience)
+                        await client.verify_token(token, policy)
                     assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio

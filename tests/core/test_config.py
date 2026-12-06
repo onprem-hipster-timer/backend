@@ -312,3 +312,38 @@ class TestOidcJwtAlgorithmSettings:
     def test_모르는_이름이_있으면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="모르는 알고리즘"):
             Settings(OIDC_JWT_ALGORITHMS=value)
+
+
+class TestMcpSettings:
+    """MCP 토큰 설정의 기동 검증"""
+
+    def test_기본값은_MCP를_끄고_scope_이름은_mcp_read와_mcp_write다(self):
+        settings = Settings()
+        assert (settings.MCP_AUDIENCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == ("", "mcp:read", "mcp:write")
+
+    def test_환경_변수로_설정한다(self, monkeypatch):
+        monkeypatch.setenv("MCP_AUDIENCE", "https://mcp.example.com")
+        monkeypatch.setenv("MCP_READ_SCOPE", "calendar.read")
+        monkeypatch.setenv("MCP_WRITE_SCOPE", "calendar.write")
+        settings = Settings()
+        assert (settings.MCP_AUDIENCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == (
+            "https://mcp.example.com", "calendar.read", "calendar.write"
+        )
+
+    @pytest.mark.parametrize("name", ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"])
+    def test_MCP_aud가_다른_aud와_같으면_기동하지_않는다(self, name):
+        with pytest.raises(ValidationError, match=f"MCP_AUDIENCE는 {name}와 달라야"):
+            Settings(MCP_AUDIENCE="https://mcp.example.com", **{name: "https://mcp.example.com"})
+
+    def test_MCP를_끄면_비어_있는_다른_aud와_겹치지_않는다(self):
+        assert Settings(MCP_AUDIENCE="", OIDC_AUDIENCE="").MCP_AUDIENCE == ""
+
+    @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE"])
+    @pytest.mark.parametrize("value", ["", "mcp read", 'mcp"read', "mcp\\read", "mcp:읽기", "mcp\tread"])
+    def test_scope_문법에_맞지_않는_scope_이름은_기동하지_않는다(self, name, value):
+        with pytest.raises(ValidationError, match=name):
+            Settings(**{name: value})
+
+    def test_읽기와_쓰기_scope_이름이_같으면_기동하지_않는다(self):
+        with pytest.raises(ValidationError, match="달라야"):
+            Settings(MCP_READ_SCOPE="mcp", MCP_WRITE_SCOPE="mcp")
