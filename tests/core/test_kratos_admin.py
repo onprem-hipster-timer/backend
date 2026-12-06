@@ -35,6 +35,7 @@ class FakeAuthServer:
         self.token_body: dict | bytes | None = None
         self.expires_in: object = 3600
         self.admin_status: int | None = None
+        self.path_answers: dict[str, int | str] = {}  # 경로별 응답 코드, "down"이면 연결 오류
         self.pages = [[{"id": "a"}], [{"id": "b"}]]
         self.issued = 0
 
@@ -60,6 +61,11 @@ class FakeAuthServer:
                 body["expires_in"] = self.expires_in
             return httpx.Response(200, json=body)
         self.admin_requests.append(request)
+        answer = self.path_answers.get(request.url.path)
+        if answer == "down":
+            raise httpx.ConnectError("admin down", request=request)
+        if answer is not None:
+            return httpx.Response(answer)
         if self.admin_status is not None:
             return httpx.Response(self.admin_status)
         path = request.url.path
@@ -194,7 +200,7 @@ async def test_만료가_가까운_토큰은_새로_받는다(configured, monkey
     await kratos_admin.delete_identity("id-2")
 
     assert len(configured.token_requests) == 2
-    assert _authorizations(configured) == ["Bearer access-token-1", "Bearer access-token-2"]
+    assert _authorizations(configured) == ["Bearer access-token-1"] * 3 + ["Bearer access-token-2"] * 3
 
 
 @pytest.mark.asyncio
@@ -292,7 +298,7 @@ async def test_토큰을_받지_못한_뒤에는_다음_호출에서_다시_요�
     configured.token_status = 200
 
     assert await kratos_admin.delete_identity("id-1") is True
-    assert _authorizations(configured) == ["Bearer access-token-1"]
+    assert _authorizations(configured) == ["Bearer access-token-1"] * 3
 
 
 # ============ 주소 ============
@@ -307,10 +313,124 @@ async def test_admin_경로는_KRATOS_ADMIN_URL의_경로_아래로_보낸다(se
     assert [str(r.url) for r in server.admin_requests] == [
         "https://auth.example.com/identity/admin/identities?page_size=250",
         "https://auth.example.com/identity/admin/identities?page_token=1",
+        "https://auth.example.com/identity/admin/oauth2/auth/sessions/consent?subject=id-1&all=true",
+        "https://auth.example.com/identity/admin/oauth2/auth/sessions/login?subject=id-1",
         "https://auth.example.com/identity/admin/identities/id-1",
         "https://auth.example.com/identity/admin/identities/id-1/sessions",
         "https://auth.example.com/identity/admin/identities",
     ]
+
+
+# ============ identity 삭제 전 OAuth2 세션 폐기 ============
+
+CONSENT_SESSIONS = "/identity/admin/oauth2/auth/sessions/consent"
+LOGIN_SESSIONS = "/identity/admin/oauth2/auth/sessions/login"
+IDENTITY = "/identity/admin/identities/id-1"
+DELETE_SEQUENCE = [("DELETE", CONSENT_SESSIONS), ("DELETE", LOGIN_SESSIONS), ("DELETE", IDENTITY)]
+
+
+def _calls(server) -> list[tuple[str, str]]:
+    return [(r.method, r.url.path) for r in server.admin_requests]
+
+
+@pytest.mark.asyncio
+async def test_identity를_지우면_승인_세션_로그인_세션_identity_순서로_요청한다(server):
+    assert await kratos_admin.delete_identity("id-1") is True
+
+    assert [(r.method, str(r.url)) for r in server.admin_requests] == [
+        ("DELETE", "https://auth.example.com/identity/admin/oauth2/auth/sessions/consent?subject=id-1&all=true"),
+        ("DELETE", "https://auth.example.com/identity/admin/oauth2/auth/sessions/login?subject=id-1"),
+        ("DELETE", "https://auth.example.com/identity/admin/identities/id-1"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_폐기할_세션이_없어_204로_답하면_identity를_지운다(server):
+    server.path_answers = {CONSENT_SESSIONS: 204, LOGIN_SESSIONS: 204}
+
+    assert await kratos_admin.delete_identity("id-1") is True
+    assert _calls(server) == DELETE_SEQUENCE
+
+
+ANSWER_FAILURES = [400, 401, 403, 404, 500, 503, 200, 301, 307, "down"]
+
+
+@pytest.mark.parametrize("answer", ANSWER_FAILURES)
+@pytest.mark.asyncio
+async def test_승인_세션_폐기가_실패하면_로그인_세션과_identity를_건드리지_않는다(server, answer):
+    server.path_answers = {CONSENT_SESSIONS: answer}
+
+    assert await kratos_admin.delete_identity("id-1") is False
+    assert _calls(server) == DELETE_SEQUENCE[:1]
+
+
+@pytest.mark.parametrize("answer", ANSWER_FAILURES)
+@pytest.mark.asyncio
+async def test_로그인_세션_폐기가_실패하면_identity를_지우지_않는다(server, answer):
+    server.path_answers = {LOGIN_SESSIONS: answer}
+
+    assert await kratos_admin.delete_identity("id-1") is False
+    assert _calls(server) == DELETE_SEQUENCE[:2]
+
+
+@pytest.mark.parametrize("failing", [CONSENT_SESSIONS, LOGIN_SESSIONS])
+@pytest.mark.asyncio
+async def test_일부만_폐기한_뒤_다시_부르면_승인_세션부터_모두_다시_요청한다(server, failing):
+    server.path_answers = {failing: 500}
+    assert await kratos_admin.delete_identity("id-1") is False
+    server.path_answers = {}
+    server.admin_requests.clear()
+
+    assert await kratos_admin.delete_identity("id-1") is True
+    assert _calls(server) == DELETE_SEQUENCE
+
+
+@pytest.mark.asyncio
+async def test_세션을_폐기한_뒤_identity가_이미_없으면_성공으로_본다(server):
+    server.path_answers = {IDENTITY: 404}
+
+    assert await kratos_admin.delete_identity("id-1") is True
+    assert _calls(server) == DELETE_SEQUENCE
+
+
+@pytest.mark.asyncio
+async def test_세_요청_모두에_같은_Bearer_토큰을_싣는다(configured):
+    assert await kratos_admin.delete_identity("id-1") is True
+
+    assert _calls(configured) == DELETE_SEQUENCE
+    assert server_requests_all_have(configured, "Bearer access-token-1")
+    assert len(configured.token_requests) == 1
+
+
+@pytest.mark.parametrize("failing", [CONSENT_SESSIONS, LOGIN_SESSIONS])
+@pytest.mark.asyncio
+async def test_세션_폐기가_401이면_토큰을_버리고_다음_호출에서_새로_받는다(configured, failing):
+    configured.path_answers = {failing: 401}
+    assert await kratos_admin.delete_identity("id-1") is False
+    configured.path_answers = {}
+
+    assert await kratos_admin.delete_identity("id-1") is True
+    assert len(configured.token_requests) == 2
+    assert _authorizations(configured)[-3:] == ["Bearer access-token-2"] * 3
+
+
+@pytest.mark.asyncio
+async def test_subject는_쿼리_값으로_인코딩해_보낸다(server):
+    await kratos_admin.delete_identity("a b&c=d/e")
+
+    consent, login, _ = server.admin_requests
+    assert consent.url.params["subject"] == "a b&c=d/e"
+    assert consent.url.params["all"] == "true"
+    assert login.url.params["subject"] == "a b&c=d/e"
+    assert set(login.url.params) == {"subject"}
+
+
+@pytest.mark.asyncio
+async def test_KRATOS_ADMIN_URL이_비어_있으면_세션_폐기도_요청하지_않는다(server, monkeypatch):
+    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+
+    assert await kratos_admin.delete_identity("id-1") is False
+    assert server.admin_requests == []
 
 
 # ============ 로그 ============

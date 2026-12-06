@@ -6,6 +6,10 @@ Kratos admin API 클라이언트
 KRATOS_ADMIN_URL(인증 서버의 /identity/ 주소, 예: https://auth.example.com/identity/)이 비어 있으면 호출하지 않는다.
 admin 경로(/admin/identities...)는 그 주소의 경로 아래로 간다.
 
+identity를 지우기 전에 같은 주소 아래에서 그 계정의 OAuth2 승인 세션(DELETE /admin/oauth2/auth/sessions/consent?subject=<id>&all=true)과
+로그인 세션(DELETE /admin/oauth2/auth/sessions/login?subject=<id>)을 차례로 폐기한다. 앱에 발급한 토큰이 계정보다 오래 남지 않게 하려는
+것이다. 둘 중 하나라도 204가 아니거나 요청이 실패하면 identity를 지우지 않고 실패로 돌려준다(다음 시도는 승인 세션부터 다시 한다).
+
 KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 Authorization: Bearer 토큰을 싣는다. 토큰은 OIDC_ISSUER_URL discovery의
 token_endpoint에 client_credentials(client_secret_post, audience는 KRATOS_ADMIN_AUDIENCE)로 받고, expires_in이 끝나기
 TOKEN_EXPIRY_MARGIN_SECONDS 전까지 프로세스 메모리에 두고 다시 쓴다. admin API가 401로 답하면 토큰을 버린다(그 요청은
@@ -128,8 +132,24 @@ async def revoke_sessions(identity_id: str) -> bool:
     return False
 
 
+async def _revoke_oauth2_sessions(client: httpx.AsyncClient, identity_id: str, headers: dict[str, str]) -> bool:
+    """identity의 OAuth2 승인 세션(앱에 발급한 토큰 포함)과 로그인 세션을 차례로 폐기한다. 둘 다 204면 True.
+    폐기할 세션이 없어도 204다."""
+    for path, params in (
+        ("/admin/oauth2/auth/sessions/consent", {"subject": identity_id, "all": "true"}),
+        ("/admin/oauth2/auth/sessions/login", {"subject": identity_id}),
+    ):
+        response = await client.delete(path, params=params, headers=headers)
+        _check_unauthorized(response)
+        if response.status_code != 204:
+            logger.warning("OAuth2 세션 폐기 실패: path=%s status=%s", path, response.status_code)
+            return False
+    return True
+
+
 async def delete_identity(identity_id: str) -> bool:
-    """identity 삭제. 성공하거나 이미 없으면(404) True, 실패하면 False."""
+    """OAuth2 세션을 폐기한 뒤 identity 삭제. 성공하거나 identity가 이미 없으면(404) True, 실패하면 False.
+    세션 폐기가 실패하면 identity를 지우지 않는다."""
     if not app_config.settings.KRATOS_ADMIN_URL:
         logger.warning("KRATOS_ADMIN_URL이 비어 있어 identity를 삭제하지 않음")
         return False
@@ -138,6 +158,8 @@ async def delete_identity(identity_id: str) -> bool:
         return False
     try:
         async with _make_client() as client:
+            if not await _revoke_oauth2_sessions(client, identity_id, headers):
+                return False
             response = await client.delete(_identity_path(identity_id), headers=headers)
     except httpx.HTTPError:
         logger.warning("Kratos identity 삭제 요청 실패", exc_info=True)
