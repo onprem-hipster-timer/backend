@@ -90,9 +90,13 @@ backend는 인증 서버의 Kratos admin API를 `KRATOS_ADMIN_URL` 아래 경로
 | 요청 | 쓰는 곳 |
 |------|---------|
 | `DELETE /admin/identities/{id}/sessions` | 회원 탈퇴 신청 |
+| `DELETE /admin/oauth2/auth/sessions/consent?subject={id}&all=true` | identity 삭제 전 OAuth2 승인 폐기 |
+| `DELETE /admin/oauth2/auth/sessions/login?subject={id}` | identity 삭제 전 로그인 세션 폐기 |
 | `DELETE /admin/identities/{id}` | 탈퇴 계정 파기, 미인증 가입 정리, 게스트 폐기 |
 | `GET /admin/identities` | 미인증 가입 정리 |
 | `POST /admin/identities` | 게스트 생성 |
+
+identity를 지우기 전에 그 계정이 앱에 내준 OAuth2 승인(발급한 토큰 포함)과 로그인 세션을 위의 두 요청으로 차례로 폐기합니다. 두 요청이 모두 `204`여야 identity를 지웁니다. 인증 서버가 이 두 경로를 제공하지 않으면 계정을 지우지 못하고 남깁니다. 탈퇴 계정은 다음 파기 실행에서 다시 지웁니다.
 
 인증 서버가 admin API를 여는 방법은 두 가지입니다([관리 API](https://onprem-hipster-timer.github.io/auth/features/admin-api/)).
 

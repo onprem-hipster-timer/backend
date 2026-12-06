@@ -149,6 +149,12 @@ KRATOS_ADMIN_AUDIENCE=<admin API audience>
 
 세 값 중 하나라도 설정했으면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동합니다. 클라이언트 등록 값과 관리 리스너 주소는 [인증 가이드](../guides/auth.ko.md#kratos-admin-api)에 있습니다.
 
+계정을 지우기 전에 같은 admin API로 그 계정의 OAuth2 승인과 로그인 세션을 폐기합니다.
+
+- `KRATOS_ADMIN_URL` 아래의 `DELETE /admin/oauth2/auth/sessions/consent?subject={id}&all=true`와 `DELETE /admin/oauth2/auth/sessions/login?subject={id}`를 부릅니다.
+- 인증 서버가 이 두 경로를 identity 경로와 같은 토큰으로 받아야 합니다([관리 API](https://onprem-hipster-timer.github.io/auth/features/admin-api/)).
+- 폐기가 실패하면 계정을 지우지 않습니다. 탈퇴 계정은 다음 파기 실행에서 다시 지웁니다.
+
 #### 게스트 계정
 
 게스트 계정은 `GUEST_ENABLED=true`, 인증 서버의 게스트 설정([게스트](https://onprem-hipster-timer.github.io/auth/features/guest/)), Cloudflare Turnstile을 함께 갖춰야 켜집니다.
