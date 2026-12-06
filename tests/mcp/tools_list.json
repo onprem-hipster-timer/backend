@@ -1,0 +1,941 @@
+[
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List schedules"
+    },
+    "description": "List the user's schedules that overlap a date range. Recurring schedules are expanded into occurrences; an occurrence has parent_id (the recurring schedule) and instance_start.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "start_date": {
+          "description": "Start of the range (ISO 8601).",
+          "format": "date-time",
+          "type": "string"
+        },
+        "end_date": {
+          "description": "End of the range (ISO 8601).",
+          "format": "date-time",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "mine",
+            "shared",
+            "all"
+          ],
+          "type": "string",
+          "default": "mine",
+          "description": "mine: the user's own items. shared: items other users shared with the user. all: both."
+        },
+        "tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only schedules that have all of these tags."
+        },
+        "group_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only schedules that have a tag in one of these tag groups."
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ]
+    },
+    "name": "list_schedules",
+    "title": "List schedules"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get a schedule"
+    },
+    "description": "Get one schedule, or one occurrence of a recurring schedule.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "schedule_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "instance_start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
+        }
+      },
+      "required": [
+        "schedule_id"
+      ]
+    },
+    "name": "get_schedule",
+    "title": "Get a schedule"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a schedule"
+    },
+    "description": "Create a schedule for the user. Optionally create a todo with it (create_todo_options).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "schedule": {
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "start_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "end_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "recurrence_rule": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "recurrence_end": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "tag_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PLANNED",
+                    "CONFIRMED",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "PLANNED"
+            },
+            "create_todo_options": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "todo_group_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "title",
+            "start_time",
+            "end_time"
+          ],
+          "type": "object",
+          "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
+        }
+      },
+      "required": [
+        "schedule"
+      ]
+    },
+    "name": "create_schedule",
+    "title": "Create a schedule"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Update a schedule"
+    },
+    "description": "Change fields of one of the user's schedules. With instance_start, only that occurrence of a recurring schedule changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "schedule_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "instance_start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
+        },
+        "changes": {
+          "properties": {
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "start_time": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_time": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recurrence_rule": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recurrence_end": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tag_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PLANNED",
+                    "CONFIRMED",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_todo_policy": {
+              "enum": [
+                "clear_deadline",
+                "keep_deadline"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "description": "Only the fields to change. null clears a field."
+        }
+      },
+      "required": [
+        "schedule_id",
+        "changes"
+      ]
+    },
+    "name": "update_schedule",
+    "title": "Update a schedule"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Delete a schedule"
+    },
+    "description": "Delete one of the user's schedules. With instance_start, only that occurrence of a recurring schedule is deleted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "schedule_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "instance_start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
+        },
+        "source_todo_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "clear_deadline",
+                "keep_deadline"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required when the schedule is the deadline of a todo (source_todo_id is set): clear_deadline removes the todo's deadline, keep_deadline keeps it."
+        },
+        "linked_timer_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "delete",
+                "unlink"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required when timers are linked to the schedule: delete them or unlink them."
+        }
+      },
+      "required": [
+        "schedule_id"
+      ]
+    },
+    "name": "delete_schedule",
+    "title": "Delete a schedule"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List todos"
+    },
+    "description": "List the user's todos, ordered by status, then deadline, then newest first. parent_id links a todo to its parent todo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "scope": {
+          "enum": [
+            "mine",
+            "shared",
+            "all"
+          ],
+          "type": "string",
+          "default": "mine",
+          "description": "mine: the user's own items. shared: items other users shared with the user. all: both."
+        },
+        "tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only todos that have all of these tags (and their ancestors)."
+        },
+        "todo_group_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only todos in these todo groups."
+        }
+      }
+    },
+    "name": "list_todos",
+    "title": "List todos"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get a todo"
+    },
+    "description": "Get one todo with its deadline schedules.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "todo_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "todo_id"
+      ]
+    },
+    "name": "get_todo",
+    "title": "Get a todo"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a todo"
+    },
+    "description": "Create a todo for the user.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "todo": {
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "todo_group_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "tag_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "deadline": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNSCHEDULED",
+                    "SCHEDULED",
+                    "DONE",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "type": "object",
+          "description": "The new todo. Without todo_group_id it goes to the default group. A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
+        }
+      },
+      "required": [
+        "todo"
+      ]
+    },
+    "name": "create_todo",
+    "title": "Create a todo"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Update a todo"
+    },
+    "description": "Change fields of one of the user's todos, for example its status, title or deadline.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "todo_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "changes": {
+          "properties": {
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "todo_group_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tag_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "deadline": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNSCHEDULED",
+                    "SCHEDULED",
+                    "DONE",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "linked_schedule_policy": {
+              "enum": [
+                "delete",
+                "unlink"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "description": "Only the fields to change. Set status to DONE to complete the todo. deadline: null removes the deadline and needs linked_schedule_policy when the todo has a deadline schedule."
+        }
+      },
+      "required": [
+        "todo_id",
+        "changes"
+      ]
+    },
+    "name": "update_todo",
+    "title": "Update a todo"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Delete a todo"
+    },
+    "description": "Delete one of the user's todos.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "todo_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "linked_schedule_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "delete",
+                "unlink"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required when the todo has a deadline schedule: delete it or unlink it."
+        },
+        "linked_timer_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "delete",
+                "unlink"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required when timers are linked to the todo: delete them or unlink them."
+        }
+      },
+      "required": [
+        "todo_id"
+      ]
+    },
+    "name": "delete_todo",
+    "title": "Delete a todo"
+  }
+]

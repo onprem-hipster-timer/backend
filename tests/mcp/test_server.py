@@ -7,6 +7,7 @@
 - Origin 헤더 확인, 출처 확인 헤더(ORIGIN_VERIFY_*)를 켠 배포
 """
 import json
+from pathlib import Path
 
 import pytest
 
@@ -336,3 +337,13 @@ def test_MCP를_끄면_mcp는_요청_한도도_세지_않는다(client, mcp_off,
 
 def test_MCP를_끄면_앱의_API는_그대로다(client, tokens, mcp_off):
     assert client.get("/v1/users/me", headers=tokens.member()).status_code == 200
+
+
+# ============ 도구 목록 ============
+
+TOOLS_LIST = Path(__file__).with_name("tools_list.json")
+
+
+def test_도구_목록은_tools_list_json과_같다(mcp):
+    tools = mcp.post("tools/list").json()["result"]["tools"]
+    assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
