@@ -16,118 +16,33 @@ MCP 도구 (일정·할 일)
 테스트: tests/mcp/
 """
 import json
-import string
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
-from urllib.parse import quote, urlencode
-from uuid import UUID
 
 import anyio
 from mcp.shared.exceptions import MCPError
-from mcp_types import INVALID_PARAMS, CallToolResult, TextContent, Tool, ToolAnnotations
-from pydantic import BaseModel, Field, ValidationError
+from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
+from pydantic import BaseModel, ValidationError
 from starlette.requests import HTTPConnection
 from starlette.types import Message
 
 from app.core.auth.mcp import MCP_TOOL_USER
-from app.core.constants import ResourceScope
-from app.domain.schedule.enums import SourceTodoPolicy
-from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleUpdate
-from app.domain.timer.enums import LinkedTimerPolicy
-from app.domain.todo.enums import LinkedSchedulePolicy
-from app.domain.todo.schema.dto import TodoCreate, TodoUpdate
-
-# 목록 도구 한 번의 응답에 담는 최대 개수. 응답 크기를 클라이언트의 컨텍스트에 맞게 묶는다
-PAGE_LIMIT_DEFAULT = 50
-PAGE_LIMIT_MAX = 200
+from app.mcp.schema.dto import (
+    CreateScheduleArgs,
+    CreateTodoArgs,
+    DeleteScheduleArgs,
+    DeleteTodoArgs,
+    GetScheduleArgs,
+    GetTodoArgs,
+    ListSchedulesArgs,
+    ListTodosArgs,
+    McpTool,
+    PageArgs,
+    UpdateScheduleArgs,
+    UpdateTodoArgs,
+)
 
 # REST 요청에 넘기지 않는 /mcp 요청의 헤더. 사용자는 요청 상태로 넘기고 본문은 새로 만든다
 _DROPPED_HEADERS = frozenset({b"authorization", b"content-type", b"content-length", b"transfer-encoding"})
-
-
-# ============ 도구 정의 ============
-
-def _same(data: Any, args: BaseModel) -> Any:
-    return data
-
-
-@dataclass(frozen=True)
-class McpTool:
-    """도구 하나
-
-    method·path는 부르는 REST 경로다. path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에,
-    그 밖의 인자는 쿼리에 들어간다 (local 인자는 넣지 않는다). result는 REST의 응답을 도구의 결과로 바꾼다
-    """
-    name: str
-    title: str
-    description: str
-    arguments: type[BaseModel]
-    method: str
-    path: str
-    body: str | None = None
-    local: frozenset[str] = frozenset()
-    result: Callable[[Any, Any], Any] = _same
-    destructive: bool = False
-    idempotent: bool = False
-
-    @property
-    def writes(self) -> bool:
-        """GET이 아닌 경로의 도구는 쓰기 도구다"""
-        return self.method != "GET"
-
-    def definition(self) -> Tool:
-        """tools/list에 내는 도구 정의"""
-        hints = {"destructive_hint": self.destructive, "idempotent_hint": self.idempotent} if self.writes else {}
-        return Tool(
-            name=self.name,
-            title=self.title,
-            description=self.description,
-            input_schema=input_schema(self.arguments),
-            annotations=ToolAnnotations(
-                title=self.title, read_only_hint=not self.writes, open_world_hint=False, **hints,
-            ),
-        )
-
-    def request(self, args: BaseModel) -> tuple[str, str, bytes | None]:
-        """인자로 만든 REST 요청의 경로, 쿼리 문자열, 본문(JSON)"""
-        names = [field for _, field, _, _ in string.Formatter().parse(self.path) if field]
-        path = self.path.format(**{name: quote(str(getattr(args, name)), safe="") for name in names})
-        excluded = {*names, *self.local, *([self.body] if self.body else [])}
-        query = args.model_dump(mode="json", exclude=excluded, exclude_none=True)
-        body = None
-        if self.body:
-            body = json.dumps(getattr(args, self.body).model_dump(mode="json", exclude_unset=True)).encode()
-        return path, urlencode(query, doseq=True), body
-
-
-def input_schema(model: type[BaseModel]) -> dict:
-    """인자 모델의 JSON Schema. $ref를 풀어 넣고 모델 이름(title)과 DTO 설명을 뺀다
-
-    2025-11-25까지의 클라이언트는 inputSchema의 type·properties·required만 읽는다. 속성의 설명(Field(description=...))은 남긴다
-    """
-    schema = model.model_json_schema()
-    defs = schema.pop("$defs", {})
-
-    def inline(node: Any, *, keywords: bool = True) -> Any:
-        if isinstance(node, list):
-            return [inline(item) for item in node]
-        if not isinstance(node, dict):
-            return node
-        if keywords and "$ref" in node:
-            target = {k: v for k, v in defs[node["$ref"].removeprefix("#/$defs/")].items() if k != "description"}
-            node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
-        result = {}
-        for key, value in node.items():
-            if keywords and key == "title":
-                continue
-            # properties 아래의 키는 속성 이름이다 (이름이 title인 속성도 있다)
-            result[key] = inline(value, keywords=not (keywords and key == "properties"))
-        return result
-
-    schema.pop("description", None)
-    return inline(schema)
 
 
 # ============ 실행 ============
@@ -218,115 +133,9 @@ async def call_tool(name: str, arguments: dict[str, Any] | None, connection: HTT
     return _result(entry.result(data, args))
 
 
-# ============ 인자 ============
-
-class _Timezone(BaseModel):
-    timezone: str | None = Field(
-        None,
-        description="Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted.",
-    )
-
-
-class _Page(BaseModel):
-    limit: int = Field(PAGE_LIMIT_DEFAULT, ge=1, le=PAGE_LIMIT_MAX, description="Maximum number of items to return.")
-    offset: int = Field(0, ge=0, description="Number of items to skip. Use next_offset from the previous result.")
-
-
-_SCOPE_DESCRIPTION = "mine: the user's own items. shared: items other users shared with the user. all: both."
-_INSTANCE_START_DESCRIPTION = (
-    "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
-    "with schedule_id set to the occurrence's parent_id."
-)
-
-
-class ListSchedulesArgs(_Timezone, _Page):
-    start_date: datetime = Field(description="Start of the range (ISO 8601).")
-    end_date: datetime = Field(description="End of the range (ISO 8601).")
-    scope: ResourceScope = Field(ResourceScope.MINE, description=_SCOPE_DESCRIPTION)
-    tag_ids: list[UUID] | None = Field(None, description="Only schedules that have all of these tags.")
-    group_ids: list[UUID] | None = Field(None, description="Only schedules that have a tag in one of these tag groups.")
-
-
-class GetScheduleArgs(_Timezone):
-    schedule_id: UUID
-    instance_start: datetime | None = Field(None, description=_INSTANCE_START_DESCRIPTION)
-
-
-class CreateScheduleArgs(_Timezone):
-    schedule: ScheduleCreate = Field(
-        description=(
-            "The new schedule. Times are ISO 8601; a time without an offset is UTC. "
-            "recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
-        ),
-    )
-
-
-class UpdateScheduleArgs(_Timezone):
-    schedule_id: UUID
-    instance_start: datetime | None = Field(None, description=_INSTANCE_START_DESCRIPTION)
-    changes: ScheduleUpdate = Field(description="Only the fields to change. null clears a field.")
-
-
-class DeleteScheduleArgs(BaseModel):
-    schedule_id: UUID
-    instance_start: datetime | None = Field(None, description=_INSTANCE_START_DESCRIPTION)
-    source_todo_policy: SourceTodoPolicy | None = Field(
-        None,
-        description=(
-            "Required when the schedule is the deadline of a todo (source_todo_id is set): "
-            "clear_deadline removes the todo's deadline, keep_deadline keeps it."
-        ),
-    )
-    linked_timer_policy: LinkedTimerPolicy | None = Field(
-        None,
-        description="Required when timers are linked to the schedule: delete them or unlink them.",
-    )
-
-
-class ListTodosArgs(_Timezone, _Page):
-    scope: ResourceScope = Field(ResourceScope.MINE, description=_SCOPE_DESCRIPTION)
-    tag_ids: list[UUID] | None = Field(None, description="Only todos that have all of these tags (and their ancestors).")
-    todo_group_ids: list[UUID] | None = Field(None, description="Only todos in these todo groups.")
-
-
-class GetTodoArgs(_Timezone):
-    todo_id: UUID
-
-
-class CreateTodoArgs(_Timezone):
-    todo: TodoCreate = Field(
-        description=(
-            "The new todo. Without todo_group_id it goes to the default group. "
-            "A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
-        ),
-    )
-
-
-class UpdateTodoArgs(_Timezone):
-    todo_id: UUID
-    changes: TodoUpdate = Field(
-        description=(
-            "Only the fields to change. Set status to DONE to complete the todo. "
-            "deadline: null removes the deadline and needs linked_schedule_policy when the todo has a deadline schedule."
-        ),
-    )
-
-
-class DeleteTodoArgs(BaseModel):
-    todo_id: UUID
-    linked_schedule_policy: LinkedSchedulePolicy | None = Field(
-        None,
-        description="Required when the todo has a deadline schedule: delete it or unlink it.",
-    )
-    linked_timer_policy: LinkedTimerPolicy | None = Field(
-        None,
-        description="Required when timers are linked to the todo: delete them or unlink them.",
-    )
-
-
 # ============ 결과 모양 ============
 
-def _page(items: list, args: _Page) -> dict:
+def _page(items: list, args: PageArgs) -> dict:
     """REST의 목록을 limit·offset으로 나눈다"""
     end = args.offset + args.limit
     return {
@@ -336,7 +145,7 @@ def _page(items: list, args: _Page) -> dict:
     }
 
 
-_PAGE_ARGUMENTS = frozenset(_Page.model_fields)
+_PAGE_ARGUMENTS = frozenset(PageArgs.model_fields)
 
 
 # ============ 도구 ============
@@ -344,7 +153,7 @@ _PAGE_ARGUMENTS = frozenset(_Page.model_fields)
 TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
     # 일정 (app/api/v1/schedules.py)
     McpTool(
-        "list_schedules",
+        name="list_schedules",
         title="List schedules",
         description=(
             "List the user's schedules that overlap a date range. Recurring schedules are expanded into occurrences; "
@@ -357,7 +166,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         result=_page,
     ),
     McpTool(
-        "get_schedule",
+        name="get_schedule",
         title="Get a schedule",
         description="Get one schedule, or one occurrence of a recurring schedule.",
         arguments=GetScheduleArgs,
@@ -365,7 +174,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         path="/v1/schedules/{schedule_id}",
     ),
     McpTool(
-        "create_schedule",
+        name="create_schedule",
         title="Create a schedule",
         description="Create a schedule for the user. Optionally create a todo with it (create_todo_options).",
         arguments=CreateScheduleArgs,
@@ -374,7 +183,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         body="schedule",
     ),
     McpTool(
-        "update_schedule",
+        name="update_schedule",
         title="Update a schedule",
         description=(
             "Change fields of one of the user's schedules. With instance_start, only that occurrence of a recurring "
@@ -388,7 +197,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         idempotent=True,
     ),
     McpTool(
-        "delete_schedule",
+        name="delete_schedule",
         title="Delete a schedule",
         description=(
             "Delete one of the user's schedules. With instance_start, only that occurrence of a recurring schedule "
@@ -402,7 +211,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
     ),
     # 할 일 (app/api/v1/todos.py)
     McpTool(
-        "list_todos",
+        name="list_todos",
         title="List todos",
         description=(
             "List the user's todos, ordered by status, then deadline, then newest first. "
@@ -415,7 +224,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         result=_page,
     ),
     McpTool(
-        "get_todo",
+        name="get_todo",
         title="Get a todo",
         description="Get one todo with its deadline schedules.",
         arguments=GetTodoArgs,
@@ -423,7 +232,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         path="/v1/todos/{todo_id}",
     ),
     McpTool(
-        "create_todo",
+        name="create_todo",
         title="Create a todo",
         description="Create a todo for the user.",
         arguments=CreateTodoArgs,
@@ -432,7 +241,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         body="todo",
     ),
     McpTool(
-        "update_todo",
+        name="update_todo",
         title="Update a todo",
         description="Change fields of one of the user's todos, for example its status, title or deadline.",
         arguments=UpdateTodoArgs,
@@ -443,7 +252,7 @@ TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
         idempotent=True,
     ),
     McpTool(
-        "delete_todo",
+        name="delete_todo",
         title="Delete a todo",
         description="Delete one of the user's todos.",
         arguments=DeleteTodoArgs,

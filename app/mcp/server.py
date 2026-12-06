@@ -31,7 +31,8 @@ from starlette.types import Message
 
 import app.core.config as app_config
 from app.core.auth.mcp import MCP_PATH, PROTECTED_RESOURCE_WELL_KNOWN, McpRoute
-from app.mcp.tools import TOOLS, call_tool, input_schema
+from app.mcp.schema.dto import input_schema
+from app.mcp.tools import TOOLS, call_tool
 
 
 INSTRUCTIONS = (

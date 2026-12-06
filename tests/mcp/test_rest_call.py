@@ -16,7 +16,8 @@ from app.core.auth import get_current_user_synced, oidc_client
 from app.core.auth.audience import AudiencePolicy
 from app.core.auth.mcp import MCP_TOOL_USER, mcp_tool_user
 from app.main import app
-from app.mcp.tools import TOOLS, McpTool
+from app.mcp.schema.dto import McpTool
+from app.mcp.tools import TOOLS
 from tests.mcp.conftest import MCP_RESOURCE, READ, WRITE, Mcp, mcp_token
 
 
@@ -77,7 +78,7 @@ def extra_tool():
     added = []
 
     def add(name: str, **fields) -> None:
-        TOOLS[name] = McpTool(name, title="x", description="x", **fields)
+        TOOLS[name] = McpTool(name=name, title="x", description="x", **fields)
         added.append(name)
 
     yield add

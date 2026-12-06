@@ -14,7 +14,8 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import Session, select
 
-from app.mcp.tools import TOOLS, McpTool
+from app.mcp.schema.dto import McpTool
+from app.mcp.tools import TOOLS
 from app.models.todo import Todo
 from tests.mcp.conftest import READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
 
@@ -381,7 +382,7 @@ def mutating_read_tool():
     path = "/v1/test-only/todos/{todo_id}"
     app.router.add_api_route(path, delete_on_get, methods=["GET"], dependencies=[Depends(get_current_user_synced)])
     TOOLS["delete_through_read_session"] = McpTool(
-        "delete_through_read_session", title="x", description="x", arguments=Args, method="GET", path=path,
+        name="delete_through_read_session", title="x", description="x", arguments=Args, method="GET", path=path,
     )
     yield ran
     del TOOLS["delete_through_read_session"]

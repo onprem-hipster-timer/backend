@@ -6,7 +6,7 @@
 """
 import pytest
 
-from app.mcp.tools import PAGE_LIMIT_MAX
+from app.mcp.schema.dto import PAGE_LIMIT_MAX
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -195,7 +195,7 @@ def test_범위를_벗어난_limit와_offset은_입력_오류다(mcp, page):
 
 
 def test_limit의_기본값과_최댓값(mcp):
-    from app.mcp.tools import PAGE_LIMIT_DEFAULT
+    from app.mcp.schema.dto import PAGE_LIMIT_DEFAULT
 
     for index in range(PAGE_LIMIT_DEFAULT + 1):
         mcp.ok("create_todo", {"todo": {"title": f"할 일 {index}"}})
