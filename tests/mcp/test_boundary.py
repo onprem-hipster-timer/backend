@@ -230,15 +230,19 @@ def test_다른_발급자의_토큰은_401이다(client, tokens, todo_id, kept):
 
 # ============ 주인 ============
 
-def test_인자로_다른_주인을_적어도_호출한_사람의_것으로_만든다(mcp, other):
-    created = other.ok("create_todo", {"todo": {"title": "내 것", "owner_id": "member-1"}, "owner_id": "member-1"})
-    assert created["owner_id"] == "member-2"
+def test_인자로_다른_주인을_적으면_모르는_인자로_거절하고_아무것도_만들지_않는다(mcp, other):
+    refused = other.error("create_todo", {"todo": {"title": "내 것", "owner_id": "member-1"}, "owner_id": "member-1"})
+    assert refused["status_code"] == 422
+    assert [error["loc"] for error in refused["detail"]] == [["todo", "owner_id"], ["owner_id"]]
     assert mcp.ok("list_todos")["items"] == []
+    assert other.ok("list_todos")["items"] == []
 
 
 def test_바꾸는_인자로_주인을_바꿀_수_없다(mcp, other, todo_id):
-    changed = mcp.ok("update_todo", {"todo_id": todo_id, "changes": {"title": "새 제목", "owner_id": "member-2"}})
-    assert changed["owner_id"] == "member-1"
+    refused = mcp.error("update_todo", {"todo_id": todo_id, "changes": {"title": "새 제목", "owner_id": "member-2"}})
+    assert [error["loc"] for error in refused["detail"]] == [["changes", "owner_id"]]
+    kept = mcp.ok("get_todo", {"todo_id": todo_id})
+    assert (kept["owner_id"], kept["title"]) == ("member-1", "지키는 할 일")
     assert other.ok("list_todos")["items"] == []
 
 

@@ -3,6 +3,7 @@ MCP 도구 인자의 공통
 
 - input_schema: 인자 모델에서 tools/list에 내는 inputSchema를 만든다
 - openapi_schema: 앱의 OpenAPI 문서에 있는 REST 인자·본문의 스키마를 inputSchema의 속성으로 만든다
+- closed, unknown_keys: 속성이 있는 객체 스키마에 모르는 키를 막고(additionalProperties: false), 인자에서 그 키를 찾는다
 - PageArgs: 목록 도구가 받는 인자. REST 요청에 넣지 않는다
 """
 from typing import Any
@@ -52,6 +53,42 @@ def openapi_schema(schema: dict, openapi: dict) -> dict:
     """
     defs = openapi.get("components", {}).get("schemas", {})
     return _inline({k: v for k, v in schema.items() if k != "description"}, defs, "#/components/schemas/")
+
+
+# 스키마 안의 스키마를 담는 키워드
+_SUBSCHEMA_LISTS = ("anyOf", "oneOf", "allOf")
+
+
+def closed(schema: dict) -> dict:
+    """schema와 그 안에서 속성(properties)이 있는 모든 객체 스키마에 additionalProperties: false를 붙인다"""
+    if "properties" in schema:
+        schema["additionalProperties"] = False
+        for item in schema["properties"].values():
+            closed(item)
+    if isinstance(schema.get("items"), dict):
+        closed(schema["items"])
+    for keyword in _SUBSCHEMA_LISTS:
+        for item in schema.get(keyword, []):
+            closed(item)
+    return schema
+
+
+def unknown_keys(value: Any, schema: dict, loc: tuple = ()) -> list[tuple]:
+    """value에서 schema가 additionalProperties: false로 막은 키의 위치. 타입은 보지 않는다"""
+    found = []
+    if isinstance(value, dict) and "properties" in schema:
+        for key, item in value.items():
+            if key in schema["properties"]:
+                found += unknown_keys(item, schema["properties"][key], (*loc, key))
+            elif schema.get("additionalProperties") is False:
+                found.append((*loc, key))
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        for index, item in enumerate(value):
+            found += unknown_keys(item, schema["items"], (*loc, index))
+    for keyword in _SUBSCHEMA_LISTS:
+        for item in schema.get(keyword, []):
+            found += unknown_keys(value, item, loc)
+    return found
 
 
 class PageArgs(CustomModel):

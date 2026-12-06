@@ -10,7 +10,9 @@ MCP 도구의 정의(McpTool)와 실행(call_tool)
 - 경로의 자리에 넣는 인자는 퍼센트 인코딩해 그 자리 하나에만 들어간다
 - 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서(app.openapi())의 그 경로에서 가져온다.
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 도구 정의를 만들 때 실패한다
-- 경로 자리의 인자가 없거나 local 인자가 틀리면 REST 요청 없이 422 오류다. 그 밖의 입력 검증은 REST 경로가 한다
+- inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
+- 모르는 인자가 있거나 경로 자리의 인자가 없거나 local 인자가 틀리면 REST 요청 없이 422 오류다.
+  그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
 - REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
 
 테스트: tests/mcp/test_rest_call.py
@@ -31,7 +33,7 @@ from starlette.types import Message
 from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
 from app.core.base_model import CustomModel
-from app.mcp.common.dto import input_schema, openapi_schema
+from app.mcp.common.dto import closed, input_schema, openapi_schema, unknown_keys
 
 
 # ============ 정의 ============
@@ -97,12 +99,15 @@ class McpTool(CustomModel):
             else:
                 source, is_required = parameters[name], parameters[name].get("required", False)
             schema["properties"][name] = openapi_schema(source["schema"], openapi)
+            if name == self.body:
+                closed(schema["properties"][name])
             if description is not None:
                 schema["properties"][name]["description"] = description
             if is_required:
                 required.append(name)
         if required:
             schema["required"] = required
+        schema["additionalProperties"] = False
         return schema
 
     def definition(self, openapi: dict) -> Tool:
@@ -217,13 +222,18 @@ async def call_tool(
 ) -> CallToolResult:
     """user로 tools의 도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
-    경로 자리의 인자와 local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
+    모르는 인자·경로 자리의 인자·local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
     그 밖의 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
     """
     entry = tools.get(name)
     if entry is None:
         raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
     arguments = arguments or {}
+    unknown = unknown_keys(arguments, entry.input_schema(connection.scope["state"][MCP_APP].openapi()))
+    if unknown:
+        return _error(422, [
+            {"type": "extra_forbidden", "loc": list(loc), "msg": "Extra inputs are not permitted"} for loc in unknown
+        ])
     missing = [
         {"type": "missing", "loc": [argument], "msg": "Field required"}
         for argument in entry.path_arguments if arguments.get(argument) is None

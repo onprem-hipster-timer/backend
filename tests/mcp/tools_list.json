@@ -87,7 +87,8 @@
       "required": [
         "start_date",
         "end_date"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "list_schedules",
     "title": "List schedules"
@@ -132,7 +133,8 @@
       },
       "required": [
         "schedule_id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "get_schedule",
     "title": "Get a schedule"
@@ -250,7 +252,8 @@
                       ]
                     }
                   },
-                  "type": "object"
+                  "type": "object",
+                  "additionalProperties": false
                 },
                 {
                   "type": "null"
@@ -264,12 +267,14 @@
             "start_time",
             "end_time"
           ],
+          "additionalProperties": false,
           "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
         }
       },
       "required": [
         "schedule"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "create_schedule",
     "title": "Create a schedule"
@@ -416,13 +421,15 @@
             }
           },
           "type": "object",
+          "additionalProperties": false,
           "description": "Only the fields to change. null clears a field."
         }
       },
       "required": [
         "schedule_id",
         "changes"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "update_schedule",
     "title": "Update a schedule"
@@ -488,7 +495,8 @@
       },
       "required": [
         "schedule_id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "delete_schedule",
     "title": "Delete a schedule"
@@ -567,7 +575,8 @@
           ],
           "description": "Only todos in these todo groups."
         }
-      }
+      },
+      "additionalProperties": false
     },
     "name": "list_todos",
     "title": "List todos"
@@ -600,7 +609,8 @@
       },
       "required": [
         "todo_id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "get_todo",
     "title": "Get a todo"
@@ -711,12 +721,14 @@
           "required": [
             "title"
           ],
+          "additionalProperties": false,
           "description": "The new todo. Without todo_group_id it goes to the default group. A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
         }
       },
       "required": [
         "todo"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "create_todo",
     "title": "Create a todo"
@@ -842,13 +854,15 @@
             }
           },
           "type": "object",
+          "additionalProperties": false,
           "description": "Only the fields to change. Set status to DONE to complete the todo. deadline: null removes the deadline and needs linked_schedule_policy when the todo has a deadline schedule."
         }
       },
       "required": [
         "todo_id",
         "changes"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "update_todo",
     "title": "Update a todo"
@@ -902,7 +916,8 @@
       },
       "required": [
         "todo_id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "delete_todo",
     "title": "Delete a todo"

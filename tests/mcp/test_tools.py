@@ -218,12 +218,11 @@ def _error_types(detail: list) -> list:
         {"start_time": "내일 아침"},
         {"end_time": "2024-01-01T09:00:00Z"},
         {"title": None},
-        {"source_todo_id": "00000000-0000-0000-0000-000000000001"},
         {"recurrence_rule": ""},
         {"state": "DONE"},
         {"tag_ids": ["not-a-uuid"]},
     ],
-    ids=["없는_날짜", "날짜가_아닌_글", "끝이_시작보다_앞", "제목_없음", "source_todo_id", "빈_RRULE", "없는_상태", "uuid가_아닌_태그"],
+    ids=["없는_날짜", "날짜가_아닌_글", "끝이_시작보다_앞", "제목_없음", "빈_RRULE", "없는_상태", "uuid가_아닌_태그"],
 )
 def test_일정_입력이_틀리면_REST와_같은_검증_오류다(mcp, rest, db_sessions, fields):
     body = {"title": "회의", "start_time": START, "end_time": END, **fields}
@@ -253,10 +252,38 @@ def test_틀린_시간대는_REST와_같은_오류이고_아무것도_만들지_
     assert rest.get("/v1/todos") == r
 
 
-def test_모르는_필드는_REST처럼_무시한다(mcp, rest):
-    created = mcp.ok("create_todo", {"todo": {"title": "모르는 필드", "color": "red"}, "priority": "high"})
-    assert created["title"] == "모르는 필드"
-    assert rest.post("/v1/todos", {"title": "모르는 필드", "color": "red"}).status_code == 201
+def test_모르는_인자는_REST에_보내지_않고_그_위치를_담은_입력_오류다(mcp, rest, db_sessions):
+    refused = mcp.error("create_todo", {"todo": {"title": "모르는 필드", "color": "red"}, "priority": "high"})
+    assert refused["status_code"] == 422
+    assert [(error["type"], error["loc"]) for error in refused["detail"]] == [
+        ("extra_forbidden", ["todo", "color"]), ("extra_forbidden", ["priority"]),
+    ]
+    assert db_sessions.opened == []
+    assert rest.get("/v1/todos") == []
+
+
+def test_본문_안의_객체에_있는_모르는_인자도_입력_오류다(mcp, rest):
+    body = {"title": "회의", "start_time": START, "end_time": END, "create_todo_options": {"color": "red"}}
+    refused = mcp.error("create_schedule", {"schedule": body})
+    assert [error["loc"] for error in refused["detail"]] == [["schedule", "create_todo_options", "color"]]
+    assert rest.get("/v1/schedules", **RANGE) == []
+
+
+def test_REST가_받지_않는_source_todo_id는_모르는_인자로_거절한다(mcp, rest):
+    body = {"title": "회의", "start_time": START, "end_time": END,
+            "source_todo_id": "00000000-0000-0000-0000-000000000001"}
+    assert rest.post("/v1/schedules", body).status_code == 422
+    refused = mcp.error("create_schedule", {"schedule": body})
+    assert [(error["type"], error["loc"]) for error in refused["detail"]] == [
+        ("extra_forbidden", ["schedule", "source_todo_id"]),
+    ]
+
+
+def test_null인_인자와_빈_본문도_모르는_키가_없으면_REST가_검증한다(mcp, rest):
+    assert mcp.ok("list_todos", {"tag_ids": None, "timezone": None})["items"] == []
+    refused = mcp.error("create_todo", {"todo": {}})
+    expected = rest.post("/v1/todos", {})
+    assert (refused["status_code"], _error_types(refused["detail"])) == (422, _error_types(expected.json()["detail"]))
 
 
 @pytest.mark.parametrize(
