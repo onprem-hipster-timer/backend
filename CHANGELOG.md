@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.06-f101bd2] - 2026-12-06
+
 ### Added
 
 - **Post-quantum key exchange check**: `docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check` runs `scripts/check_pq_key_exchange.py` in the image built from `Dockerfile` and checks that asyncpg and psycopg connect to a PostgreSQL server, and httpx to an HTTPS server, that accept only TLS 1.3 with X25519MLKEM768. It first checks that both servers refuse a connection offering only X25519, and names each connection that fails. `.github/workflows/pq-key-exchange.yml` runs it on pull requests and `main` pushes that change `Dockerfile`, `requirements.txt` or the check, and weekly. Docs: `docs/development/testing.ko.md`.
@@ -606,7 +612,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...HEAD
+[v2026.12.06-f101bd2]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...v2026.12.06-f101bd2
 [v2026.12.04-34ae170]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...v2026.12.04-34ae170
 [v2026.12.03-4150f0f]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...v2026.12.03-4150f0f
 [v2026.12.02-109fe82]: https://github.com/onprem-hipster-timer/backend/compare/v2026.11.18-2062a11...v2026.12.02-109fe82
