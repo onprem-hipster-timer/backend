@@ -154,7 +154,8 @@ def get_db() -> Generator[Session, None, None]:
 
 
 async def require_write_permission(connection: HTTPConnection) -> None:
-    """쓰기 세션을 내주기 전의 권한 확인. MCP 경로는 쓰기 scope가 있는 토큰만 통과한다 (app/core/auth/mcp.py)
+    """쓰기 세션을 내주기 전의 권한 확인. MCP 경로와 GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 토큰만 통과한다
+    (app/core/auth/mcp.py)
 
     테스트: tests/core/test_auth_mcp.py
     """
@@ -164,17 +165,30 @@ async def require_write_permission(connection: HTTPConnection) -> None:
     await require_mcp_write_scope(connection)
 
 
+def read_only_request(connection: HTTPConnection) -> bool:
+    """MCP 읽기 도구의 호출이면 True (app/core/auth/mcp.py is_mcp_read_call)"""
+    from app.core.auth.mcp import is_mcp_read_call
+
+    return is_mcp_read_call(connection)
+
+
 def get_db_transactional(
         _: None = Depends(require_write_permission),
+        read_only: bool = Depends(read_only_request),
 ) -> Generator[Session, None, None]:
     """
     트랜잭션 자동 관리 세션
     - POST/PUT/DELETE 등 쓰기 작업에 사용
     - 세션을 열기 전에 require_write_permission을 거친다 (get_db_committing도 이 세션을 쓰므로 함께 거친다)
+    - MCP 읽기 도구의 호출은 읽기 세션(get_db)을 받는다. 읽기 scope 토큰으로는 DB가 바뀌지 않는다
     - 함수 종료 성공: 미처리 도메인 이벤트 dispatch(안전망) 후 commit 자동
     - 예외 발생: rollback 자동 + 이벤트 큐 clear
     """
     from app.shared.uow import clear_events, commit_with_events
+
+    if read_only:
+        yield from get_db()
+        return
 
     with _session_manager.get_session() as session:
         try:

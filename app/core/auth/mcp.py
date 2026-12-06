@@ -6,8 +6,10 @@ MCP 경로에서만 받고, 그 밖의 경로는 OIDCClient.verify_token의 기�
 
 - McpRoute: 모든 경로가 get_mcp_user를 거친다 (경로 함수가 사용자를 받으려면 Depends(get_mcp_user)를 함께 쓴다. 검증은 한 번)
 - get_mcp_user: MCP 경로의 인증 의존성. MCP 토큰을 검증하고 회원(ensure_member)과 읽기 scope를 확인한다
-- require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. MCP 경로면 쓰기 scope까지 확인한다
+- require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. MCP 경로와 GET이 아닌 MCP 도구 호출이면 쓰기 scope까지 확인한다
 - McpRoute.writes: 요청이 데이터를 바꾸는지. 바꾸는 요청이면 get_mcp_user가 읽기·쓰기 scope를 함께 확인한다
+- mcp_tool_user: MCP 도구 호출(app/mcp/tools.py가 앱에 넘긴 REST 요청)의 사용자. 요청 상태(ASGI scope의 state)에서만 읽는다.
+  AuthMiddleware는 이 사용자를 그 요청의 사용자로 쓴다
 - MCP_RESOURCE가 비어 있으면 MCP 경로는 404
 - OIDC_ENABLED=false면 mock 사용자이고 scope를 보지 않는다
 
@@ -37,6 +39,10 @@ MCP_PATH = "/mcp"
 PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource"
 
 
+# MCP 도구 호출의 사용자를 담는 요청 상태의 키. app/mcp/tools.py만 넣는다
+MCP_TOOL_USER = "mcp_tool_user"
+
+
 def mcp_audience_policy(settings: Any) -> AudiencePolicy:
     """MCP 토큰의 규칙. aud에 MCP_RESOURCE가 있어야 한다"""
     return AudiencePolicy(required=settings.MCP_RESOURCE)
@@ -45,6 +51,16 @@ def mcp_audience_policy(settings: Any) -> AudiencePolicy:
 def is_mcp_route(connection: HTTPConnection) -> bool:
     """요청이 맞은 경로가 McpRoute면 True"""
     return isinstance(connection.scope.get("route"), McpRoute)
+
+
+def mcp_tool_user(connection: HTTPConnection) -> CurrentUser | None:
+    """MCP 도구 호출이면 /mcp에서 검증한 사용자, 아니면 None. 헤더·쿼리는 보지 않는다"""
+    return connection.scope.get("state", {}).get(MCP_TOOL_USER)
+
+
+def is_mcp_read_call(connection: HTTPConnection) -> bool:
+    """MCP 도구 호출이고 GET이면 True (읽기 도구)"""
+    return mcp_tool_user(connection) is not None and connection.scope.get("method") == "GET"
 
 
 def token_scopes(claims: dict[str, Any]) -> frozenset[str]:
@@ -140,14 +156,18 @@ async def get_mcp_user(
 
 
 async def require_mcp_write_scope(connection: HTTPConnection) -> None:
-    """MCP 경로면 쓰기 scope가 있는 MCP 토큰만 통과시킨다. 그 밖의 경로는 보지 않는다
+    """MCP 경로와 GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 MCP 토큰만 통과시킨다. 그 밖의 요청은 보지 않는다
 
-    MCP 경로의 인증(get_mcp_user)과 같은 확인을 먼저 하므로 의존성 순서와 상관없이 같은 결과다.
+    MCP 경로는 그 경로의 인증(get_mcp_user)과 같은 확인을 먼저 하므로 의존성 순서와 상관없이 같은 결과다.
+    GET인 MCP 도구 호출은 읽기 세션을 받는다 (app/db/session.py get_db_transactional).
     쓰기 scope가 없으면 403 insufficient_scope이고 scope에는 읽기·쓰기 scope를 함께 담는다
     """
-    if not is_mcp_route(connection):
-        return
-    user = await _authenticate(connection, await security(connection))
+    if is_mcp_route(connection):
+        user = await _authenticate(connection, await security(connection))
+    else:
+        user = mcp_tool_user(connection)
+        if user is None or is_mcp_read_call(connection):
+            return
     settings = app_config.settings
     if settings.OIDC_ENABLED and settings.MCP_WRITE_SCOPE not in token_scopes(user.raw_claims):
         raise _insufficient_scope(settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE)

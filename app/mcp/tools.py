@@ -1,97 +1,81 @@
 """
 MCP 도구 (일정·할 일)
 
-도구마다 받는 세션을 하나 선언한다. read_session을 받는 도구는 읽기 도구, write_session을 받는 도구는 쓰기 도구다.
-쓰기 도구인지는 이 선언 하나로 정해지고, 거기서 다음이 나온다.
+도구는 에이전트에 맞춘 정의(이름, 설명, 인자 모델, 결과 모양)와 그 도구가 부르는 REST 경로(HTTP 메서드, 경로)다.
+도구를 부르면 인자를 검증하고, 인자로 REST 요청을 만들어 앱(ASGI)에 넘기고, REST의 응답을 도구의 결과 모양으로 바꾼다.
+인증, 계정 확인, 세션, 쓰기 scope 확인, 입력 검증, 예외 처리, 요청 한도는 REST 경로의 것 그대로다.
 
-- write_session은 REST의 쓰기 세션(get_db_transactional)과 같다. 열기 전에 require_write_permission이 쓰기 scope를 확인한다
-- /mcp 경로는 쓰기 도구를 부르는 요청이면 도구를 실행하기 전에 읽기·쓰기 scope를 확인한다 (app/mcp/server.py)
-- 도구 목록의 readOnlyHint
-
-도구는 REST 경로와 같은 서비스를 같은 순서로 부르고, 입력과 출력은 REST의 DTO 그대로다.
-권한이 없는 리소스는 없는 리소스와 같은 오류다 (서비스의 판정 그대로).
-
-도구를 실행하기 전에 읽기 세션으로 계정을 확인한다. REST(get_current_user_synced)와 같이 파기한 계정, 탈퇴를 신청한 계정,
-CONSENT_ENFORCED일 때 현재 약관에 동의하지 않은 계정은 거절한다. 표시 프로필 동기화는 하지 않는다.
-
-도구의 오류(입력 검증, 서비스 예외)는 isError 결과로 돌려준다. 내용은 REST 오류 응답의 status_code와 detail이다.
+- 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py)
+- GET 경로의 도구는 읽기 도구다. 읽기 세션을 받고(app/db/session.py) 도구 목록의 readOnlyHint가 true다.
+  그 밖의 도구는 쓰기 도구이고, /mcp가 도구를 실행하기 전에 읽기·쓰기 scope를 확인한다 (app/mcp/server.py)
+- 경로의 자리에 넣는 인자는 퍼센트 인코딩해 그 자리 하나에만 들어간다
+- 인자 모델로 검증하지 못한 인자는 REST 요청 없이 422 오류다
+- REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
+- 목록 도구는 REST의 목록을 limit·offset으로 나눠 준다 (_page)
 
 테스트: tests/mcp/
 """
 import json
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager, contextmanager
+import string
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote, urlencode
 from uuid import UUID
 
-from fastapi import HTTPException
+import anyio
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
-from sqlmodel import Session
 from starlette.requests import HTTPConnection
+from starlette.types import Message
 
-import app.core.config as app_config
-from app.core.auth.model import CurrentUser
+from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.constants import ResourceScope
-from app.core.error_handlers import DomainException
-from app.db.session import get_db, get_db_transactional, require_write_permission
-from app.domain.dateutil.service import parse_timezone
 from app.domain.schedule.enums import SourceTodoPolicy
-from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleRead, ScheduleUpdate
-from app.domain.schedule.service import ScheduleService
+from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleUpdate
 from app.domain.timer.enums import LinkedTimerPolicy
 from app.domain.todo.enums import LinkedSchedulePolicy
-from app.domain.todo.schema.dto import TodoCreate, TodoIncludeReason, TodoRead, TodoUpdate
-from app.domain.todo.service import TodoService
+from app.domain.todo.schema.dto import TodoCreate, TodoUpdate
 
 # 목록 도구 한 번의 응답에 담는 최대 개수. 응답 크기를 클라이언트의 컨텍스트에 맞게 묶는다
 PAGE_LIMIT_DEFAULT = 50
 PAGE_LIMIT_MAX = 200
 
-
-# ============ 세션 ============
-
-@asynccontextmanager
-async def read_session(connection: HTTPConnection) -> AsyncIterator[Session]:
-    """읽기 세션. REST의 get_db와 같다 (PostgreSQL에서는 READ ONLY 트랜잭션, 끝나면 rollback)"""
-    with contextmanager(get_db)() as session:
-        yield session
+# REST 요청에 넘기지 않는 /mcp 요청의 헤더. 사용자는 요청 상태로 넘기고 본문은 새로 만든다
+_DROPPED_HEADERS = frozenset({b"authorization", b"content-type", b"content-length", b"transfer-encoding"})
 
 
-@asynccontextmanager
-async def write_session(connection: HTTPConnection) -> AsyncIterator[Session]:
-    """쓰기 세션. REST의 get_db_transactional과 같다
+# ============ 도구 정의 ============
 
-    열기 전에 require_write_permission(쓰기 scope)을 거치고, 끝나면 도메인 이벤트를 처리한 뒤 커밋한다. 예외가 나면 rollback
-    """
-    await require_write_permission(connection)
-    with contextmanager(get_db_transactional)(None) as session:
-        yield session
+def _same(data: Any, args: BaseModel) -> Any:
+    return data
 
-
-SessionFactory = Callable[[HTTPConnection], Any]
-
-
-# ============ 도구 등록 ============
 
 @dataclass(frozen=True)
 class McpTool:
-    """도구 하나. session이 write_session이면 쓰기 도구다"""
+    """도구 하나
+
+    method·path는 부르는 REST 경로다. path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에,
+    그 밖의 인자는 쿼리에 들어간다 (local 인자는 넣지 않는다). result는 REST의 응답을 도구의 결과로 바꾼다
+    """
     name: str
     title: str
     description: str
     arguments: type[BaseModel]
-    session: SessionFactory
-    run: Callable[[Session, CurrentUser, Any], Any]
+    method: str
+    path: str
+    body: str | None = None
+    local: frozenset[str] = frozenset()
+    result: Callable[[Any, Any], Any] = _same
     destructive: bool = False
     idempotent: bool = False
 
     @property
     def writes(self) -> bool:
-        return self.session is write_session
+        """GET이 아닌 경로의 도구는 쓰기 도구다"""
+        return self.method != "GET"
 
     def definition(self) -> Tool:
         """tools/list에 내는 도구 정의"""
@@ -106,31 +90,16 @@ class McpTool:
             ),
         )
 
-
-TOOLS: dict[str, McpTool] = {}
-
-
-def tool(
-        name: str,
-        *,
-        title: str,
-        description: str,
-        arguments: type[BaseModel],
-        session: SessionFactory,
-        destructive: bool = False,
-        idempotent: bool = False,
-):
-    """도구를 TOOLS에 등록한다. session에는 read_session이나 write_session만 준다"""
-    if session not in (read_session, write_session):
-        raise ValueError(f"{name}: session은 read_session이나 write_session이다")
-
-    def register(run):
-        if name in TOOLS:
-            raise ValueError(f"{name}: 같은 이름의 도구가 있다")
-        TOOLS[name] = McpTool(name, title, description, arguments, session, run, destructive, idempotent)
-        return run
-
-    return register
+    def request(self, args: BaseModel) -> tuple[str, str, bytes | None]:
+        """인자로 만든 REST 요청의 경로, 쿼리 문자열, 본문(JSON)"""
+        names = [field for _, field, _, _ in string.Formatter().parse(self.path) if field]
+        path = self.path.format(**{name: quote(str(getattr(args, name)), safe="") for name in names})
+        excluded = {*names, *self.local, *([self.body] if self.body else [])}
+        query = args.model_dump(mode="json", exclude=excluded, exclude_none=True)
+        body = None
+        if self.body:
+            body = json.dumps(getattr(args, self.body).model_dump(mode="json", exclude_unset=True)).encode()
+        return path, urlencode(query, doseq=True), body
 
 
 def input_schema(model: type[BaseModel]) -> dict:
@@ -163,22 +132,6 @@ def input_schema(model: type[BaseModel]) -> dict:
 
 # ============ 실행 ============
 
-def ensure_account_usable(session: Session, sub: str) -> None:
-    """REST의 get_current_user_synced와 같은 계정 확인. 쓰지 않는다"""
-    from app.domain.consent.exceptions import ConsentRequiredError
-    from app.domain.consent.service import consent_pending
-    from app.domain.user.exceptions import AccountDeletedError, AccountDeletionPendingError
-    from app.domain.user.service import AccountState, account_state
-
-    state = account_state(session, sub)
-    if state == AccountState.DELETED:
-        raise AccountDeletedError()
-    if state == AccountState.DORMANT:
-        raise AccountDeletionPendingError()
-    if app_config.settings.CONSENT_ENFORCED and consent_pending(session, sub):
-        raise ConsentRequiredError()
-
-
 def _result(data: Any) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(text=json.dumps(data, ensure_ascii=False))],
@@ -191,10 +144,60 @@ def _error(status_code: int, detail: Any) -> CallToolResult:
     return CallToolResult(content=[TextContent(text=json.dumps(data, ensure_ascii=False))], is_error=True)
 
 
+async def _send(connection: HTTPConnection, entry: McpTool, args: BaseModel) -> tuple[int, bytes]:
+    """도구의 REST 요청을 앱에 넘기고 응답의 상태 코드와 본문을 돌려준다"""
+    path, query, body = entry.request(args)
+    headers = [(name, value) for name, value in connection.scope["headers"] if name not in _DROPPED_HEADERS]
+    if body is not None:
+        headers.append((b"content-type", b"application/json"))
+    headers.append((b"content-length", str(len(body or b"")).encode()))
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": connection.scope.get("http_version", "1.1"),
+        "method": entry.method,
+        "scheme": connection.scope.get("scheme", "http"),
+        "server": connection.scope.get("server"),
+        "client": connection.scope.get("client"),
+        "root_path": "",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": query.encode(),
+        "headers": headers,
+        "state": {MCP_TOOL_USER: connection.state.mcp_user},
+    }
+    received = False
+
+    async def receive() -> Message:
+        nonlocal received
+        if not received:
+            received = True
+            return {"type": "http.request", "body": body or b"", "more_body": False}
+        # 본문 뒤로는 연결이 열려 있는 것처럼 기다린다
+        await anyio.sleep_forever()
+
+    start: dict = {}
+    chunks: list[bytes] = []
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            start.update(message)
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+
+    try:
+        await connection.app(scope, receive, send)
+    except Exception:
+        # 오류 처리기가 500 응답을 보낸 뒤 다시 던진 예외다. 그 응답으로 답한다 (예외는 오류 처리기가 기록했다)
+        if not start:
+            raise
+    return start["status"], b"".join(chunks)
+
+
 async def call_tool(name: str, arguments: dict[str, Any] | None, connection: HTTPConnection) -> CallToolResult:
     """도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
-    인자 검증 → 읽기 세션으로 계정 확인 → 선언한 세션으로 도구 실행. 인자가 틀리면 DB에 닿지 않는다
+    인자 검증 → REST 요청 → 결과 모양. 인자가 틀리면 REST 요청을 만들지 않는다
     """
     entry = TOOLS.get(name)
     if entry is None:
@@ -204,17 +207,15 @@ async def call_tool(name: str, arguments: dict[str, Any] | None, connection: HTT
     except ValidationError as e:
         return _error(422, json.loads(e.json(include_url=False)))
 
-    user: CurrentUser = connection.state.mcp_user
+    status_code, content = await _send(connection, entry, args)
     try:
-        async with read_session(connection) as session:
-            ensure_account_usable(session, user.sub)
-        async with entry.session(connection) as session:
-            data = entry.run(session, user, args)
-    except DomainException as e:
-        return _error(e.status_code, e.detail)
-    except HTTPException as e:
-        return _error(e.status_code, e.detail)
-    return _result(data)
+        data = json.loads(content)
+    except ValueError:
+        data = content.decode(errors="replace")
+    if status_code >= 400:
+        detail = data.get("detail", data.get("message")) if isinstance(data, dict) else data
+        return _error(status_code, detail)
+    return _result(entry.result(data, args))
 
 
 # ============ 인자 ============
@@ -323,14 +324,10 @@ class DeleteTodoArgs(BaseModel):
     )
 
 
-# ============ 출력 ============
+# ============ 결과 모양 ============
 
-def _dump(model: type[BaseModel], value: BaseModel) -> dict:
-    """REST의 response_model과 같은 모양 (FastAPI처럼 dict로 바꾼 뒤 그 모델로 검증해 JSON으로 만든다)"""
-    return model.model_validate(value.model_dump()).model_dump(mode="json")
-
-
-def _page(items: list[dict], args: _Page) -> dict:
+def _page(items: list, args: _Page) -> dict:
+    """REST의 목록을 limit·offset으로 나눈다"""
     end = args.offset + args.limit
     return {
         "items": items[args.offset:end],
@@ -339,196 +336,120 @@ def _page(items: list[dict], args: _Page) -> dict:
     }
 
 
-def _tz(args: _Timezone):
-    return parse_timezone(args.timezone) if args.timezone else None
+_PAGE_ARGUMENTS = frozenset(_Page.model_fields)
 
 
-# ============ 일정 (app/api/v1/schedules.py와 같은 서비스 호출) ============
+# ============ 도구 ============
 
-@tool(
-    "list_schedules",
-    title="List schedules",
-    description=(
-        "List the user's schedules that overlap a date range. Recurring schedules are expanded into occurrences; "
-        "an occurrence has parent_id (the recurring schedule) and instance_start."
+TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
+    # 일정 (app/api/v1/schedules.py)
+    McpTool(
+        "list_schedules",
+        title="List schedules",
+        description=(
+            "List the user's schedules that overlap a date range. Recurring schedules are expanded into occurrences; "
+            "an occurrence has parent_id (the recurring schedule) and instance_start."
+        ),
+        arguments=ListSchedulesArgs,
+        method="GET",
+        path="/v1/schedules",
+        local=_PAGE_ARGUMENTS,
+        result=_page,
     ),
-    arguments=ListSchedulesArgs,
-    session=read_session,
-)
-def list_schedules(session: Session, user: CurrentUser, args: ListSchedulesArgs) -> dict:
-    service = ScheduleService(session, user)
-    tz = _tz(args)
-    items = []
-    if args.scope in (ResourceScope.MINE, ResourceScope.ALL):
-        for schedule in service.get_schedules_by_date_range(
-                start_date=args.start_date, end_date=args.end_date, tag_ids=args.tag_ids, group_ids=args.group_ids,
-        ):
-            items.append(_dump(ScheduleRead, service.to_read_dto(schedule, is_shared=False).to_timezone(tz)))
-    if args.scope in (ResourceScope.SHARED, ResourceScope.ALL):
-        for schedule in service.get_shared_schedules_by_date_range(start_date=args.start_date, end_date=args.end_date):
-            items.append(_dump(ScheduleRead, service.to_read_dto(schedule, is_shared=True).to_timezone(tz)))
-    return _page(items, args)
-
-
-@tool(
-    "get_schedule",
-    title="Get a schedule",
-    description="Get one schedule, or one occurrence of a recurring schedule.",
-    arguments=GetScheduleArgs,
-    session=read_session,
-)
-def get_schedule(session: Session, user: CurrentUser, args: GetScheduleArgs) -> dict:
-    service = ScheduleService(session, user)
-    if args.instance_start:
-        schedule, is_shared = service.get_recurring_instance(args.schedule_id, args.instance_start)
-    else:
-        schedule, is_shared = service.get_schedule_with_access_check(args.schedule_id)
-    return _dump(ScheduleRead, service.to_read_dto(schedule, is_shared=is_shared).to_timezone(_tz(args)))
-
-
-@tool(
-    "create_schedule",
-    title="Create a schedule",
-    description="Create a schedule for the user. Optionally create a todo with it (create_todo_options).",
-    arguments=CreateScheduleArgs,
-    session=write_session,
-)
-def create_schedule(session: Session, user: CurrentUser, args: CreateScheduleArgs) -> dict:
-    schedule = ScheduleService(session, user).create_schedule(args.schedule)
-    return _dump(ScheduleRead, ScheduleRead.model_validate(schedule).to_timezone(_tz(args)))
-
-
-@tool(
-    "update_schedule",
-    title="Update a schedule",
-    description=(
-        "Change fields of one of the user's schedules. With instance_start, only that occurrence of a recurring "
-        "schedule changes."
+    McpTool(
+        "get_schedule",
+        title="Get a schedule",
+        description="Get one schedule, or one occurrence of a recurring schedule.",
+        arguments=GetScheduleArgs,
+        method="GET",
+        path="/v1/schedules/{schedule_id}",
     ),
-    arguments=UpdateScheduleArgs,
-    session=write_session,
-    destructive=True,
-    idempotent=True,
-)
-def update_schedule(session: Session, user: CurrentUser, args: UpdateScheduleArgs) -> dict:
-    service = ScheduleService(session, user)
-    if args.instance_start:
-        schedule = service.update_recurring_instance(args.schedule_id, args.instance_start, args.changes)
-    else:
-        schedule = service.update_schedule(args.schedule_id, args.changes)
-    return _dump(ScheduleRead, ScheduleRead.model_validate(schedule).to_timezone(_tz(args)))
-
-
-@tool(
-    "delete_schedule",
-    title="Delete a schedule",
-    description=(
-        "Delete one of the user's schedules. With instance_start, only that occurrence of a recurring schedule "
-        "is deleted."
+    McpTool(
+        "create_schedule",
+        title="Create a schedule",
+        description="Create a schedule for the user. Optionally create a todo with it (create_todo_options).",
+        arguments=CreateScheduleArgs,
+        method="POST",
+        path="/v1/schedules",
+        body="schedule",
     ),
-    arguments=DeleteScheduleArgs,
-    session=write_session,
-    destructive=True,
-    idempotent=True,
-)
-def delete_schedule(session: Session, user: CurrentUser, args: DeleteScheduleArgs) -> dict:
-    service = ScheduleService(session, user)
-    if args.instance_start:
-        service.delete_recurring_instance(
-            args.schedule_id, args.instance_start, args.source_todo_policy, args.linked_timer_policy,
-        )
-    else:
-        service.delete_schedule(args.schedule_id, args.source_todo_policy, args.linked_timer_policy)
-    return {"ok": True}
-
-
-# ============ 할 일 (app/api/v1/todos.py와 같은 서비스 호출) ============
-
-def _todo_read(session: Session, user: CurrentUser, todo, *, is_shared: bool, **kwargs) -> TodoRead:
-    """연관 일정을 붙인 TodoRead (REST 경로와 같은 조립)"""
-    from app.api.v1.todos import _get_related_schedule_reads
-
-    schedule_reads = _get_related_schedule_reads(todo, ScheduleService(session, user), is_shared=is_shared)
-    return TodoService(session, user).to_read_dto(todo, is_shared=is_shared, schedules=schedule_reads, **kwargs)
-
-
-@tool(
-    "list_todos",
-    title="List todos",
-    description=(
-        "List the user's todos, ordered by status, then deadline, then newest first. "
-        "parent_id links a todo to its parent todo."
+    McpTool(
+        "update_schedule",
+        title="Update a schedule",
+        description=(
+            "Change fields of one of the user's schedules. With instance_start, only that occurrence of a recurring "
+            "schedule changes."
+        ),
+        arguments=UpdateScheduleArgs,
+        method="PATCH",
+        path="/v1/schedules/{schedule_id}",
+        body="changes",
+        destructive=True,
+        idempotent=True,
     ),
-    arguments=ListTodosArgs,
-    session=read_session,
-)
-def list_todos(session: Session, user: CurrentUser, args: ListTodosArgs) -> dict:
-    service = TodoService(session, user)
-    tz = _tz(args)
-    items = []
-    if args.scope in (ResourceScope.MINE, ResourceScope.ALL):
-        result = service.get_all_todos(tag_ids=args.tag_ids, todo_group_ids=args.todo_group_ids)
-        for todo in result.todos:
-            reason = result.include_reason_by_id.get(todo.id, TodoIncludeReason.MATCH)
-            items.append(_dump(TodoRead, _todo_read(session, user, todo, is_shared=False, include_reason=reason)
-                               .to_timezone(tz)))
-    if args.scope in (ResourceScope.SHARED, ResourceScope.ALL):
-        for todo in service.get_shared_todos():
-            if args.todo_group_ids and todo.todo_group_id not in args.todo_group_ids:
-                continue
-            if args.tag_ids and not all(tag_id in {tag.id for tag in todo.tags} for tag_id in args.tag_ids):
-                continue
-            items.append(_dump(TodoRead, _todo_read(session, user, todo, is_shared=True).to_timezone(tz)))
-    return _page(items, args)
-
-
-@tool(
-    "get_todo",
-    title="Get a todo",
-    description="Get one todo with its deadline schedules.",
-    arguments=GetTodoArgs,
-    session=read_session,
-)
-def get_todo(session: Session, user: CurrentUser, args: GetTodoArgs) -> dict:
-    todo, is_shared = TodoService(session, user).get_todo_with_access_check(args.todo_id)
-    return _dump(TodoRead, _todo_read(session, user, todo, is_shared=is_shared).to_timezone(_tz(args)))
-
-
-@tool(
-    "create_todo",
-    title="Create a todo",
-    description="Create a todo for the user.",
-    arguments=CreateTodoArgs,
-    session=write_session,
-)
-def create_todo(session: Session, user: CurrentUser, args: CreateTodoArgs) -> dict:
-    todo = TodoService(session, user).create_todo(args.todo)
-    return _dump(TodoRead, _todo_read(session, user, todo, is_shared=False).to_timezone(_tz(args)))
-
-
-@tool(
-    "update_todo",
-    title="Update a todo",
-    description="Change fields of one of the user's todos, for example its status, title or deadline.",
-    arguments=UpdateTodoArgs,
-    session=write_session,
-    destructive=True,
-    idempotent=True,
-)
-def update_todo(session: Session, user: CurrentUser, args: UpdateTodoArgs) -> dict:
-    todo = TodoService(session, user).update_todo(args.todo_id, args.changes)
-    return _dump(TodoRead, _todo_read(session, user, todo, is_shared=False).to_timezone(_tz(args)))
-
-
-@tool(
-    "delete_todo",
-    title="Delete a todo",
-    description="Delete one of the user's todos.",
-    arguments=DeleteTodoArgs,
-    session=write_session,
-    destructive=True,
-    idempotent=True,
-)
-def delete_todo(session: Session, user: CurrentUser, args: DeleteTodoArgs) -> dict:
-    TodoService(session, user).delete_todo(args.todo_id, args.linked_schedule_policy, args.linked_timer_policy)
-    return {"ok": True}
+    McpTool(
+        "delete_schedule",
+        title="Delete a schedule",
+        description=(
+            "Delete one of the user's schedules. With instance_start, only that occurrence of a recurring schedule "
+            "is deleted."
+        ),
+        arguments=DeleteScheduleArgs,
+        method="DELETE",
+        path="/v1/schedules/{schedule_id}",
+        destructive=True,
+        idempotent=True,
+    ),
+    # 할 일 (app/api/v1/todos.py)
+    McpTool(
+        "list_todos",
+        title="List todos",
+        description=(
+            "List the user's todos, ordered by status, then deadline, then newest first. "
+            "parent_id links a todo to its parent todo."
+        ),
+        arguments=ListTodosArgs,
+        method="GET",
+        path="/v1/todos",
+        local=_PAGE_ARGUMENTS,
+        result=_page,
+    ),
+    McpTool(
+        "get_todo",
+        title="Get a todo",
+        description="Get one todo with its deadline schedules.",
+        arguments=GetTodoArgs,
+        method="GET",
+        path="/v1/todos/{todo_id}",
+    ),
+    McpTool(
+        "create_todo",
+        title="Create a todo",
+        description="Create a todo for the user.",
+        arguments=CreateTodoArgs,
+        method="POST",
+        path="/v1/todos",
+        body="todo",
+    ),
+    McpTool(
+        "update_todo",
+        title="Update a todo",
+        description="Change fields of one of the user's todos, for example its status, title or deadline.",
+        arguments=UpdateTodoArgs,
+        method="PATCH",
+        path="/v1/todos/{todo_id}",
+        body="changes",
+        destructive=True,
+        idempotent=True,
+    ),
+    McpTool(
+        "delete_todo",
+        title="Delete a todo",
+        description="Delete one of the user's todos.",
+        arguments=DeleteTodoArgs,
+        method="DELETE",
+        path="/v1/todos/{todo_id}",
+        destructive=True,
+        idempotent=True,
+    ),
+)}

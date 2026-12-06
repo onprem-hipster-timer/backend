@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import Session, select
 
-from app.mcp.tools import TOOLS, McpTool, read_session, tool, write_session
+from app.mcp.tools import TOOLS, McpTool
 from app.models.todo import Todo
 from tests.mcp.conftest import READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
 
@@ -327,52 +327,71 @@ def test_읽기_도구는_쓰기_scope가_있어도_읽기_세션만_열고_DB�
 
 
 @pytest.mark.parametrize("name", WRITE_TOOLS)
-def test_쓰기_도구는_계정_확인의_읽기_세션과_쓰기_세션_하나를_연다(mcp, items, sessions, name):
+def test_쓰기_도구는_쓰기_세션_하나만_연다(mcp, items, sessions, name):
     sessions["kinds"].clear()
     mcp.ok(name, sample_arguments(items)[name])
-    assert sessions["kinds"] == [True, False]
+    assert sessions["kinds"] == [False]
 
 
 @pytest.mark.parametrize("name", sorted(TOOLS))
-def test_도구의_readOnlyHint는_세션_선언과_같다(mcp, name):
+def test_도구의_readOnlyHint는_GET_경로의_도구에서만_참이다(mcp, name):
     tools = {entry["name"]: entry for entry in mcp.post("tools/list").json()["result"]["tools"]}
     annotations = tools[name]["annotations"]
-    assert annotations["readOnlyHint"] is (not TOOLS[name].writes)
+    assert annotations["readOnlyHint"] is (TOOLS[name].method == "GET")
     assert annotations["openWorldHint"] is False
     if TOOLS[name].writes:
         assert annotations["destructiveHint"] is (not name.startswith("create_"))
 
 
-def test_도구는_읽기나_쓰기_세션만_선언할_수_있다():
-    from app.db.session import get_db_transactional
+@pytest.mark.parametrize("name", sorted(TOOLS))
+def test_도구마다_같은_메서드와_경로의_REST_경로가_있다(name):
+    from fastapi.routing import APIRoute, iter_route_contexts
 
-    with pytest.raises(ValueError, match="read_session이나 write_session"):
-        tool("x", title="x", description="x", arguments=McpTool, session=get_db_transactional)
-    assert {entry.session for entry in TOOLS.values()} == {read_session, write_session}
+    from app.main import app
+
+    entry = TOOLS[name]
+    routes = {
+        (method, route.path) for route in iter_route_contexts(app.routes)
+        if isinstance(route.original_route, APIRoute) for method in route.methods
+    }
+    assert (entry.method, entry.path) in routes
 
 
 @pytest.fixture
 def mutating_read_tool():
-    """읽기 세션으로 할 일을 지우는 잘못된 도구 (읽기 세션의 쓰기가 남지 않는지 보는 시험용)"""
+    """GET 경로에서 할 일을 지우는 잘못된 REST 경로와 그 경로의 도구 (읽기 세션의 쓰기가 남지 않는지 보는 시험용)"""
+    from fastapi import Depends
     from pydantic import BaseModel
+
+    from app.core.auth import get_current_user_synced
+    from app.db.session import get_db_transactional
+    from app.main import app
 
     class Args(BaseModel):
         todo_id: uuid.UUID
 
-    @tool("delete_through_read_session", title="x", description="x", arguments=Args, session=read_session)
-    def run(session, user, args):
-        session.delete(session.get(Todo, args.todo_id))
+    ran = []
+
+    def delete_on_get(todo_id: uuid.UUID, session: Session = Depends(get_db_transactional)):
+        ran.append(todo_id)
+        session.delete(session.get(Todo, todo_id))
         session.flush()
         return {"ok": True}
 
-    yield
+    path = "/v1/test-only/todos/{todo_id}"
+    app.router.add_api_route(path, delete_on_get, methods=["GET"], dependencies=[Depends(get_current_user_synced)])
+    TOOLS["delete_through_read_session"] = McpTool(
+        "delete_through_read_session", title="x", description="x", arguments=Args, method="GET", path=path,
+    )
+    yield ran
     del TOOLS["delete_through_read_session"]
+    app.router.routes.pop()
 
 
 def test_읽기_세션으로_바꾼_것은_남지_않는다(mcp, items, db, mutating_read_tool):
     """SQLite는 요청 끝의 rollback, PostgreSQL은 READ ONLY 트랜잭션이 막는다"""
-    r = mcp.call("delete_through_read_session", {"todo_id": items["todo"]})
-    assert r.status_code in (200, 500)
+    mcp.result("delete_through_read_session", {"todo_id": items["todo"]})
+    assert mutating_read_tool == [uuid.UUID(items["todo"])]
     with Session(db) as session:
         assert session.exec(select(Todo).where(Todo.id == uuid.UUID(items["todo"]))).first() is not None
 
