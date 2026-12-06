@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Post-quantum key exchange check**: `docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check` runs `scripts/check_pq_key_exchange.py` in the image built from `Dockerfile` and checks that asyncpg and psycopg connect to a PostgreSQL server, and httpx to an HTTPS server, that accept only TLS 1.3 with X25519MLKEM768. It first checks that both servers refuse a connection offering only X25519, and names each connection that fails. `.github/workflows/pq-key-exchange.yml` runs it on pull requests and `main` pushes that change `Dockerfile`, `requirements.txt` or the check, and weekly. Docs: `docs/development/testing.ko.md`.
 
+### Changed
+
+- **OAuth2 sessions are revoked before account deletion (breaking)**: before an identity is deleted (account purge, unverified sign-up cleanup, guest discard), the backend calls `DELETE /admin/oauth2/auth/sessions/consent?subject=<id>&all=true` and then `DELETE /admin/oauth2/auth/sessions/login?subject=<id>` under `KRATOS_ADMIN_URL`, with the same token as the other admin API requests. Both must return 204, or the identity is not deleted in that pass; account purge retries it on the next run. The authentication server must provide these two routes; without them (404) accounts are not deleted. Docs: `docs/guides/auth.ko.md`.
+
 ---
 
 ## [v2026.12.04-34ae170] - 2026-12-04
