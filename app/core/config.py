@@ -99,14 +99,14 @@ class Settings(BaseSettings):
     MCP_READ_SCOPE: str = "mcp:read"
     MCP_WRITE_SCOPE: str = "mcp:write"
 
-    # Kratos admin API (인증 서버의 /identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
-    KRATOS_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
-    # admin API 호출 토큰 (app/core/kratos_admin.py). KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 OIDC_ISSUER_URL
+    # 인증 서버의 관리 API (/identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
+    HIPSTER_TIMER_AUTH_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
+    # admin API 호출 토큰 (app/core/kratos_admin.py). HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 OIDC_ISSUER_URL
     # discovery의 token_endpoint에서 client_credentials로 받은 토큰을 Authorization: Bearer로 싣는다. 비어 있으면 헤더 없이 부른다.
     # 셋 중 하나를 설정하면 셋 모두와 OIDC_ISSUER_URL이 있어야 기동한다
-    KRATOS_ADMIN_CLIENT_ID: str = ""
-    KRATOS_ADMIN_CLIENT_SECRET: str = ""
-    KRATOS_ADMIN_AUDIENCE: str = ""
+    HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID: str = ""
+    HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET: str = ""
+    HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE: str = ""
 
     # 게스트 계정 (docs/guides/guest.ko.md, https://onprem-hipster-timer.github.io/auth/features/guest/). 끄면 게스트 엔드포인트와
     # Kratos 훅 엔드포인트는 404이고, 게스트 schema의 토큰은 모든 경로에서 거부된다 (켜고 끄는 것과 상관없이
@@ -289,15 +289,15 @@ class Settings(BaseSettings):
     def validate_kratos_admin_client(self) -> Self:
         """admin API 호출 토큰 설정이 일부만 있거나 발급자가 없으면 기동 실패 (admin 요청이 매번 실패하기 전에)"""
         client = {
-            "KRATOS_ADMIN_CLIENT_ID": self.KRATOS_ADMIN_CLIENT_ID,
-            "KRATOS_ADMIN_CLIENT_SECRET": self.KRATOS_ADMIN_CLIENT_SECRET,
-            "KRATOS_ADMIN_AUDIENCE": self.KRATOS_ADMIN_AUDIENCE,
+            "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID": self.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID,
+            "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET": self.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET,
+            "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE": self.HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE,
         }
         if not any(client.values()):
             return self
         missing = [name for name, value in {**client, "OIDC_ISSUER_URL": self.OIDC_ISSUER_URL}.items() if not value]
         if missing:
-            raise ValueError(f"Kratos admin API 호출 토큰 설정에는 {', '.join(missing)} 값이 필요합니다")
+            raise ValueError(f"인증 서버 관리 API 호출 토큰 설정에는 {', '.join(missing)} 값이 필요합니다")
         return self
 
     @model_validator(mode="after")
@@ -308,7 +308,7 @@ class Settings(BaseSettings):
         if not self.GUEST_ENABLED:
             return self
         required = {
-            "KRATOS_ADMIN_URL": self.KRATOS_ADMIN_URL,
+            "HIPSTER_TIMER_AUTH_ADMIN_URL": self.HIPSTER_TIMER_AUTH_ADMIN_URL,
             "KRATOS_HOOK_JWT_AUDIENCE": self.KRATOS_HOOK_JWT_AUDIENCE,
             "KRATOS_HOOK_JWT_SUBJECTS": self.kratos_hook_jwt_subjects,
             "KRATOS_GUEST_SCHEMA_ID": self.KRATOS_GUEST_SCHEMA_ID,
