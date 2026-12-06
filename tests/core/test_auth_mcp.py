@@ -1,7 +1,7 @@
 """MCP 토큰 인증 (app/core/auth/mcp.py)
 
 - aud에 MCP_RESOURCE가 있는 토큰은 /mcp에서만 받고, 그 밖의 경로의 토큰(aud에 OIDC_AUDIENCE)은 /mcp에서 받지 않는다
-- McpTokenVerifier는 MCP 토큰의 회원만 통과시키고 토큰의 scope와 사용자를 돌려준다
+- authenticate_mcp는 AuthMiddleware가 검증해 둔 사용자를 쓰고, 없을 때만 MCP 토큰으로 다시 검증한다
 - scope는 토큰의 scp(문자열 목록)나 scope(공백으로 나눈 문자열)에서만 읽는다
 
 /mcp에서의 응답은 tests/mcp/에서 확인한다.
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import SQLModel
 
 from app.core.auth import oidc_client
-from app.core.auth.mcp import McpTokenVerifier, resource_metadata_url, token_scopes
+from app.core.auth.mcp import authenticate_mcp, resource_metadata_url, token_scopes
 from app.db.session import get_db_transactional
 from tests.domain.guest.conftest import AUDIENCE, HOOK_AUDIENCE, ISSUER, Tokens, _settings_objects
 
@@ -206,29 +206,59 @@ def test_쓰기_세션을_받는_모든_경로는_쓰기_권한_확인을_거친
     assert writers > 0
 
 
-# ============ SDK의 토큰 검증기 (McpTokenVerifier) ============
+# ============ /mcp 요청의 사용자 (authenticate_mcp) ============
+
+def _connection(user=None, headers: dict | None = None):
+    from starlette.requests import HTTPConnection
+
+    raw = [(name.lower().encode(), value.encode()) for name, value in (headers or {}).items()]
+    return HTTPConnection({"type": "http", "path": "/mcp", "headers": raw, "state": {"current_user": user}})
+
+
+@pytest.fixture
+def verify_calls(monkeypatch):
+    calls = []
+    original = oidc_client.verify_token
+
+    async def counting(token, policy=None):
+        calls.append(policy)
+        return await original(token, policy)
+
+    monkeypatch.setattr(oidc_client, "verify_token", counting)
+    return calls
+
 
 @pytest.mark.asyncio
-async def test_검증기는_MCP_토큰의_회원과_scope를_돌려준다(mcp_on, tokens):
-    token = mcp_token(tokens, READ, WRITE, sub="member-7")["Authorization"].removeprefix("Bearer ")
-    access = await McpTokenVerifier().verify_token(token)
-    assert access.user.sub == "member-7"
-    assert access.subject == "member-7"
-    assert access.scopes == [READ, WRITE]
-    assert access.resource == MCP_RESOURCE
+async def test_미들웨어가_검증해_둔_사용자가_있으면_토큰을_다시_검증하지_않고_그_사용자다(mcp_on, verify_calls):
+    from app.core.auth.model import CurrentUser
+
+    user = CurrentUser.from_claims({"sub": "member-7", "schema_id": "default"})
+    assert await authenticate_mcp(_connection(user, {"Authorization": "Bearer not-a-jwt"})) is user
+    assert verify_calls == []
 
 
-@pytest.mark.parametrize(
-    "kind",
-    ["앱_토큰", "게스트", "schema_id_없음", "다른_키", "모양이_아님"],
-)
 @pytest.mark.asyncio
-async def test_검증기는_MCP_토큰의_회원이_아니면_None이다(mcp_on, tokens, kind):
-    token = {
-        "앱_토큰": lambda: tokens.member()["Authorization"].removeprefix("Bearer "),
-        "게스트": lambda: tokens.make("guest-1", "guest", aud=[MCP_RESOURCE], scp=[READ]),
-        "schema_id_없음": lambda: tokens.make("member-1", None, aud=[MCP_RESOURCE], scp=[READ]),
-        "다른_키": lambda: Tokens().make("member-1", "default", aud=[MCP_RESOURCE], scp=[READ]),
-        "모양이_아님": lambda: "not-a-jwt",
-    }[kind]()
-    assert await McpTokenVerifier().verify_token(token) is None
+async def test_미들웨어가_검증해_둔_게스트는_403이다(mcp_on):
+    from fastapi import HTTPException
+
+    from app.core.auth.model import CurrentUser
+
+    guest = CurrentUser.from_claims({"sub": "guest-1", "schema_id": "guest"})
+    with pytest.raises(HTTPException) as e:
+        await authenticate_mcp(_connection(guest))
+    assert e.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_검증해_둔_사용자가_없으면_MCP_resource를_aud로_요구해_다시_검증한다(mcp_on, tokens, verify_calls):
+    from app.core.auth.audience import AudiencePolicy
+
+    user = await authenticate_mcp(_connection(None, mcp_token(tokens, READ, sub="member-7")))
+    assert user.sub == "member-7"
+    assert verify_calls == [AudiencePolicy(required=MCP_RESOURCE)]
+
+
+@pytest.mark.asyncio
+async def test_OIDC를_끄면_토큰_없이_mock_사용자다(mcp_on):
+    mcp_on("OIDC_ENABLED", False)
+    assert (await authenticate_mcp(_connection())).sub == "test-user-id"

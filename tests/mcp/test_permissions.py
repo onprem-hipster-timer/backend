@@ -1,7 +1,7 @@
 """MCP 도구의 권한 (scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류)
 
 - 읽기 scope만 있는 토큰은 목록·조회만 되고, 쓰기 도구는 도구를 실행하기 전에 403과 scope 요구로 거절되며 아무것도 바뀌지 않는다
-- 앱 토큰은 401, 게스트의 MCP 토큰은 403
+- 앱 토큰·검증하지 못한 토큰은 401 invalid_token, 게스트의 MCP 토큰은 403, 서명 키를 받지 못하면 503
 - 파기한 계정, 탈퇴를 신청한 계정, 약관에 동의하지 않은 계정(CONSENT_ENFORCED)은 REST와 같은 오류다
 - 다른 사람의 일정·할 일은 없는 것과 같은 오류다. 공유받은 것은 볼 수만 있다
 - 읽기 도구는 읽기 세션(PostgreSQL에서 READ ONLY)만 열고 DB를 바꾸는 문을 실행하지 않는다. 쓰기 도구는 쓰기 세션으로만 바꾼다
@@ -19,7 +19,7 @@ from app.mcp.schema.dto import McpTool
 from app.mcp.tools import TOOLS
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
-from tests.mcp.conftest import READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
+from tests.mcp.conftest import INVALID_CHALLENGE, READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -108,27 +108,46 @@ def test_scope_문자열_클레임도_읽는다(client, tokens):
 
 # ============ 토큰 종류 ============
 
-def test_앱_토큰은_401이다(client, tokens):
+def test_앱_토큰은_401이다(client, tokens, db_sessions):
     r = Mcp(client, tokens.member("member-1")).call("list_todos")
     assert r.status_code == 401
-    assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
+    assert db_sessions.opened == []
 
 
-def test_게스트의_MCP_토큰은_401이다(client, tokens, db_sessions):
+def test_게스트의_MCP_토큰은_403이다(client, tokens, db_sessions):
     r = Mcp(client, mcp_token(tokens, READ, WRITE, sub="guest-1", schema_id="guest")).call("list_todos")
-    assert r.status_code == 401
-    assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
+    assert r.status_code == 403
+    assert r.json() == {"detail": "Guest accounts cannot use this endpoint"}
     assert db_sessions.opened == []
 
 
 def test_schema_id가_없는_MCP_토큰은_401이다(client, tokens):
     token = tokens.make("member-1", None, aud=["https://mcp.example.com"], scp=[READ, WRITE])
-    assert Mcp(client, {"Authorization": f"Bearer {token}"}).call("list_todos").status_code == 401
+    r = Mcp(client, {"Authorization": f"Bearer {token}"}).call("list_todos")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
 
 
-@pytest.mark.parametrize("authorization", ["Bearer not-a-jwt", "Basic dXNlcjpwYXNz", "Bearer"])
-def test_토큰_모양이_아닌_Authorization은_401이다(client, authorization):
-    assert Mcp(client, {"Authorization": authorization}).call("list_todos").status_code == 401
+@pytest.mark.parametrize("authorization", ["Bearer not-a-jwt", "bearer not-a-jwt"])
+def test_토큰_모양이_아닌_Bearer_토큰은_401_invalid_token이다(client, authorization):
+    r = Mcp(client, {"Authorization": authorization}).call("list_todos")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
+
+
+@pytest.mark.parametrize("authorization", ["Basic dXNlcjpwYXNz", "Bearer"])
+def test_Bearer_토큰이_없는_Authorization은_토큰이_없는_요청과_같은_401이다(client, authorization):
+    from tests.mcp.conftest import MISSING_CHALLENGE
+
+    r = Mcp(client, {"Authorization": authorization}).call("list_todos")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == MISSING_CHALLENGE
+
+
+def test_소문자_bearer로_보낸_MCP_토큰도_받는다(client, tokens):
+    token = mcp_token(tokens, READ)["Authorization"].removeprefix("Bearer ")
+    assert Mcp(client, {"Authorization": f"bearer {token}"}).ok("list_todos")["items"] == []
 
 
 def test_만료된_MCP_토큰은_401이다(client, tokens):
@@ -136,14 +155,16 @@ def test_만료된_MCP_토큰은_401이다(client, tokens):
     headers = mcp_token(tokens, READ, WRITE, iat=now - 600, nbf=now - 600, exp=now - 60)
     r = Mcp(client, headers).call("list_todos")
     assert r.status_code == 401
-    assert 'error="invalid_token"' in r.headers["WWW-Authenticate"]
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
 
 
 def test_다른_키로_서명한_MCP_토큰은_401이다(client):
-    assert Mcp(client, mcp_token(Tokens(), READ, WRITE)).call("list_todos").status_code == 401
+    r = Mcp(client, mcp_token(Tokens(), READ, WRITE)).call("list_todos")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
 
 
-def test_서명_키를_받지_못하면_401이_아니라_500이다(client, tokens, monkeypatch):
+def test_서명_키를_받지_못하면_401이_아니라_503이다(client, tokens, monkeypatch, db_sessions):
     from fastapi import HTTPException
 
     from app.core.auth import oidc_client
@@ -152,12 +173,17 @@ def test_서명_키를_받지_못하면_401이_아니라_500이다(client, token
         raise HTTPException(status_code=503, detail="JWKS unavailable")
 
     monkeypatch.setattr(oidc_client, "get_jwks", unavailable)
-    assert Mcp(client, mcp_token(tokens, READ, WRITE)).call("list_todos").status_code == 500
+    r = Mcp(client, mcp_token(tokens, READ, WRITE)).call("list_todos")
+    assert r.status_code == 503
+    assert "WWW-Authenticate" not in r.headers
+    assert db_sessions.opened == []
 
 
 def test_aud에_다른_서버가_있어도_MCP_resource가_없으면_401이다(client, tokens):
     headers = mcp_token(tokens, READ, WRITE, aud=["https://mcp.example.com.evil", "https://other.example.com"])
-    assert Mcp(client, headers).call("list_todos").status_code == 401
+    r = Mcp(client, headers).call("list_todos")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == INVALID_CHALLENGE
 
 
 # ============ 계정 상태 ============

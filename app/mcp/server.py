@@ -1,20 +1,21 @@
 """
 MCP 서버의 HTTP 경로
 
-- POST /mcp: MCP Streamable HTTP. MCP SDK의 앱(Server.streamable_http_app)이 토큰 검증·읽기 scope·본문 상한·요청 처리를 한다
+- POST /mcp: MCP Streamable HTTP. 인증과 scope는 McpEndpoint가 보고, MCP SDK의 앱(Server.streamable_http_app)은
+  MCP 프로토콜(JSON-RPC, 판 협상, 본문 상한)만 처리한다
 - GET /.well-known/oauth-protected-resource/mcp: 보호 리소스 메타데이터 (RFC 9728). 인증 없음
 
-SDK 앱은 stateless·JSON 응답이라 요청 사이에 남기는 상태가 없다. 앱의 lifespan(run)이 기동할 때 설정으로 만들고 세션 관리자를 돌린다.
+SDK 앱은 stateless·JSON 응답이라 요청 사이에 남기는 상태가 없다. 앱의 lifespan(run)이 만들고 세션 관리자를 돌린다.
 2026-07-28 요청은 그 판의 단일 요청 처리로, 그 전 판(initialize 핸드셰이크)의 요청은 stateless 처리로 간다.
-토큰은 McpTokenVerifier(app/core/auth/mcp.py)가 검증한다. OIDC_ENABLED=false면 SDK 인증 없이 mock 사용자로 실행한다.
 
-/mcp의 McpEndpoint가 SDK 앱보다 먼저 보는 것
+/mcp의 McpEndpoint가 SDK 앱보다 먼저 보는 것 (이 순서로)
 - MCP_RESOURCE가 비어 있으면 두 경로 모두 404
 - POST가 아니면 405 (Allow: POST)
-- Origin 헤더가 있고 CORS_ALLOWED_ORIGINS에 없으면 403. SDK의 Origin 확인은 Host 확인과 함께만 켜지는데,
-  앞단을 거친 요청의 Host는 설정에서 알 수 없어 SDK의 확인은 끈다
-- 쓰기 도구를 부르는 tools/call은 토큰에 읽기·쓰기 scope가 함께 없으면 403이고 두 scope를 함께 알린다
-  (SDK의 scope 확인은 경로 전체에 하나라서 도구마다 나누지 못한다)
+- Origin 헤더가 있고 CORS_ALLOWED_ORIGINS에 없으면 403. 앞단을 거친 요청의 Host는 설정에서 알 수 없어 SDK의 Host·Origin 확인은 끈다
+- 토큰 (authenticate_mcp, app/core/auth/mcp.py). 없으면 401, 검증하지 못하면 401 invalid_token, 게스트는 403.
+  OIDC_ENABLED=false면 mock 사용자
+- scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기·쓰기 scope를 함께 요구한다
+도구는 여기서 정한 사용자로 실행한다.
 
 테스트: tests/mcp/
 """
@@ -25,11 +26,10 @@ from functools import cache
 import pydantic_core
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, TransportSecuritySettings
 from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -37,9 +37,9 @@ import app.core.config as app_config
 from app.core.auth.mcp import (
     MCP_PATH,
     PROTECTED_RESOURCE_WELL_KNOWN,
-    McpTokenVerifier,
-    insufficient_scope_challenge,
-    token_scopes,
+    authenticate_mcp,
+    lacks_mcp_write_scopes,
+    require_mcp_scopes,
 )
 from app.core.auth.model import CurrentUser
 from app.mcp.schema.dto import input_schema
@@ -64,11 +64,13 @@ async def _list_tools(ctx, params: PaginatedRequestParams | None) -> ListToolsRe
     return ListToolsResult(tools=_tool_definitions())
 
 
+# McpEndpoint가 정한 /mcp 요청의 사용자를 담는 요청 상태의 키
+MCP_USER = "mcp_user"
+
+
 def _tool_user(request: Request) -> CurrentUser:
-    """도구를 실행하는 사용자. SDK 인증이 검증한 토큰의 사용자이고, OIDC_ENABLED=false면 mock 사용자다"""
-    if not app_config.settings.OIDC_ENABLED:
-        return CurrentUser.mock()
-    return request.scope["user"].access_token.user
+    """도구를 실행하는 사용자. McpEndpoint가 정한 사용자다"""
+    return request.scope["state"][MCP_USER]
 
 
 async def _call_tool(ctx, params: CallToolRequestParams) -> CallToolResult:
@@ -90,27 +92,13 @@ server = Server(
 
 
 def _sdk_app() -> ASGIApp:
-    """설정으로 SDK 앱을 만든다. 본문 상한(413)과 토큰 검증·읽기 scope(401·403)는 SDK가 한다"""
-    settings = app_config.settings
-    auth = {}
-    if settings.OIDC_ENABLED:
-        auth = {
-            "auth": AuthSettings(
-                issuer_url=settings.OIDC_ISSUER_URL,
-                resource_server_url=settings.MCP_RESOURCE,
-                required_scopes=[settings.MCP_READ_SCOPE],
-                # aud는 McpTokenVerifier가 확인한다
-                validate_token_resource=False,
-            ),
-            "token_verifier": McpTokenVerifier(),
-        }
+    """SDK 앱. 인증 없이 MCP 프로토콜만 처리하고, 본문 상한(413)도 SDK가 본다"""
     return server.streamable_http_app(
         streamable_http_path=MCP_PATH,
         stateless_http=True,
         json_response=True,
         max_request_body_size=DEFAULT_MAX_REQUEST_BODY_SIZE,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
-        **auth,
     )
 
 
@@ -158,17 +146,6 @@ async def _read_body(receive: Receive) -> tuple[bytes | None, Receive]:
     return body, replay
 
 
-def _lacks_write_scopes(scope: Scope) -> bool:
-    """토큰을 검증한 요청이고 읽기·쓰기 scope 중 하나라도 없으면 True
-
-    AuthMiddleware가 /mcp의 토큰을 MCP_RESOURCE로 검증해 둔 사용자를 쓴다. 검증하지 못한 토큰은 SDK가 401로 답한다
-    """
-    settings = app_config.settings
-    user = scope.get("state", {}).get("current_user")
-    required = {settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE}
-    return settings.OIDC_ENABLED and user is not None and not required <= token_scopes(user.raw_claims)
-
-
 # ============ /mcp ============
 
 def _origin_allowed(origin: str) -> bool:
@@ -176,13 +153,28 @@ def _origin_allowed(origin: str) -> bool:
     return "*" in allowed or origin in allowed
 
 
+async def _authorize(scope: Scope, receive: Receive) -> tuple[CurrentUser, Receive]:
+    """요청의 사용자와, 본문을 읽었으면 그 본문을 다시 내주는 receive. 인증·scope가 모자라면 HTTPException
+
+    읽기·쓰기 scope가 함께 있으면 본문을 읽지 않는다. 상한을 넘는 본문은 쓰기 도구 호출로 가리지 않는다 (SDK가 413으로 답한다)
+    """
+    user = await authenticate_mcp(HTTPConnection(scope))
+    writes = False
+    if lacks_mcp_write_scopes(user):
+        body, receive = await _read_body(receive)
+        writes = body is not None and calls_write_tool(body)
+    require_mcp_scopes(user, writes)
+    return user, receive
+
+
 class McpEndpoint:
-    """/mcp의 ASGI 앱. 기능 꺼짐(404), 메서드(405), Origin(403), 쓰기 도구의 scope(403)를 본 뒤 SDK 앱에 넘긴다"""
+    """/mcp의 ASGI 앱. 기능 꺼짐(404), 메서드(405), Origin(403), 인증(401·403·503), scope(403)를 본 뒤 SDK 앱에 넘긴다"""
 
     def __init__(self) -> None:
         self.sdk_app: ASGIApp | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = None
         if not app_config.settings.MCP_RESOURCE or self.sdk_app is None:
             response = JSONResponse({"detail": "Not Found"}, status_code=status.HTTP_404_NOT_FOUND)
         elif scope["method"] != "POST":
@@ -190,20 +182,17 @@ class McpEndpoint:
         elif (origin := Request(scope).headers.get("origin")) is not None and not _origin_allowed(origin):
             response = PlainTextResponse("Invalid Origin header", status_code=status.HTTP_403_FORBIDDEN)
         else:
-            response = None
-            if _lacks_write_scopes(scope):
-                body, receive = await _read_body(receive)
-                if body is not None and calls_write_tool(body):
-                    response = JSONResponse(
-                        {"detail": "Insufficient scope"},
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        headers=insufficient_scope_challenge(),
-                    )
+            try:
+                user, receive = await _authorize(scope, receive)
+            except HTTPException as e:
+                response = JSONResponse({"detail": e.detail}, status_code=e.status_code, headers=e.headers)
         if response is not None:
             await response(scope, receive, send)
             return
+        state = scope.setdefault("state", {})
+        state[MCP_USER] = user
         # SDK 앱(Starlette)은 scope의 app을 자기로 바꾼다. 도구의 REST 요청은 이 요청을 받은 앱에 넘긴다
-        scope.setdefault("state", {})[MCP_APP] = scope["app"]
+        state[MCP_APP] = scope["app"]
         await self.sdk_app(scope, receive, send)
 
 
@@ -233,8 +222,7 @@ metadata_router = APIRouter()
 def protected_resource_metadata() -> dict:
     """보호 리소스 메타데이터 (RFC 9728 2). /mcp 경로에 맞춘 경로(RFC 9728 3.1)에서 준다
 
-    resource는 MCP_RESOURCE 그대로다. 앞단이 경로 없는 공개 주소를 이 경로로 넘기면 그 주소의 메타데이터가 된다.
-    SDK의 메타데이터 경로는 MCP_RESOURCE의 경로를 따르고 scope를 SDK가 요구하는 것(읽기)만 알리므로 쓰지 않는다
+    resource는 MCP_RESOURCE 그대로다. 앞단이 경로 없는 공개 주소를 이 경로로 넘기면 그 주소의 메타데이터가 된다
     """
     settings = app_config.settings
     if not settings.MCP_RESOURCE:

@@ -4,16 +4,17 @@ MCP 토큰 인증과 scope 확인
 aud에 MCP_RESOURCE가 있는 토큰(MCP 토큰)은 MCP 서버(/mcp, app/mcp/server.py)에서만 받고, 그 밖의 경로는
 OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 
-- McpTokenVerifier: MCP SDK의 토큰 검증기(TokenVerifier). MCP 토큰을 검증하고 회원(ensure_member)만 통과시킨다.
-  SDK가 이 결과(McpAccessToken)의 scope로 읽기 scope를 확인하고, 도구는 그 사용자(user)로 실행한다
+- authenticate_mcp: /mcp 요청의 사용자. MCP 토큰을 검증하고 회원(ensure_member)만 통과시킨다
+- require_mcp_scopes: /mcp 요청의 scope 확인. 읽기 scope, 쓰기 도구를 부르면 읽기·쓰기 scope
 - require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. GET이 아닌 MCP 도구 호출이면 쓰기 scope를 확인한다
 - mcp_tool_user: MCP 도구 호출(app/mcp/tools.py가 앱에 넘긴 REST 요청)의 사용자. 요청 상태(ASGI scope의 state)에서만 읽는다.
   AuthMiddleware는 이 사용자를 그 요청의 사용자로 쓴다
-- insufficient_scope_challenge: 쓰기 scope가 모자랄 때의 WWW-Authenticate
+- OIDC_ENABLED=false면 mock 사용자이고 scope를 보지 않는다
 
 scope는 토큰에서만 읽는다. scp 클레임(문자열 목록)이나 scope 클레임(공백으로 나눈 문자열, RFC 9068).
+401과 403의 WWW-Authenticate에는 보호 리소스 메타데이터 주소(resource_metadata, RFC 9728 5.1)가 들어간다.
 scope가 모자라면 403과 WWW-Authenticate: Bearer error="insufficient_scope", scope="<그 요청에 필요한 scope 전부>",
-resource_metadata="..." (RFC 6750 3.1, RFC 9728 5.1)
+resource_metadata="..." (RFC 6750 3.1)
 
 테스트: tests/core/test_auth_mcp.py, tests/mcp/
 """
@@ -21,12 +22,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, status
-from mcp.server.auth.provider import AccessToken
 from starlette.requests import HTTPConnection
 
 import app.core.config as app_config
 from app.core.auth.audience import AudiencePolicy
-from app.core.auth.dependencies import ensure_member, verify_access_token
+from app.core.auth.dependencies import ensure_member, security, verify_access_token
 from app.core.auth.model import CurrentUser
 
 # MCP 서버의 경로 (app/mcp/server.py). AuthMiddleware와 RateLimitMiddleware가 이 경로의 요청을 MCP 토큰의 사용자로 센다
@@ -71,46 +71,78 @@ def resource_metadata_url() -> str:
     return f"{parts.scheme}://{parts.netloc}{PROTECTED_RESOURCE_WELL_KNOWN}{parts.path}"
 
 
-def insufficient_scope_challenge() -> dict[str, str]:
-    """쓰기 scope가 모자란 요청의 WWW-Authenticate. 필요한 scope(읽기·쓰기)를 함께 알린다"""
+def _challenge(**params: str) -> dict[str, str]:
+    """WWW-Authenticate: Bearer 헤더. 매개변수는 넣은 순서대로, resource_metadata는 맨 끝에 붙인다"""
+    params["resource_metadata"] = resource_metadata_url()
+    return {"WWW-Authenticate": "Bearer " + ", ".join(f'{name}="{value}"' for name, value in params.items())}
+
+
+def _all_scopes() -> str:
     settings = app_config.settings
-    return {"WWW-Authenticate": (
-        f'Bearer error="insufficient_scope", scope="{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE}", '
-        f'resource_metadata="{resource_metadata_url()}"'
-    )}
+    return f"{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE}"
 
 
-class McpAccessToken(AccessToken):
-    """검증한 MCP 토큰. 도구는 user로 실행한다"""
+def _insufficient_scope(*required: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Insufficient scope",
+        headers=_challenge(error="insufficient_scope", scope=" ".join(required)),
+    )
 
-    user: CurrentUser
+
+def _invalid_token(e: HTTPException) -> HTTPException:
+    """검증하지 못한 토큰의 401에 error="invalid_token" 요구를 붙인다. 401이 아니면 그대로 둔다"""
+    if e.status_code == status.HTTP_401_UNAUTHORIZED:
+        e.headers = _challenge(error="invalid_token", scope=_all_scopes())
+    return e
 
 
-class McpTokenVerifier:
-    """MCP SDK의 토큰 검증기 (mcp.server.auth.provider.TokenVerifier)
+async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
+    """/mcp 요청의 사용자. MCP 토큰의 회원이다
 
-    검증(서명·iss·exp·aud에 MCP_RESOURCE)에 실패하거나 회원 토큰이 아니면 None이고, SDK가 401로 답한다.
-    JWKS를 받지 못한 오류(503)는 그대로 던진다
+    - OIDC_ENABLED=false면 mock 사용자
+    - Bearer 토큰이 없으면 401. WWW-Authenticate에 error가 없다 (RFC 6750 3.1)
+    - 검증(서명·iss·exp·aud에 MCP_RESOURCE)에 실패하거나 schema_id 클레임이 없으면 401 error="invalid_token".
+      JWKS를 받지 못하면 503
+    - 게스트 토큰은 403 (ensure_member)
+    401의 WWW-Authenticate의 scope는 읽기·쓰기 scope다.
+    AuthMiddleware가 MCP_RESOURCE로 검증해 둔 사용자를 쓰고, 없으면 토큰을 다시 검증해 거절 이유를 가린다
     """
-
-    async def verify_token(self, token: str) -> McpAccessToken | None:
-        settings = app_config.settings
+    settings = app_config.settings
+    if not settings.OIDC_ENABLED:
+        return CurrentUser.mock()
+    user = connection.scope.get("state", {}).get("current_user")
+    if user is None:
+        credentials = await security(connection)
+        if credentials is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authorization header missing",
+                headers=_challenge(scope=_all_scopes()),
+            )
         try:
-            user = ensure_member(await verify_access_token(token, mcp_audience_policy(settings)))
+            user = await verify_access_token(credentials.credentials, mcp_audience_policy(settings))
         except HTTPException as e:
-            if e.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
-                return None
-            raise
-        claims = user.raw_claims
-        return McpAccessToken(
-            token=token,
-            client_id=str(claims.get("client_id", "")),
-            scopes=sorted(token_scopes(claims)),
-            resource=settings.MCP_RESOURCE,
-            subject=user.sub,
-            claims=claims,
-            user=user,
-        )
+            raise _invalid_token(e)
+    try:
+        return ensure_member(user)
+    except HTTPException as e:
+        raise _invalid_token(e)
+
+
+def lacks_mcp_write_scopes(user: CurrentUser) -> bool:
+    """읽기·쓰기 scope 중 하나라도 없으면 True. OIDC_ENABLED=false면 False"""
+    settings = app_config.settings
+    required = {settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE}
+    return settings.OIDC_ENABLED and not required <= token_scopes(user.raw_claims)
+
+
+def require_mcp_scopes(user: CurrentUser, writes: bool) -> None:
+    """읽기 scope가 없으면 403. writes면 읽기·쓰기 scope를 함께 요구한다. OIDC_ENABLED=false면 보지 않는다"""
+    settings = app_config.settings
+    required = [settings.MCP_READ_SCOPE, *([settings.MCP_WRITE_SCOPE] if writes else [])]
+    if settings.OIDC_ENABLED and not set(required) <= token_scopes(user.raw_claims):
+        raise _insufficient_scope(*required)
 
 
 async def require_mcp_write_scope(connection: HTTPConnection) -> None:
@@ -125,8 +157,4 @@ async def require_mcp_write_scope(connection: HTTPConnection) -> None:
         return
     settings = app_config.settings
     if settings.OIDC_ENABLED and settings.MCP_WRITE_SCOPE not in token_scopes(user.raw_claims):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient scope",
-            headers=insufficient_scope_challenge(),
-        )
+        raise _insufficient_scope(settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE)

@@ -17,10 +17,9 @@ READ = "mcp:read"
 WRITE = "mcp:write"
 METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource"
 WRITE_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
-# 읽기 scope가 없을 때 SDK의 답
-READ_CHALLENGE = (
-    f'Bearer error="insufficient_scope", error_description="Required scope: mcp:read", resource_metadata="{METADATA}"'
-)
+READ_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{METADATA}"'
+MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
+INVALID_CHALLENGE = f'Bearer error="invalid_token", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -147,7 +146,7 @@ class Mcp:
 def started(monkeypatch):
     """MCP 서버를 돌린 앱의 시험 클라이언트. 앱의 lifespan 가운데 MCP 서버(app/mcp/server.py run)만 돌린다
 
-    MCP 서버는 기동할 때의 설정(MCP_RESOURCE, scope 이름, OIDC_ENABLED)으로 만들므로 그 설정은 기동 전에 바꾼다
+    MCP_RESOURCE가 비어 있으면 기동할 때 MCP 서버를 돌리지 않으므로 그 설정은 기동 전에 바꾼다
     """
     from app.main import app
     from app.mcp import server

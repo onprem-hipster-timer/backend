@@ -38,7 +38,7 @@ GUEST_TOKEN_NOT_REFUSED = {
     ("POST", "/internal/kratos/hooks/login"),  # 훅 토큰 (Bearer)
     ("POST", "/internal/kratos/hooks/settings/{method}"),  # 훅 토큰 (Bearer)
     ("GET", "/.well-known/oauth-protected-resource/mcp"),  # 인증 없음 (보호 리소스 메타데이터)
-    # MCP 서버: MCP 토큰의 회원만 받는다. 앱의 게스트 토큰과 게스트의 MCP 토큰은 401 (tests/mcp/test_permissions.py)
+    # MCP 서버: MCP 토큰만 받는다. 앱의 게스트 토큰은 401, 게스트의 MCP 토큰은 403 (tests/mcp/test_permissions.py)
     ("POST", "/mcp"),
     ("GET", "/mcp"),  # 405
     ("DELETE", "/mcp"),  # 405
