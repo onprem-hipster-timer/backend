@@ -9,7 +9,7 @@ import pytest
 
 import app.core.config as app_config
 from app.core import kratos_admin
-from tests.test_account_deletion_e2e import AuditRecords, KRATOS_ADMIN
+from tests.test_account_deletion_e2e import CONSENT_SESSIONS, KRATOS_ADMIN, LOGIN_SESSIONS, AuditRecords
 from tests.test_account_purge_e2e import PURGE, TOKEN
 
 
@@ -25,12 +25,17 @@ def _identity(identity_id: str, age: timedelta, verified: bool) -> dict:
 
 
 class FakeKratosIdentities:
-    """identity 목록(페이지 단위)과 삭제 요청을 흉내 내는 가짜 Kratos admin API"""
+    """identity 목록(페이지 단위), OAuth2 세션 폐기, 삭제 요청을 흉내 내는 가짜 Kratos admin API
+
+    - revoke_status: OAuth2 세션 폐기 경로별 응답 코드 (기본 204)
+    """
 
     def __init__(self):
         self.pages: list[list[dict]] = [[]]
         self.deleted: list[str] = []
         self.list_status = 200
+        self.revoke_status: dict[str, int] = {}
+        self.revoked: list[tuple[str, str]] = []
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -44,6 +49,9 @@ class FakeKratosIdentities:
             if index + 1 < len(self.pages):
                 headers["Link"] = f'<{KRATOS_ADMIN}/admin/identities?page_size=250&page_token={index + 1}>; rel="next"'
             return httpx.Response(200, json=self.pages[index], headers=headers)
+        if request.method == "DELETE" and path in (CONSENT_SESSIONS, LOGIN_SESSIONS):
+            self.revoked.append((path, request.url.params["subject"]))
+            return httpx.Response(self.revoke_status.get(path, 204))
         if request.method == "DELETE" and path.startswith("/admin/identities/"):
             self.deleted.append(path.rsplit("/", 1)[-1])
             return httpx.Response(204)
@@ -53,7 +61,7 @@ class FakeKratosIdentities:
 @pytest.fixture
 def kratos(monkeypatch, multi_user_e2e):
     fake = FakeKratosIdentities()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "ACCOUNT_PURGE_TOKEN", TOKEN)
     monkeypatch.setattr(
         kratos_admin,
@@ -79,6 +87,28 @@ def test_retention_default_is_one_day():
 
 def test_old_unverified_signup_is_deleted(multi_user_e2e, kratos):
     kratos.pages = [[_identity("stale", _retention() + timedelta(minutes=1), verified=False)]]
+
+    assert _run(multi_user_e2e)["unverified_removed"] == 1
+    assert kratos.deleted == ["stale"]
+
+
+def test_미인증_가입_identity는_OAuth2_세션을_폐기한_뒤_지운다(multi_user_e2e, kratos):
+    kratos.pages = [[_identity("stale", _retention() + timedelta(minutes=1), verified=False)]]
+
+    assert _run(multi_user_e2e)["unverified_removed"] == 1
+    assert kratos.revoked == [(CONSENT_SESSIONS, "stale"), (LOGIN_SESSIONS, "stale")]
+    assert kratos.deleted == ["stale"]
+
+
+@pytest.mark.parametrize("failing", [CONSENT_SESSIONS, LOGIN_SESSIONS])
+def test_OAuth2_세션_폐기가_실패하면_미인증_가입_identity를_지우지_않고_다음_실행이_지운다(multi_user_e2e, kratos, failing):
+    kratos.pages = [[_identity("stale", _retention() + timedelta(minutes=1), verified=False)]]
+    kratos.revoke_status = {failing: 500}
+
+    assert _run(multi_user_e2e)["unverified_removed"] == 0
+    assert kratos.deleted == []
+
+    kratos.revoke_status = {}
 
     assert _run(multi_user_e2e)["unverified_removed"] == 1
     assert kratos.deleted == ["stale"]
@@ -147,7 +177,7 @@ def test_listing_failure_does_not_fail_the_run(multi_user_e2e, kratos):
 
 
 def test_skipped_without_admin_url(multi_user_e2e, kratos, monkeypatch):
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
 
     assert _run(multi_user_e2e)["unverified_removed"] == 0
     assert kratos.requests == []

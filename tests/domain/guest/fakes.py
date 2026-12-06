@@ -7,6 +7,8 @@ import httpx
 from app.domain.guest.host import GuestHostStatus
 
 KRATOS_ADMIN = "http://kratos-admin.test"
+CONSENT_SESSIONS = "/admin/oauth2/auth/sessions/consent"
+LOGIN_SESSIONS = "/admin/oauth2/auth/sessions/login"
 TURNSTILE_VERIFY = "http://turnstile.test/siteverify"
 TURNSTILE_SECRET = "1x0000000000000000000000000000000AA"  # Cloudflare 테스트 키: 토큰을 한 번만 받는 기록을 쓰지 않는다
 TURNSTILE_PRODUCTION_SECRET = "turnstile-production-secret"
@@ -17,6 +19,7 @@ class FakeKratos:
 
     - down: "admin"이 들어 있으면 연결 오류
     - fail_create / fail_list / fail_get: admin 응답을 500으로
+    - revoke_status: OAuth2 세션 폐기 경로별 응답 코드 (기본 204). 받은 폐기 요청은 revoked에 (경로, subject)로 남는다
     """
 
     def __init__(self):
@@ -28,6 +31,8 @@ class FakeKratos:
         self.fail_list = False
         self.fail_get = False
         self.list_requests: list[httpx.Request] = []
+        self.revoke_status: dict[str, int] = {}
+        self.revoked: list[tuple[str, str]] = []
 
     # ---- 테스트 준비 ----
     def add_identity(self, schema_id: str, traits: dict, password: str = "", verified: bool = False) -> dict:
@@ -51,6 +56,9 @@ class FakeKratos:
         if "admin" in self.down:
             raise httpx.ConnectError("admin down", request=request)
         path = request.url.path
+        if request.method == "DELETE" and path in (CONSENT_SESSIONS, LOGIN_SESSIONS):
+            self.revoked.append((path, request.url.params["subject"]))
+            return httpx.Response(self.revoke_status.get(path, 204))
         if request.method == "POST" and path == "/admin/identities":
             if self.fail_create:
                 return httpx.Response(500)

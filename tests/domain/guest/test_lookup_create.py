@@ -16,6 +16,7 @@ from app.domain.guest.exceptions import (
 from app.domain.guest.host import GuestHostStatus
 from app.domain.guest.schema.dto import GuestCreate, GuestLookup
 from app.models.visibility import ResourceType
+from tests.domain.guest.fakes import CONSENT_SESSIONS, LOGIN_SESSIONS
 from tests.domain.guest.helpers import consent_rows, guest_rows, make_guest
 
 pytestmark = pytest.mark.usefixtures("guest_db")
@@ -167,6 +168,31 @@ async def test_discarded_guests_name_is_free_again(kratos, resource):
     assert (await service.lookup(_lookup(resource))).handle is None
     again = await service.create(_create(resource))
     assert again.guest_id != created.guest_id
+
+
+@pytest.mark.asyncio
+async def test_게스트를_폐기하면_OAuth2_세션을_폐기한_뒤_identity를_지운다(kratos, resource):
+    await service.create(_create(resource))
+    [row] = guest_rows()
+
+    await service.discard_guest(row.identity_id)
+
+    assert kratos.revoked == [(CONSENT_SESSIONS, row.identity_id), (LOGIN_SESSIONS, row.identity_id)]
+    assert kratos.deleted == [row.identity_id]
+
+
+@pytest.mark.parametrize("failing", [CONSENT_SESSIONS, LOGIN_SESSIONS])
+@pytest.mark.asyncio
+async def test_게스트_폐기에서_OAuth2_세션_폐기가_실패하면_행만_지우고_identity는_남긴다(kratos, resource, failing):
+    await service.create(_create(resource))
+    [row] = guest_rows()
+    kratos.revoke_status = {failing: 500}
+
+    assert await service.discard_guest(row.identity_id) is True
+
+    assert guest_rows() == []
+    assert kratos.deleted == []
+    assert row.identity_id in kratos.identities
 
 
 # ============ 약관 동의 ============

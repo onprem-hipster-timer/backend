@@ -420,7 +420,7 @@ class TestAnalyticsConsent:
         assert self._choice(b.get("/v1/users/me").json()) == (True, self.EARLIER)
 
     def test_every_profile_response_has_choice(self, multi_user_e2e, monkeypatch):
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")  # 세션 폐기 호출 없이
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")  # 세션 폐기 호출 없이
         a = multi_user_e2e.as_user("user-a")
         assert self._agree(a, analytics=True).status_code == 200
         self._age_choice("user-a")
@@ -430,7 +430,7 @@ class TestAnalyticsConsent:
             assert self._choice(r.json()) == (True, self.EARLIER)
 
     def test_dormant_member_gets_423_and_keeps_choice(self, multi_user_e2e, monkeypatch):
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")  # 세션 폐기 호출 없이
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")  # 세션 폐기 호출 없이
         a = multi_user_e2e.as_user("user-a")
         assert self._agree(a, analytics=True).status_code == 200
         assert a.post("/v1/users/me/deletion").status_code == 200

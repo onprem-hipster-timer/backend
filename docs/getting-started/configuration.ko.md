@@ -95,11 +95,11 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | (토큰의 `schema_id`) | 설정 값이 아니다. backend는 `schema_id` 클레임(비어 있지 않은 문자열)이 없는 토큰을 401로 거부한다. 인증 서버가 넣는다 ([인증 가이드](../guides/auth.ko.md)) | - |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | discovery 문서와 공개 키의 캐시 TTL. 캐시에 없는 `kid`의 토큰이 오면 공개 키를 다시 받는다 | `3600` |
 | `OIDC_JWT_ALGORITHMS` | 받는 토큰 서명 알고리즘. 여럿이면 콤마로 나눈다. 넣을 수 있는 값은 `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`이다. 비었거나 그 밖의 이름이 있으면 기동하지 않는다 ([토큰 검증](../guides/auth.ko.md#3-토큰-검증), [양자내성](../deployment/post-quantum.md)) | `RS256,RS384,RS512,ES256,ES384,ES512` |
-| `KRATOS_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). Kratos admin API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
-| `KRATOS_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
-| `KRATOS_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |
-| `KRATOS_ADMIN_AUDIENCE` | 토큰 요청의 `audience`. 세 값 중 하나라도 설정하면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동한다 | - |
-| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE`가 없거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 가이드](../guides/guest.ko.md)) | `False` |
+| `HIPSTER_TIMER_AUTH_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 인증 서버의 관리 API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |
+| `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE` | 토큰 요청의 `audience`. 세 값 중 하나라도 설정하면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동한다 | - |
+| `GUEST_ENABLED` | 게스트 계정을 켠다. 켜면 `HIPSTER_TIMER_AUTH_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE`가 없거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같을 때 기동 실패하고, 끄면 `/v1/guests/*`·`/internal/kratos/hooks/*`는 404이고 게스트 토큰은 403 ([게스트 가이드](../guides/guest.ko.md)) | `False` |
 | `KRATOS_GUEST_SCHEMA_ID` | Kratos의 게스트 identity schema id. 토큰의 `schema_id`가 이 값이면 게스트 | `guest` |
 | `KRATOS_HOOK_JWT_AUDIENCE` | Kratos 훅 요청의 `Authorization: Bearer` 토큰의 `aud`에 있어야 하는 값. 토큰의 발급자·서명 키는 회원 토큰과 같다. `OIDC_AUDIENCE`와 달라야 한다 ([Kratos 훅](../guides/guest.ko.md#kratos-훅-internalkratoshooks)) | - |
 | `KRATOS_HOOK_JWT_SUBJECTS` | 그 토큰의 `sub`로 받는 값(훅 호출용 클라이언트 id). 여럿이면 콤마로 나눈다 | - |

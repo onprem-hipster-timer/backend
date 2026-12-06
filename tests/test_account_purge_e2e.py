@@ -51,7 +51,14 @@ from app.models.visibility import ResourceType
 from tests.conftest import TimerCommands
 from tests.domain.guest.fakes import FakeHost, FakeKratos
 from tests.domain.guest.helpers import guest_rows, make_guest
-from tests.test_account_deletion_e2e import AuditRecords, FakeKratosAdmin, KRATOS_ADMIN
+from tests.test_account_deletion_e2e import (
+    CONSENT_SESSIONS,
+    KRATOS_ADMIN,
+    LOGIN_SESSIONS,
+    AuditRecords,
+    FakeKratosAdmin,
+    identity_deletion,
+)
 from tests.test_account_deletion_hidden_e2e import _befriend, _code, _make_meeting, _participate
 
 TOKEN = "purge-token-for-tests"
@@ -64,7 +71,7 @@ def kratos(monkeypatch, multi_user_e2e):
     from app.core import kratos_admin
 
     fake = FakeKratosAdmin()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "ACCOUNT_PURGE_TOKEN", TOKEN)
     monkeypatch.setattr(
         kratos_admin,
@@ -372,7 +379,7 @@ class TestPurgeDeletesEverything:
         assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 0}
         assert kratos.calls() == [
             ("DELETE", "/admin/identities/user-a/sessions"),
-            ("DELETE", "/admin/identities/user-a"),
+            *identity_deletion("user-a"),
         ]
 
     def test_second_runner_skips_account_already_taken(self, multi_user_e2e, kratos):
@@ -439,7 +446,7 @@ class TestKratosIdentity:
         elif failure == "unreachable":
             kratos.fail = True
         else:
-            monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+            monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
 
         assert _run(multi_user_e2e) == {"purged": 1, "kratos_pending": 1, "unverified_removed": 0, "guests_discarded": 0}
         with _db() as session:
@@ -449,13 +456,40 @@ class TestKratosIdentity:
 
         kratos.status = 204
         kratos.fail = False
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
         kratos.requests.clear()
 
         assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 0}
-        assert kratos.calls() == [("DELETE", "/admin/identities/user-a")]
+        assert kratos.calls() == identity_deletion("user-a")
         assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 0}
-        assert kratos.calls() == [("DELETE", "/admin/identities/user-a")]
+        assert kratos.calls() == identity_deletion("user-a")
+
+    @pytest.mark.parametrize("failing", [CONSENT_SESSIONS, LOGIN_SESSIONS])
+    def test_OAuth2_세션_폐기가_실패하면_identity를_남기고_다음_실행이_다시_시도한다(self, multi_user_e2e, kratos, failing):
+        a = multi_user_e2e.as_user("user-a")
+        _request_and_age(a, "user-a", _grace() + timedelta(minutes=1))
+        kratos.requests.clear()
+        kratos.revoke_status = {failing: 500}
+
+        assert _run(multi_user_e2e) == {"purged": 1, "kratos_pending": 1, "unverified_removed": 0, "guests_discarded": 0}
+        assert ("DELETE", "/admin/identities/user-a") not in kratos.calls()
+        with _db() as session:
+            assert session.get(AccountDeletion, "user-a").kratos_deleted_at is None
+
+        kratos.revoke_status = {}
+        kratos.requests.clear()
+
+        assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 0}
+        assert kratos.calls() == identity_deletion("user-a")
+
+    def test_인증_서버에_세션_폐기_경로가_없어_404로_답하면_identity를_남긴다(self, multi_user_e2e, kratos):
+        a = multi_user_e2e.as_user("user-a")
+        _request_and_age(a, "user-a", _grace() + timedelta(minutes=1))
+        kratos.requests.clear()
+        kratos.revoke_status = {CONSENT_SESSIONS: 404}
+
+        assert _run(multi_user_e2e) == {"purged": 1, "kratos_pending": 1, "unverified_removed": 0, "guests_discarded": 0}
+        assert kratos.calls() == identity_deletion("user-a")[:1]
 
     def test_record_kept_one_day_after_identity_deleted(self, multi_user_e2e, kratos):
         a = multi_user_e2e.as_user("user-a")
@@ -555,8 +589,8 @@ class TestGuestDiscard:
         assert sorted(g.id for g in guest_rows()) == sorted(g.id for g in kept)
         assert sorted(kratos.calls()) == sorted([
             ("DELETE", "/admin/identities/user-a/sessions"),
-            ("DELETE", "/admin/identities/user-a"),
-            *(("DELETE", f"/admin/identities/{g.identity_id}") for g in discarded),
+            *identity_deletion("user-a"),
+            *(call for g in discarded for call in identity_deletion(g.identity_id)),
         ])
         with _db() as session:
             assert session.get(UserProfile, "user-a") is None
@@ -574,7 +608,7 @@ class TestGuestDiscard:
 
         assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 1}
         assert guest_rows() == []
-        assert kratos.calls() == [("DELETE", f"/admin/identities/{guest.identity_id}")]
+        assert kratos.calls() == identity_deletion(guest.identity_id)
 
     @pytest.mark.parametrize("failure", ["status", "unreachable"])
     def test_identity_delete_failure_does_not_fail_the_run(self, multi_user_e2e, kratos, guest_host, failure):

@@ -75,7 +75,7 @@ flowchart TB
 | 클라이언트 → 게스트 경로, `DELETE /v1/guests/me`, `GET`·`PUT /v1/guests/me/consent` | 게스트 JWT (`Authorization: Bearer`) | `401`/`403` |
 | 클라이언트 → backend의 게스트 단계 (이름 찾기, 생성, 자기 삭제) | Turnstile 토큰 (`X-Turnstile-Token`, 한 번만 쓸 수 있다) | `403`/`503` |
 | 앞단 프록시 → backend | `ORIGIN_VERIFY_HEADER`·`ORIGIN_VERIFY_SECRET` (설정했을 때) | `403` |
-| backend → Kratos admin API | `KRATOS_ADMIN_CLIENT_*`로 받은 토큰, 또는 내부 망의 관리 리스너 ([Kratos admin API](auth.ko.md#kratos-admin-api)) | 게스트 생성 `503` |
+| backend → 인증 서버의 관리 API | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_*`로 받은 토큰, 또는 내부 망의 관리 리스너 ([Kratos admin API](auth.ko.md#kratos-admin-api)) | 게스트 생성 `503` |
 | backend → Turnstile | `TURNSTILE_SECRET_KEY` | 게스트 단계 `403`/`503` |
 | Kratos → backend 훅 | 훅 토큰 (`Authorization: Bearer`, `aud`는 `KRATOS_HOOK_JWT_AUDIENCE`, `sub`는 `KRATOS_HOOK_JWT_SUBJECTS` 중 하나). 출처 확인을 쓰는 backend에 앞단을 거치지 않고 닿으면 그 헤더도 | 토큰 없음·서명·발급자·만료 `401`, `aud`·`sub` `403`, 출처 헤더 `403`. Kratos는 그 요청을 거절 |
 

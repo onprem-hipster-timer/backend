@@ -70,7 +70,7 @@ def strict_turnstile(turnstile, monkeypatch):
 def kratos(monkeypatch, turnstile):
     fake = FakeKratos()
     monkeypatch.setattr(app_config.settings, "GUEST_ENABLED", True)
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
     monkeypatch.setattr(app_config.settings, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
     monkeypatch.setattr(
@@ -192,7 +192,7 @@ def guest_client(monkeypatch, guest_db, kratos, host, tokens):
         monkeypatch.setattr(obj, "OIDC_ISSUER_URL", ISSUER)
         monkeypatch.setattr(obj, "OIDC_AUDIENCE", AUDIENCE)
         monkeypatch.setattr(obj, "GUEST_ENABLED", True)
-        monkeypatch.setattr(obj, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+        monkeypatch.setattr(obj, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
         monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_AUDIENCE", HOOK_AUDIENCE)
         monkeypatch.setattr(obj, "KRATOS_HOOK_JWT_SUBJECTS", HOOK_SUBJECT)
         monkeypatch.setattr(obj, "RATE_LIMIT_ENABLED", False)

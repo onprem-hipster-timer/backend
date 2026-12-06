@@ -22,11 +22,16 @@ KRATOS_ADMIN = "http://kratos-admin.test"
 
 
 class FakeKratosAdmin:
-    """받은 요청을 기록하고 status가 정한 코드로 답하는 가짜 Kratos admin API"""
+    """받은 요청을 기록하는 가짜 Kratos admin API
+
+    - identity 경로는 status, OAuth2 세션 폐기 경로는 revoke_status(경로별, 기본 204)로 답한다
+    - fail이면 모든 요청이 연결 오류
+    """
 
     def __init__(self):
         self.requests: list[httpx.Request] = []
         self.status = 204
+        self.revoke_status: dict[str, int] = {}
         self.fail = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -35,20 +40,35 @@ class FakeKratosAdmin:
             raise httpx.ConnectError("unreachable", request=request)
         if request.method == "GET" and request.url.path == "/admin/identities":
             return httpx.Response(200, json=[])
+        if request.url.path in (CONSENT_SESSIONS, LOGIN_SESSIONS):
+            return httpx.Response(self.revoke_status.get(request.url.path, 204))
         return httpx.Response(self.status)
 
     def calls(self) -> list[tuple[str, str]]:
-        """identity 목록 조회를 뺀 요청 (목록 조회는 tests/test_unverified_signup_cleanup.py가 본다)"""
+        """identity 목록 조회를 뺀 요청 (목록 조회는 tests/test_unverified_signup_cleanup.py가 본다). 쿼리 문자열 포함"""
         return [
-            (r.method, r.url.path) for r in self.requests
+            (r.method, r.url.raw_path.decode()) for r in self.requests
             if not (r.method == "GET" and r.url.path == "/admin/identities")
         ]
+
+
+CONSENT_SESSIONS = "/admin/oauth2/auth/sessions/consent"
+LOGIN_SESSIONS = "/admin/oauth2/auth/sessions/login"
+
+
+def identity_deletion(identity_id: str) -> list[tuple[str, str]]:
+    """identity 하나를 지울 때 admin API에 가는 요청 (승인 세션 폐기, 로그인 세션 폐기, identity 삭제)"""
+    return [
+        ("DELETE", f"{CONSENT_SESSIONS}?subject={identity_id}&all=true"),
+        ("DELETE", f"{LOGIN_SESSIONS}?subject={identity_id}"),
+        ("DELETE", f"/admin/identities/{identity_id}"),
+    ]
 
 
 @pytest.fixture
 def kratos(monkeypatch, multi_user_e2e):
     fake = FakeKratosAdmin()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(
         kratos_admin,
         "_make_client",
@@ -148,7 +168,7 @@ class TestRequestAndCancel:
         assert a.get("/v1/users/me").json()["deletion_requested_at"] is not None
 
     def test_no_admin_url_skips_session_revoke(self, multi_user_e2e, kratos, monkeypatch):
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
         a = multi_user_e2e.as_user("user-a")
 
         assert a.post("/v1/users/me/deletion").status_code == 200
