@@ -383,10 +383,11 @@ def _text_todo_id(openapi: dict) -> None:
     "change", [_rename_timezone, _add_query, _text_todo_id], ids=["이름을_바꾼_쿼리", "새_쿼리", "UUID가_아닌_경로_자리"],
 )
 def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패한다(change):
+    from app.main import app
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].definition(_openapi_with(change))
+        TOOLS["get_todo"].bind(app.routes, _openapi_with(change))
 
 
 @pytest.mark.parametrize(
@@ -404,4 +405,40 @@ def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].model_copy(update=update).definition(app.openapi())
+        TOOLS["get_todo"].model_copy(update=update).bind(app.routes, app.openapi())
+
+
+def _not_mounted():
+    return {}
+
+
+def _twice(routes: list) -> list:
+    from fastapi.routing import APIRoute
+
+    return [*routes, APIRoute("/v1/todos/{todo_id}/copy", _route_of("get_todo"), methods=["GET"])]
+
+
+def _two_methods(routes: list) -> list:
+    from fastapi.routing import APIRoute
+
+    return [APIRoute("/v1/todos/{todo_id}", _route_of("get_todo"), methods=["GET", "POST"])]
+
+
+def _route_of(name: str):
+    from app.mcp.registry import TOOLS
+
+    return TOOLS[name].route
+
+
+@pytest.mark.parametrize(
+    ("route", "routes"),
+    [(_not_mounted, lambda routes: routes), (None, _twice), (None, _two_methods)],
+    ids=["앱에_붙지_않은_함수", "두_번_붙은_함수", "메서드가_둘인_경로"],
+)
+def test_도구의_REST_경로_함수가_앱에_한_번_메서드_하나로_붙어_있지_않으면_도구_정의를_만들_때_실패한다(route, routes):
+    from app.main import app
+    from app.mcp.registry import TOOLS
+
+    entry = TOOLS["get_todo"] if route is None else TOOLS["get_todo"].model_copy(update={"route": route})
+    with pytest.raises(ValueError, match="get_todo: .* must be mounted once with one method"):
+        entry.bind(routes(list(app.routes)), app.openapi())

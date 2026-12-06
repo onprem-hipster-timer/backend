@@ -135,7 +135,7 @@ def test_도구의_REST_요청은_바깥_요청의_헤더와_클라이언트_주
         return {}
 
     extra_route("/v1/test-only/echo", echo)
-    extra_tool("echo", arguments={}, method="GET", path="/v1/test-only/echo")
+    extra_tool("echo", arguments={}, route=echo)
     mcp.ok("echo")
 
     sent = {name.lower().encode(): value.encode() for name, value in mcp.headers.items()}
@@ -155,7 +155,7 @@ def test_REST가_처리하지_못한_예외는_REST와_같은_500_오류_결과�
         raise RuntimeError("시험용 오류")
 
     extra_route("/v1/test-only/broken", broken)
-    extra_tool("broken", arguments={}, method="GET", path="/v1/test-only/broken")
+    extra_tool("broken", arguments={}, route=broken)
     expected = client.get("/v1/test-only/broken", headers=tokens.member("member-1"))
     assert expected.status_code == 500
     assert mcp.error("broken") == {"status_code": 500, "detail": expected.json()["message"]}

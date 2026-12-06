@@ -1,10 +1,12 @@
 """
 MCP 일정 도구 (app/api/v1/schedules.py)
 
-인자의 타입·기본값·필수 여부와 본문 스키마는 REST 경로의 것이다 (앱의 OpenAPI 문서). 여기에는 인자 이름과 설명만 둔다
+도구마다 REST 경로의 함수(route)와 인자 이름·설명만 둔다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서,
+인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 읽는다
 
 테스트: tests/mcp/test_tools.py
 """
+from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
@@ -30,8 +32,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "tag_ids": "Only schedules that have all of these tags.",
             "group_ids": "Only schedules that have a tag in one of these tag groups.",
         },
-        method="GET",
-        path="/v1/schedules",
+        route=schedules.read_schedules,
         local=PageArgs,
         result=page,
     ),
@@ -44,8 +45,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "schedule_id": None,
             "instance_start": _INSTANCE_START_DESCRIPTION,
         },
-        method="GET",
-        path="/v1/schedules/{schedule_id}",
+        route=schedules.read_schedule,
     ),
     McpTool(
         name="create_schedule",
@@ -58,8 +58,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
                 "recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
             ),
         },
-        method="POST",
-        path="/v1/schedules",
+        route=schedules.create_schedule,
         body="schedule",
     ),
     McpTool(
@@ -75,8 +74,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "instance_start": _INSTANCE_START_DESCRIPTION,
             "changes": "Only the fields to change. null clears a field.",
         },
-        method="PATCH",
-        path="/v1/schedules/{schedule_id}",
+        route=schedules.update_schedule,
         body="changes",
         destructive=True,
         idempotent=True,
@@ -97,8 +95,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             ),
             "linked_timer_policy": "Required when timers are linked to the schedule: delete them or unlink them.",
         },
-        method="DELETE",
-        path="/v1/schedules/{schedule_id}",
+        route=schedules.delete_schedule,
         destructive=True,
         idempotent=True,
     ),

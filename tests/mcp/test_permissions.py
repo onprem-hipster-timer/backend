@@ -15,8 +15,10 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import Session, select
 
+from app.main import app
 from app.mcp.common.tool import McpTool
 from app.mcp.registry import TOOLS
+from app.mcp.server import _tools
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import (
@@ -52,8 +54,9 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
     }
 
 
-READ_TOOLS = sorted(name for name, entry in TOOLS.items() if not entry.writes)
-WRITE_TOOLS = sorted(name for name, entry in TOOLS.items() if entry.writes)
+# 도구가 붙은 REST 경로의 메서드는 앱에서 읽는다 (GET이면 읽기 도구)
+READ_TOOLS = sorted(name for name, entry in _tools(app).items() if not entry.writes)
+WRITE_TOOLS = sorted(name for name, entry in _tools(app).items() if entry.writes)
 
 
 def _snapshot(mcp) -> tuple:
@@ -413,24 +416,10 @@ def test_쓰기_도구는_쓰기_세션_하나만_연다(mcp, items, sessions, n
 def test_도구의_readOnlyHint는_GET_경로의_도구에서만_참이다(mcp, name):
     tools = {entry["name"]: entry for entry in mcp.post("tools/list").json()["result"]["tools"]}
     annotations = tools[name]["annotations"]
-    assert annotations["readOnlyHint"] is (TOOLS[name].method == "GET")
+    assert annotations["readOnlyHint"] is (_tools(app)[name].method == "GET")
     assert annotations["openWorldHint"] is False
-    if TOOLS[name].writes:
+    if _tools(app)[name].writes:
         assert annotations["destructiveHint"] is (not name.startswith("create_"))
-
-
-@pytest.mark.parametrize("name", sorted(TOOLS))
-def test_도구마다_같은_메서드와_경로의_REST_경로가_있다(name):
-    from fastapi.routing import APIRoute, iter_route_contexts
-
-    from app.main import app
-
-    entry = TOOLS[name]
-    routes = {
-        (method, route.path) for route in iter_route_contexts(app.routes)
-        if isinstance(route.original_route, APIRoute) for method in route.methods
-    }
-    assert (entry.method, entry.path) in routes
 
 
 @pytest.fixture
@@ -453,8 +442,8 @@ def mutating_read_tool():
     path = "/v1/test-only/todos/{todo_id}"
     app.router.add_api_route(path, delete_on_get, methods=["GET"], dependencies=[Depends(get_current_user_synced)])
     TOOLS["delete_through_read_session"] = McpTool(
-        name="delete_through_read_session", title="x", description="x", arguments={"todo_id": None}, method="GET",
-        path=path,
+        name="delete_through_read_session", title="x", description="x", arguments={"todo_id": None},
+        route=delete_on_get,
     )
     reset_tool_definitions()
     yield ran
@@ -475,7 +464,7 @@ def test_쓰기_도구를_가리지_못해도_쓰기_세션이_쓰기_scope를_�
     import app.mcp.server as server
 
     # reader는 2026-07-28 요청이라 /mcp는 헤더로 쓰기 도구 호출을 가린다
-    monkeypatch.setattr(server, "calls_write_tool_by_headers", lambda scope: False)
+    monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
     refused = reader.error("delete_todo", {"todo_id": items["todo"]})
     assert refused == {"status_code": 403, "detail": "Insufficient scope"}
     with Session(db) as session:

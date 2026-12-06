@@ -26,12 +26,12 @@ from contextlib import asynccontextmanager
 from functools import cache
 
 import pydantic_core
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, TransportSecuritySettings
 from mcp.shared.inbound import MCP_METHOD_HEADER, MCP_NAME_HEADER, decode_header_value
-from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, Tool
+from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.requests import HTTPConnection, Request
@@ -47,7 +47,7 @@ from app.core.auth.mcp import (
     require_mcp_scopes,
 )
 from app.core.auth.model import CurrentUser
-from app.mcp.common.tool import MCP_APP, call_tool
+from app.mcp.common.tool import MCP_APP, BoundTool, call_tool
 from app.mcp.registry import TOOLS
 
 
@@ -61,17 +61,18 @@ INSTRUCTIONS = (
 # ============ SDK 서버 ============
 
 @cache
-def _tool_definitions(app: ASGIApp) -> dict[str, Tool]:
-    """app(/mcp 요청을 받은 앱)의 OpenAPI 문서로 만든 도구 이름별 정의. 도구의 인자가 REST 경로와 다르면 ValueError
+def _tools(app: FastAPI) -> dict[str, BoundTool]:
+    """app(/mcp 요청을 받은 앱)에 맞춘 도구 이름별 도구. REST 메서드·경로는 app의 경로에서, 도구 정의는 app의 OpenAPI 문서에서
+    만든다. 도구의 REST 경로 함수가 한 번 붙어 있지 않거나 인자가 REST 경로와 다르면 ValueError
 
-    tools/list와 도구 실행(모르는 인자 확인)이 함께 쓴다
+    tools/list, 도구 실행, 쓰기 도구 호출 가리기가 함께 쓴다
     """
     openapi = app.openapi()
-    return {name: entry.definition(openapi) for name, entry in TOOLS.items()}
+    return {name: entry.bind(app.routes, openapi) for name, entry in TOOLS.items()}
 
 
 async def _list_tools(ctx, params: PaginatedRequestParams | None) -> ListToolsResult:
-    return ListToolsResult(tools=list(_tool_definitions(ctx.request.scope["state"][MCP_APP]).values()))
+    return ListToolsResult(tools=[entry.definition for entry in _tools(ctx.request.scope["state"][MCP_APP]).values()])
 
 
 # McpEndpoint가 정한 /mcp 요청의 사용자를 담는 요청 상태의 키
@@ -84,8 +85,8 @@ def _tool_user(request: Request) -> CurrentUser:
 
 
 async def _call_tool(ctx, params: CallToolRequestParams) -> CallToolResult:
-    definitions = _tool_definitions(ctx.request.scope["state"][MCP_APP])
-    return await call_tool(TOOLS, definitions, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
+    tools = _tools(ctx.request.scope["state"][MCP_APP])
+    return await call_tool(tools, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
 
 
 server = Server(
@@ -109,11 +110,6 @@ def _sdk_app() -> ASGIApp:
 
 # ============ 쓰기 도구 가리기 ============
 
-def _is_write_tool(name: object) -> bool:
-    entry = TOOLS.get(name) if isinstance(name, str) else None
-    return entry is not None and entry.writes
-
-
 def _modern(scope: Scope) -> bool:
     """SDK가 2026-07-28 처리(헤더와 본문을 맞춰 본다)로 보내는 요청이면 True. SDK와 같이 첫 MCP-Protocol-Version 헤더로 가린다
 
@@ -123,27 +119,28 @@ def _modern(scope: Scope) -> bool:
     return version is not None and version not in HANDSHAKE_PROTOCOL_VERSIONS
 
 
-def calls_write_tool_by_headers(scope: Scope) -> bool:
-    """2026-07-28 요청의 Mcp-Method·Mcp-Name 헤더가 쓰기 도구를 부르는 tools/call이면 True
+def called_tool_by_headers(scope: Scope) -> str | None:
+    """2026-07-28 요청의 Mcp-Method·Mcp-Name 헤더가 tools/call이면 그 도구 이름
 
-    SDK는 헤더가 본문과 다르면 실행하지 않는다 (HEADER_MISMATCH). 풀지 못한 Mcp-Name은 None이라 쓰기 도구가 아니다
+    SDK는 헤더가 본문과 다르면 실행하지 않는다 (HEADER_MISMATCH). 풀지 못한 Mcp-Name은 None이다
     """
     headers = Headers(scope=scope)
-    return headers.get(MCP_METHOD_HEADER) == "tools/call" and _is_write_tool(
-        decode_header_value(headers.get(MCP_NAME_HEADER))
-    )
+    if headers.get(MCP_METHOD_HEADER) != "tools/call":
+        return None
+    return decode_header_value(headers.get(MCP_NAME_HEADER))
 
 
-def calls_write_tool(body: bytes) -> bool:
-    """그 전 판 요청의 본문이 쓰기 도구를 부르는 tools/call이면 True. SDK의 그 전 판 처리와 같이 pydantic_core.from_json으로 읽는다"""
+def called_tool(body: bytes) -> str | None:
+    """그 전 판 요청의 본문이 tools/call이면 그 도구 이름. SDK의 그 전 판 처리와 같이 pydantic_core.from_json으로 읽는다"""
     try:
         message = pydantic_core.from_json(body)
     except (ValueError, RecursionError):
-        return False
+        return None
     if not isinstance(message, dict) or message.get("method") != "tools/call":
-        return False
+        return None
     params = message.get("params")
-    return _is_write_tool(params.get("name") if isinstance(params, dict) else None)
+    name = params.get("name") if isinstance(params, dict) else None
+    return name if isinstance(name, str) else None
 
 
 async def _read_body(receive: Receive) -> tuple[bytes | None, Receive]:
@@ -182,13 +179,15 @@ async def _authorize(scope: Scope, receive: Receive) -> tuple[CurrentUser, Recei
     상한을 넘는 본문은 쓰기 도구 호출로 가리지 않는다 (SDK가 413으로 답한다)
     """
     user = await authenticate_mcp(HTTPConnection(scope))
-    writes = False
+    name = None
     if lacks_mcp_write_scopes(user) and _modern(scope):
-        writes = calls_write_tool_by_headers(scope)
+        name = called_tool_by_headers(scope)
     elif lacks_mcp_write_scopes(user):
         body, receive = await _read_body(receive)
-        writes = body is not None and calls_write_tool(body)
-    require_mcp_scopes(user, writes)
+        name = called_tool(body) if body is not None else None
+    # 모르는 도구는 SDK가 Invalid params로 답한다
+    entry = _tools(scope["app"]).get(name) if name is not None else None
+    require_mcp_scopes(user, entry is not None and entry.writes)
     return user, receive
 
 

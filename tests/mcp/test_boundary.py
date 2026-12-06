@@ -165,7 +165,7 @@ def test_큰_본문의_쓰기_도구_호출은_413이다(client, read_headers, t
 
 @pytest.mark.asyncio
 async def test_나눠_온_본문은_모아서_가리고_받은_순서대로_SDK에_넘긴다():
-    from app.mcp.server import _read_body, calls_write_tool
+    from app.mcp.server import _read_body, called_tool
 
     sent = [
         {"type": "http.request", "body": b'{"jsonrpc":"2.0","id":1,"method":"tools/call",', "more_body": True},
@@ -178,7 +178,7 @@ async def test_나눠_온_본문은_모아서_가리고_받은_순서대로_SDK�
         return next(pending)
 
     body, replay = await _read_body(receive)
-    assert calls_write_tool(body)
+    assert called_tool(body) == "delete_todo"
     assert [await replay() for _ in sent] == sent
 
 

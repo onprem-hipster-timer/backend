@@ -148,7 +148,7 @@ def reset_tool_definitions() -> None:
     from app.mcp import server
 
     app.openapi_schema = None
-    server._tool_definitions.cache_clear()
+    server._tools.cache_clear()
 
 
 @contextmanager

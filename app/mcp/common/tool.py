@@ -1,7 +1,8 @@
 """
 MCP 도구의 정의(McpTool)와 실행(call_tool)
 
-도구는 에이전트에 보이는 이름·설명·인자 설명과, 그 도구가 부르는 REST 경로(HTTP 메서드, 경로), 결과 모양이다.
+도구는 에이전트에 보이는 이름·설명·인자 설명과, 그 도구가 부르는 REST 경로의 함수, 결과 모양이다.
+REST 경로의 HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서 읽는다 (McpTool.bind, 앱마다 한 번).
 도구를 부르면 인자로 REST 요청을 만들어 앱(ASGI)에 넘기고, REST의 응답을 도구의 결과 모양으로 바꾼다.
 인증, 계정 확인, 세션, 쓰기 scope 확인, 입력 검증, 예외 처리, 요청 한도는 REST 경로의 것 그대로다.
 
@@ -21,16 +22,18 @@ MCP 도구의 정의(McpTool)와 실행(call_tool)
 """
 import json
 import string
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 from urllib.parse import quote, urlencode
 from uuid import UUID
 
 import httpx
+from fastapi.routing import APIRoute, iter_route_contexts
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from starlette.requests import HTTPConnection
+from starlette.routing import BaseRoute
 from starlette.types import Receive, Scope, Send
 
 from app.core.auth.mcp import MCP_TOOL_USER
@@ -48,11 +51,11 @@ def _same(data: Any, page: BaseModel | None) -> Any:
 class McpTool(CustomModel):
     """도구 하나
 
-    method·path는 부르는 REST 경로다. arguments는 도구가 받는 REST 인자의 이름과 설명(None이면 설명 없음)이고,
-    이름은 그 경로의 경로·쿼리 인자와 body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는
-    앱의 OpenAPI 문서에서 가져온다. path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에,
-    그 밖의 인자는 쿼리에 들어간다. local은 REST 요청에 넣지 않는 인자의 모델이다.
-    result는 REST의 응답과 local 인자로 도구의 결과를 만든다
+    route는 부르는 REST 경로의 함수(app/api/v1)다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서 읽는다 (bind).
+    arguments는 도구가 받는 REST 인자의 이름과 설명(None이면 설명 없음)이고, 이름은 그 경로의 경로·쿼리 인자와
+    body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 가져온다.
+    path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
+    local은 REST 요청에 넣지 않는 인자의 모델이다. result는 REST의 응답과 local 인자로 도구의 결과를 만든다
     """
     model_config = ConfigDict(frozen=True)
 
@@ -60,43 +63,56 @@ class McpTool(CustomModel):
     title: str
     description: str
     arguments: dict[str, str | None]
-    method: str
-    path: str
+    route: Callable[..., Any]
     body: str | None = None
     local: type[BaseModel] | None = None
     result: Callable[[Any, Any], Any] = _same
     destructive: bool = False
     idempotent: bool = False
 
-    @property
-    def writes(self) -> bool:
-        """GET이 아닌 경로의 도구는 쓰기 도구다"""
-        return self.method != "GET"
+    def bind(self, routes: Sequence[BaseRoute], openapi: dict) -> "BoundTool":
+        """routes(앱의 경로)에서 route가 붙은 메서드·경로를 찾고 openapi(앱의 OpenAPI 문서)로 도구 정의를 만든다
 
-    @property
-    def path_arguments(self) -> list[str]:
-        """path의 {이름} 자리에 들어가는 인자"""
-        return [field for _, field, _, _ in string.Formatter().parse(self.path) if field]
+        route가 한 번, 메서드 하나로 붙어 있지 않거나 arguments가 그 경로의 인자와 다르면 ValueError
+        """
+        mounted = [
+            (method, context.path_format) for context in iter_route_contexts(routes)
+            if isinstance(context.original_route, APIRoute) and context.original_route.endpoint is self.route
+            for method in context.methods
+        ]
+        if len(mounted) != 1:
+            raise ValueError(f"{self.name}: {self.route.__qualname__} must be mounted once with one method: {mounted}")
+        method, path = mounted[0]
+        writes = method != "GET"
+        hints = {"destructive_hint": self.destructive, "idempotent_hint": self.idempotent} if writes else {}
+        definition = Tool(
+            name=self.name,
+            title=self.title,
+            description=self.description,
+            input_schema=self._input_schema(openapi, method, path),
+            annotations=ToolAnnotations(title=self.title, read_only_hint=not writes, open_world_hint=False, **hints),
+        )
+        return BoundTool(tool=self, method=method, path=path, definition=definition)
 
-    def input_schema(self, openapi: dict) -> dict:
-        """openapi(앱의 OpenAPI 문서)의 REST 경로로 만든 inputSchema. arguments가 그 경로의 인자와 다르면 ValueError"""
-        operation = openapi["paths"].get(self.path, {}).get(self.method.lower())
+    def _input_schema(self, openapi: dict, method: str, path: str) -> dict:
+        """openapi의 method·path로 만든 inputSchema. arguments가 그 경로의 인자와 다르면 ValueError"""
+        operation = openapi["paths"].get(path, {}).get(method.lower())
         if operation is None:
-            raise ValueError(f"{self.name}: {self.method} {self.path} is not in the OpenAPI document")
+            raise ValueError(f"{self.name}: {method} {path} is not in the OpenAPI document")
         parameters = {p["name"]: p for p in operation.get("parameters", []) if p["in"] in ("path", "query")}
         not_uuid = [
             name for name, p in parameters.items()
             if p["in"] == "path" and (p["schema"].get("type"), p["schema"].get("format")) != ("string", "uuid")
         ]
         if not_uuid:
-            raise ValueError(f"{self.name}: path parameters {not_uuid} of {self.method} {self.path} are not UUIDs")
+            raise ValueError(f"{self.name}: path parameters {not_uuid} of {method} {path} are not UUIDs")
         request_body = operation.get("requestBody")
         expected = {*parameters, *([self.body] if self.body else [])}
         local = self.local.model_fields if self.local else {}
         if (request_body is None) != (self.body is None) or set(self.arguments) != expected or set(local) & expected:
             raise ValueError(
                 f"{self.name}: arguments {sorted(self.arguments)} (body {self.body!r}, local {sorted(local)}) "
-                f"do not match {self.method} {self.path}: parameters {sorted(parameters)}, "
+                f"do not match {method} {path}: parameters {sorted(parameters)}, "
                 f"request body {request_body is not None}"
             )
 
@@ -119,31 +135,39 @@ class McpTool(CustomModel):
         schema["additionalProperties"] = False
         return schema
 
-    def definition(self, openapi: dict) -> Tool:
-        """tools/list에 내는 도구 정의"""
-        hints = {"destructive_hint": self.destructive, "idempotent_hint": self.idempotent} if self.writes else {}
-        return Tool(
-            name=self.name,
-            title=self.title,
-            description=self.description,
-            input_schema=self.input_schema(openapi),
-            annotations=ToolAnnotations(
-                title=self.title, read_only_hint=not self.writes, open_world_hint=False, **hints,
-            ),
-        )
+
+class BoundTool(CustomModel):
+    """앱에 맞춘 도구 (McpTool.bind). 앱의 경로에서 읽은 REST 메서드·경로와 tools/list에 내는 도구 정의다"""
+    model_config = ConfigDict(frozen=True)
+
+    tool: McpTool
+    method: str
+    path: str
+    definition: Tool
+
+    @property
+    def writes(self) -> bool:
+        """GET이 아닌 경로의 도구는 쓰기 도구다"""
+        return self.method != "GET"
+
+    @property
+    def path_arguments(self) -> list[str]:
+        """path의 {이름} 자리에 들어가는 인자"""
+        return [field for _, field, _, _ in string.Formatter().parse(self.path) if field]
 
     def request(self, arguments: dict[str, Any]) -> tuple[str, str, bytes | None]:
         """인자로 만든 REST 요청의 경로, 쿼리 문자열, 본문(JSON). null인 쿼리 인자는 넣지 않는다"""
         names = self.path_arguments
+        body_name = self.tool.body
         path = self.path.format(**{name: quote(_text(arguments[name]), safe="") for name in names})
         query = {
             name: [_text(item) for item in value] if isinstance(value, list) else _text(value)
-            for name in self.arguments
-            if name not in names and name != self.body and (value := arguments.get(name)) is not None
+            for name in self.tool.arguments
+            if name not in names and name != body_name and (value := arguments.get(name)) is not None
         }
         body = None
-        if self.body and self.body in arguments:
-            body = json.dumps(arguments[self.body]).encode()
+        if body_name and body_name in arguments:
+            body = json.dumps(arguments[body_name]).encode()
         return path, urlencode(query, doseq=True), body
 
 
@@ -177,7 +201,7 @@ def _error(status_code: int, detail: Any) -> CallToolResult:
 
 
 async def _send(
-        connection: HTTPConnection, user: CurrentUser, entry: McpTool, arguments: dict[str, Any],
+        connection: HTTPConnection, user: CurrentUser, entry: BoundTool, arguments: dict[str, Any],
 ) -> tuple[int, bytes]:
     """도구의 REST 요청을 앱에 넘기고 응답의 상태 코드와 본문을 돌려준다"""
     path, query, body = entry.request(arguments)
@@ -203,20 +227,20 @@ async def _send(
 
 
 async def call_tool(
-        tools: Mapping[str, McpTool], definitions: Mapping[str, Tool], name: str, arguments: dict[str, Any] | None,
-        connection: HTTPConnection, user: CurrentUser,
+        tools: Mapping[str, BoundTool], name: str, arguments: dict[str, Any] | None, connection: HTTPConnection,
+        user: CurrentUser,
 ) -> CallToolResult:
     """user로 tools의 도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
     모르는 인자·경로 자리의 인자(UUID)·local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
     그 밖의 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다.
-    모르는 인자는 definitions(tools/list에 낸 도구 정의)의 inputSchema로 가린다
+    모르는 인자는 tools/list에 낸 도구 정의의 inputSchema로 가린다
     """
     entry = tools.get(name)
     if entry is None:
         raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
     arguments = arguments or {}
-    unknown = unknown_keys(arguments, definitions[name].input_schema)
+    unknown = unknown_keys(arguments, entry.definition.input_schema)
     if unknown:
         return _error(422, [
             {"type": "extra_forbidden", "loc": list(loc), "msg": "Extra inputs are not permitted"} for loc in unknown
@@ -233,9 +257,10 @@ async def call_tool(
     if invalid:
         return _error(422, invalid)
     page = None
-    if entry.local:
+    local = entry.tool.local
+    if local:
         try:
-            page = entry.local.model_validate({k: arguments[k] for k in entry.local.model_fields if k in arguments})
+            page = local.model_validate({k: arguments[k] for k in local.model_fields if k in arguments})
         except ValidationError as e:
             return _error(422, json.loads(e.json(include_url=False)))
 
@@ -247,4 +272,4 @@ async def call_tool(
     if status_code >= 400:
         detail = data.get("detail", data.get("message")) if isinstance(data, dict) else data
         return _error(status_code, detail)
-    return _result(entry.result(data, page))
+    return _result(entry.tool.result(data, page))

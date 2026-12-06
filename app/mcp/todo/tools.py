@@ -1,10 +1,12 @@
 """
 MCP 할 일 도구 (app/api/v1/todos.py)
 
-인자의 타입·기본값·필수 여부와 본문 스키마는 REST 경로의 것이다 (앱의 OpenAPI 문서). 여기에는 인자 이름과 설명만 둔다
+도구마다 REST 경로의 함수(route)와 인자 이름·설명만 둔다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서,
+인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 읽는다
 
 테스트: tests/mcp/test_tools.py
 """
+from app.api.v1 import todos
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
@@ -23,8 +25,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "tag_ids": "Only todos that have all of these tags (and their ancestors).",
             "todo_group_ids": "Only todos in these todo groups.",
         },
-        method="GET",
-        path="/v1/todos",
+        route=todos.read_todos,
         local=PageArgs,
         result=page,
     ),
@@ -33,8 +34,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         title="Get a todo",
         description="Get one todo with its deadline schedules.",
         arguments={"timezone": TIMEZONE_DESCRIPTION, "todo_id": None},
-        method="GET",
-        path="/v1/todos/{todo_id}",
+        route=todos.read_todo,
     ),
     McpTool(
         name="create_todo",
@@ -47,8 +47,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
                 "A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
             ),
         },
-        method="POST",
-        path="/v1/todos",
+        route=todos.create_todo,
         body="todo",
     ),
     McpTool(
@@ -64,8 +63,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
                 "schedule."
             ),
         },
-        method="PATCH",
-        path="/v1/todos/{todo_id}",
+        route=todos.update_todo,
         body="changes",
         destructive=True,
         idempotent=True,
@@ -79,8 +77,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "linked_schedule_policy": "Required when the todo has a deadline schedule: delete it or unlink it.",
             "linked_timer_policy": "Required when timers are linked to the todo: delete them or unlink them.",
         },
-        method="DELETE",
-        path="/v1/todos/{todo_id}",
+        route=todos.delete_todo,
         destructive=True,
         idempotent=True,
     ),
