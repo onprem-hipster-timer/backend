@@ -103,6 +103,7 @@ nav:
     - Domain Events & Read/Write: development/domain-events.md
     - Realtime Delivery: development/realtime-adapter.md
     - Rate Limiting: development/rate-limit.md
+    - MCP Tools: development/mcp-tools.md
     - MISSING Sentinel: development/missing-sentinel.md
     - Validator: development/validators.md
     - Timezone: development/timezone.md

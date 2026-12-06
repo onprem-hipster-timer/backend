@@ -128,6 +128,7 @@ pytest -m "not ratelimit"
 | `tests/domain/` | 도메인 로직 단위 테스트 (schedule, timer, todo, tag, holiday 등) |
 | `tests/core/` | 인증, 설정 등 코어 테스트 |
 | `tests/ratelimit/` | Rate limit 미들웨어·스토리지 테스트 |
+| `tests/mcp/` | MCP 서버 테스트 ([MCP 도구 개발](mcp-tools.ko.md#5-테스트)) |
 | `tests/test_*_e2e.py` | REST/GraphQL/WebSocket E2E 테스트 |
 | `tests/test_*_integration.py` | DB 연동 통합 테스트 |
 | `tests/conftest.py` | 공통 fixture (DB 엔진, 세션, 테스트 유저 등) |
