@@ -1,6 +1,7 @@
 """MCP 서버 경로의 요청 한도 (app/ratelimit/config.py의 /mcp 규칙)
 
 /mcp는 MCP 토큰의 사용자(sub)로 센다. 같은 IP의 다른 사용자는 따로, 토큰이 없으면 IP로 센다.
+도구가 부르는 REST 경로의 한도도 같은 사용자로 센다.
 """
 import pytest
 
@@ -65,3 +66,15 @@ def test_앱_토큰은_mcp에서_사용자로_세지_않는다(client, tokens, m
         assert app_user.post("tools/list").status_code == 401
     assert app_user.post("tools/list").status_code == 429
     assert mcp.post("tools/list").status_code == 200
+
+
+def test_도구는_그_REST_경로의_한도도_같은_사용자로_센다(client, tokens, mcp):
+    """REST에서 한도를 다 쓴 사용자의 도구는 REST와 같은 429 도구 오류다"""
+    rest_limit = get_rule_for_request("GET", "/v1/todos").max_requests
+    rest = tokens.member("member-1")
+    for _ in range(rest_limit):
+        assert client.get("/v1/todos", headers=rest).status_code == 200
+    expected = client.get("/v1/todos", headers=rest)
+    assert expected.status_code == 429
+    assert mcp.error("list_todos") == {"status_code": 429, "detail": expected.json()["detail"]}
+    assert mcp.ok("list_schedules", {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-02T00:00:00Z"})
