@@ -20,6 +20,7 @@ from app.core.error_handlers import register_exception_handlers
 from app.core.logging import setup_logging
 from app.db.keepalive import DatabaseKeepAliveTask
 from app.db.session import init_db as init_db_sync, init_db_async  # 동기 및 비동기 방식
+from app.mcp import server as mcp_server
 from app.domain.holiday.tasks import HolidayBackgroundTask
 from app.middleware.guest_gate import GuestGateMiddleware
 from app.middleware.origin_verify import OriginVerifyMiddleware
@@ -150,7 +151,9 @@ async def lifespan(app: FastAPI):
         raise
 
     # ============ APP 실행 중... ============
-    yield
+    # MCP 서버의 SDK 앱과 세션 관리자 (app/mcp/server.py)
+    async with mcp_server.run():
+        yield
 
     # ============ SHUTDOWN ============
     logger.info("🛑 Shutting down FastAPI application")
@@ -241,6 +244,8 @@ app.include_router(api_router)
 app.include_router(internal.router)
 # Kratos 훅 수신 (/internal/kratos/hooks/*). 게스트를 켠 Kratos가 Bearer 토큰으로 호출한다. GUEST_ENABLED가 꺼져 있으면 404
 app.include_router(kratos_hooks.router)
+# MCP 서버 (/mcp, 보호 리소스 메타데이터). MCP_RESOURCE가 비어 있으면 404
+app.include_router(mcp_server.router)
 
 
 # Health Check 엔드포인트 (인증 불필요, 로드밸런서/컨테이너 오케스트레이션용)

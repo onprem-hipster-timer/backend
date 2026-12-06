@@ -43,7 +43,7 @@ def _read_session():
 
 
 def _write_session():
-    generator = get_db_transactional(None)
+    generator = get_db_transactional(None, read_only=False)
     return generator, next(generator)
 
 

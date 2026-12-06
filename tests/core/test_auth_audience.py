@@ -31,26 +31,26 @@ def test_규칙은_요구한_값이_있고_거절한_값이_없는_aud만_받는
 
 
 def test_앱_토큰은_OIDC_AUDIENCE를_요구하고_MCP_토큰을_거절한다():
-    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_AUDIENCE="https://mcp.example.com"))
+    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_RESOURCE="https://mcp.example.com"))
     assert policy.accepts(["app"])
     assert not policy.accepts(["other"])
     assert not policy.accepts(["app", "https://mcp.example.com"])
 
 
 def test_OIDC_AUDIENCE가_비면_앱_토큰의_aud는_요구하지_않고_MCP_토큰만_거절한다():
-    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="", MCP_AUDIENCE="https://mcp.example.com"))
+    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="", MCP_RESOURCE="https://mcp.example.com"))
     assert policy.accepts(["anything"])
     assert not policy.accepts(["https://mcp.example.com"])
 
 
-def test_MCP_AUDIENCE가_비면_앱_토큰은_거절하는_aud가_없다():
-    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_AUDIENCE=""))
+def test_MCP_RESOURCE가_비면_앱_토큰은_거절하는_aud가_없다():
+    policy = app_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_RESOURCE=""))
     assert policy.accepts(["app", ""])
     assert policy == AudiencePolicy(required="app")
 
 
-def test_MCP_토큰은_MCP_AUDIENCE를_요구하고_앱_audience가_함께_있어도_받는다():
-    policy = mcp_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_AUDIENCE="https://mcp.example.com"))
+def test_MCP_토큰은_MCP_RESOURCE를_요구하고_앱_audience가_함께_있어도_받는다():
+    policy = mcp_audience_policy(SimpleNamespace(OIDC_AUDIENCE="app", MCP_RESOURCE="https://mcp.example.com"))
     assert policy.accepts(["https://mcp.example.com"])
     assert policy.accepts(["app", "https://mcp.example.com"])
     assert not policy.accepts(["app"])

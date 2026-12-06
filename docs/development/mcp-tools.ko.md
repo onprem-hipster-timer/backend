@@ -1,0 +1,199 @@
+# MCP 도구 개발
+
+MCP 서버의 코드 구조와 도구를 더하는 방법입니다. 주소, 인증, 도구 목록은 [MCP 서버 가이드](../guides/mcp.ko.md)에 있습니다.
+
+## 1. 코드 구조
+
+| 경로 | 내용 |
+|------|------|
+| `app/mcp/server.py` | `/mcp` 경로와 보호 리소스 메타데이터. 인증과 scope를 본 뒤 MCP SDK의 앱에 넘긴다 |
+| `app/mcp/registry.py` | 도구 목록 `TOOLS`. `tools/list`는 이 순서로 낸다 |
+| `app/mcp/common/tool.py` | 도구의 정의(`McpTool`)와 실행(`call_tool`) |
+| `app/mcp/common/dto.py` | OpenAPI 문서의 스키마를 `inputSchema`로 바꾸기, 목록 도구의 인자(`PageArgs`), 함께 쓰는 설명 |
+| `app/mcp/common/page.py` | 목록 도구의 결과 모양 |
+| `app/mcp/<도메인>/tools.py` | 도메인의 도구 |
+| `app/core/auth/mcp.py` | MCP 토큰 검증과 scope 확인 |
+
+## 2. 도구와 REST 경로
+
+도구 하나는 REST 경로 하나를 부릅니다. `tools.py`에는 MCP 클라이언트에 보이는 것과 REST 경로의 함수만 적습니다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서, 인자의 형식은 앱의 OpenAPI 문서(`app.openapi()`)에서 가져옵니다.
+
+```mermaid
+flowchart LR
+    tools["tools.py<br/>이름, 설명<br/>인자 설명<br/>REST 경로의 함수, 힌트"]
+    routes["앱의 경로<br/>HTTP 메서드<br/>경로"]
+    openapi["OpenAPI 문서<br/>인자의 형식<br/>기본값, 필수 여부<br/>본문 스키마"]
+    bound["앱에 맞춘 도구<br/>tools/list의 도구 정의<br/>부를 REST 요청"]
+    tools --> bound
+    routes --> bound
+    openapi --> bound
+```
+
+앱에 맞춘 도구는 앱마다 처음 한 번 만듭니다. 다음에 맞지 않으면 이때 `ValueError`로 실패합니다.
+
+- `route`의 함수는 앱에 한 번, 메서드 하나로 붙어 있어야 합니다.
+- REST 경로의 경로·쿼리 매개변수와 본문은 빠짐없이 `arguments`에 있어야 합니다.
+- `arguments`에는 REST 경로에 없는 이름이 있으면 안 됩니다.
+- 경로 매개변수는 UUID여야 합니다.
+
+## 3. 도구 호출의 처리 순서
+
+도구는 서비스를 직접 부르지 않습니다. 인자로 REST 요청을 만들어 같은 앱에 넘기고, 그 응답을 도구의 결과로 바꿉니다.
+
+```mermaid
+sequenceDiagram
+    participant C as MCP 클라이언트
+    participant E as McpEndpoint
+    participant S as MCP SDK 앱
+    participant T as call_tool
+    participant R as REST 경로
+
+    C->>E: POST /mcp (tools/call)
+    Note over E: Origin, 토큰, scope 확인
+    E->>S: 요청과 사용자
+    S->>T: 도구 이름과 인자
+    Note over T: 모르는 인자, 경로 인자,<br/>목록 인자 확인
+    T->>R: REST 요청
+    R-->>T: 상태 코드와 본문
+    T-->>S: 도구 결과
+    S-->>E: JSON-RPC 응답
+    E-->>C: JSON-RPC 응답
+```
+
+- `McpEndpoint`가 거절한 요청은 HTTP `401`·`403`으로 끝나고 SDK 앱에 가지 않습니다.
+- `call_tool`은 모르는 인자, 경로 인자(UUID), 목록 인자(`limit`, `offset`)만 확인합니다. 틀리면 REST 요청 없이 `422` 도구 오류입니다.
+- 그 밖의 입력 검증은 REST 경로가 합니다. REST의 `422`가 그대로 도구 오류가 됩니다.
+- REST 요청은 `httpx`의 `ASGITransport`로 앱에 넘깁니다. 미들웨어부터 다시 지나가므로 요청 한도, 계정 확인, 세션, 예외 처리는 그 REST 경로의 것입니다.
+- REST 요청의 사용자는 `/mcp`에서 검증한 사용자입니다. 토큰은 넘기지 않습니다.
+- `GET`이 아닌 도구 호출은 쓰기 세션을 받기 전에 쓰기 scope를 한 번 더 확인합니다.
+
+### 쓰기 도구 호출의 판정
+
+`McpEndpoint`는 쓰기 scope가 없는 토큰의 요청이 쓰기 도구를 부르는지 SDK 앱보다 먼저 봅니다.
+
+| 요청 | 판정에 쓰는 것 |
+|------|----------------|
+| 2026-07-28 | `Mcp-Method`, `Mcp-Name` 헤더. SDK가 헤더와 본문이 다른 요청을 `400`으로 거절한다 |
+| 그 전 판 | 요청 본문 |
+
+## 4. 도구의 정의
+
+도구 하나는 `McpTool` 하나입니다.
+
+| 필드 | 내용 |
+|------|------|
+| `name`, `title`, `description` | MCP 클라이언트에 보이는 이름과 설명 |
+| `arguments` | 인자 이름과 설명. 설명이 없는 인자는 `None` |
+| `route` | 부르는 REST 경로의 함수 (`app/api/v1`) |
+| `body` | 요청 본문이 되는 인자의 이름 |
+| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
+| `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 응답 그대로 |
+| `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
+
+인자는 REST 요청의 다음 자리에 들어갑니다.
+
+| 인자 | REST 요청의 자리 |
+|------|------------------|
+| REST 경로의 `{이름}`과 이름이 같은 인자 | 경로 |
+| `body`에 적은 인자 | 요청 본문 |
+| `local` 모델의 인자 | 넣지 않음 |
+| 그 밖의 인자 | 쿼리 매개변수 |
+
+`update_schedule`의 인자는 이렇게 나뉩니다.
+
+```mermaid
+flowchart LR
+    subgraph args["도구의 인자"]
+        id[schedule_id]
+        start[instance_start]
+        tz[timezone]
+        changes[changes]
+    end
+    subgraph rest["PATCH /v1/schedules/{schedule_id}"]
+        path[경로]
+        query[쿼리 매개변수]
+        body[요청 본문]
+    end
+    id --> path
+    start --> query
+    tz --> query
+    changes --> body
+```
+
+REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기·쓰기 scope가 모두 있어야 실행됩니다.
+
+## 5. 도구 추가
+
+태그 그룹 목록 도구를 더하는 예입니다.
+
+**1. 도구** (`app/mcp/tag/tools.py`)
+
+```python
+TAG_TOOLS: tuple[McpTool, ...] = (
+    McpTool(
+        name="list_tag_groups",
+        title="List tag groups",
+        description="List the user's tag groups with their tags.",
+        arguments={},
+        route=tags.read_tag_groups,
+        local=PageArgs,
+        result=page,
+    ),
+)
+```
+
+`arguments`에는 REST 경로의 경로·쿼리 매개변수와 본문 인자를 모두 적습니다. 이 경로는 매개변수가 없어 비어 있습니다.
+
+**2. 도구 목록** (`app/mcp/registry.py`)
+
+새 도메인이면 `TOOLS`에 그 도메인의 도구를 더합니다.
+
+**3. 도구 목록의 기준 파일** (`tests/mcp/tools_list.json`)
+
+`tools/list`의 결과를 이 파일에 고정해 둡니다. 도구를 더하거나 바꾸면 테스트가 실패하므로, 달라진 내용을 확인하고 파일을 고칩니다.
+
+**4. 테스트와 문서**
+
+`tests/mcp/test_tools.py`에 도구의 결과가 REST와 같은지 시험을 더하고, [MCP 서버 가이드의 도구 표](../guides/mcp.ko.md#3-도구)에 도구와 인자를 적습니다.
+
+### 이름과 설명
+
+`name`, `title`, `description`과 `arguments`의 설명은 영어로 씁니다. MCP 클라이언트의 모델이 이 글을 읽고 도구를 고르고 인자를 채웁니다.
+
+- `description`에는 도구가 하는 일과, 결과에서 다음 호출에 쓸 값을 적습니다.
+- 인자 설명에는 형식과, 그 인자가 필요한 조건을 적습니다.
+- 여러 도구가 함께 쓰는 설명은 상수 하나로 둡니다.
+
+REST 경로에 적은 매개변수 설명은 도구에 나가지 않습니다. 본문 DTO의 필드 설명은 그대로 나갑니다.
+
+### 목록 도구
+
+REST의 목록 경로는 전체를 한 번에 답합니다. 목록 도구는 `local=PageArgs`, `result=page`로 응답을 `limit`·`offset`으로 나눕니다.
+
+### REST 경로가 바뀔 때
+
+도구가 부르는 REST 경로가 바뀌면 다음에서 실패합니다. 경로나 메서드만 바뀌면 고칠 곳이 없습니다.
+
+| 바뀐 것 | 실패하는 곳 | 고칠 곳 |
+|---------|-------------|---------|
+| 함수 이름이 바뀌거나 없어짐 | `tools.py`의 import | `tools.py`의 `route` |
+| 매개변수가 생기거나 없어지거나 이름이 바뀜 | 앱에 맞춘 도구 만들기 (`ValueError`) | `tools.py`의 `arguments` |
+| 형식, 기본값, 필수 여부, 본문 필드 | `tests/mcp/tools_list.json`과의 비교 | `tests/mcp/tools_list.json` |
+
+## 6. 테스트
+
+```bash
+pytest tests/mcp/ tests/core/test_auth_mcp.py
+```
+
+| 파일 | 내용 |
+|------|------|
+| `tests/mcp/test_server.py` | 두 판의 요청, 프로토콜 오류, Origin, 메타데이터, 기능 꺼짐, 도구 목록과 기준 파일의 비교 |
+| `tests/mcp/test_tools.py` | 도구의 결과와 입력 검증이 REST와 같은지 |
+| `tests/mcp/test_rest_call.py` | 도구가 부르는 REST 요청의 사용자와 헤더, 경로 인자, REST 오류의 도구 오류 |
+| `tests/mcp/test_permissions.py` | scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류 |
+| `tests/mcp/test_boundary.py` | 헤더와 본문의 적는 방식과 상관없이 같은 판정 |
+| `tests/mcp/test_rate_limit.py` | 요청 한도 |
+| `tests/core/test_auth_mcp.py` | MCP 토큰 검증과 scope 확인 |
+
+`tests/mcp/conftest.py`의 `Mcp`는 한 사용자의 MCP 클라이언트입니다. `mcp.ok(도구, 인자)`는 결과를, `mcp.error(도구, 인자)`는 도구 오류를 돌려줍니다.

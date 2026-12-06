@@ -92,9 +92,9 @@ class Settings(BaseSettings):
     # 받는 토큰 서명 알고리즘 (콤마 구분, OIDC_JWT_ALGORITHM_CHOICES 중에서). 비었거나 모르는 이름이 있으면 기동 실패
     OIDC_JWT_ALGORITHMS: str = "RS256,RS384,RS512,ES256,ES384,ES512"
 
-    # MCP 서버의 공개 주소. aud에 이 값이 있는 토큰은 MCP 경로(app/core/auth/mcp.py)에서만 받고 그 밖의 경로에서는 401이다.
+    # MCP 서버의 공개 주소(resource, RFC 8707·RFC 9728). 쿼리·fragment·끝 슬래시 없이 쓴다. aud에 이 값이 있는 토큰은 MCP 경로(app/core/auth/mcp.py)에서만 받고 그 밖의 경로에서는 401이다.
     # 비어 있으면 MCP 경로는 404이고 그 밖의 동작은 바뀌지 않는다. OIDC_AUDIENCE·KRATOS_HOOK_JWT_AUDIENCE와 달라야 한다
-    MCP_AUDIENCE: str = ""
+    MCP_RESOURCE: str = ""
     # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다
     MCP_READ_SCOPE: str = "mcp:read"
     MCP_WRITE_SCOPE: str = "mcp:write"
@@ -263,19 +263,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_mcp(self) -> Self:
-        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP aud가 다른 aud와 같으면 기동 실패
-        (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름은 WWW-Authenticate 헤더에 그대로 들어간다)
+        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP resource가 다른 audience 설정과 같거나
+        http(s) 절대 주소(쿼리·fragment·끝 슬래시·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
+        (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP resource로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
         for name in ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"):
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
                 raise ValueError(f"{name}은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
         if self.MCP_READ_SCOPE == self.MCP_WRITE_SCOPE:
             raise ValueError("MCP_READ_SCOPE와 MCP_WRITE_SCOPE는 달라야 합니다")
-        if not self.MCP_AUDIENCE:
+        if not self.MCP_RESOURCE:
             return self
+        parts = urlsplit(self.MCP_RESOURCE)
+        if (
+                parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment
+                or self.MCP_RESOURCE.endswith(("?", "#", "/")) or re.search(r'[\s"\\]', self.MCP_RESOURCE)
+        ):
+            raise ValueError("MCP_RESOURCE는 쿼리·fragment·끝 슬래시 없는 http(s) 절대 주소여야 합니다")
         for name in ("OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"):
-            if self.MCP_AUDIENCE == getattr(self, name):
-                raise ValueError(f"MCP_AUDIENCE는 {name}와 달라야 합니다")
+            if self.MCP_RESOURCE == getattr(self, name):
+                raise ValueError(f"MCP_RESOURCE는 {name}와 달라야 합니다")
         return self
 
     @model_validator(mode="after")

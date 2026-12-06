@@ -180,6 +180,25 @@ ACCOUNT_PURGE_TOKEN=<무작위 값>   # 호출할 때 X-Purge-Token 헤더로 �
 
 > 📖 **상세 가이드**: [Authentication Guide](../guides/auth.ko.md)
 
+### MCP 서버
+
+MCP 클라이언트가 일정과 할 일을 쓰게 하려면 `MCP_RESOURCE`에 MCP 서버의 공개 주소를 넣습니다. 끝에 `/`를 붙이지 않습니다.
+
+```bash
+MCP_RESOURCE=https://mcp.example.com   # 또는 앞단 없이 https://api.example.com/mcp
+```
+
+인증 서버에는 MCP 클라이언트가 이 값을 `resource`로 보내 토큰을 받을 수 있게 등록합니다([인증 서버 문서](https://onprem-hipster-timer.github.io/auth/)).
+
+경로 없는 공개 주소를 쓰면 앞단이 두 경로를 backend로 넘깁니다.
+
+- `https://mcp.example.com` (`POST`) → backend `/mcp`
+- `https://mcp.example.com/.well-known/oauth-protected-resource` → backend `/.well-known/oauth-protected-resource/mcp`
+
+`ORIGIN_VERIFY_HEADER`를 쓰면 두 경로 모두에 그 헤더를 붙입니다. 브라우저에서 접속하는 MCP 클라이언트는 그 출처를 `CORS_ALLOWED_ORIGINS`에 넣습니다.
+
+> 📖 **상세 가이드**: [MCP 서버](../guides/mcp.ko.md)
+
 ---
 
 ## Rate Limiting
@@ -427,7 +446,7 @@ docker compose -f compose.production.yaml up -d
 | `CORS_ALLOW_HEADERS` | `*` | 명시적 지정 | 허용 헤더 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | `3600` | `3600` | JWKS 캐시 TTL |
 | `OIDC_JWT_ALGORITHMS` | `RS256,RS384,RS512,ES256,ES384,ES512` | 인증 서버가 쓰는 알고리즘만 | 받는 토큰 서명 알고리즘 (콤마 구분, `ML-DSA-44`·`ML-DSA-65`·`ML-DSA-87` 포함, [양자내성](post-quantum.md)) |
-| `MCP_AUDIENCE` | - | MCP 서버의 공개 주소 (MCP를 쓸 때) | MCP 토큰의 `aud` ([MCP 토큰](../guides/auth.ko.md#mcp-토큰)) |
+| `MCP_RESOURCE` | - | MCP 서버의 공개 주소 (MCP를 쓸 때, 끝 `/` 없이) | MCP 서버의 resource이자 MCP 토큰의 `aud` ([MCP 서버](../guides/mcp.ko.md)) |
 | `KRATOS_ADMIN_URL` | - | 인증 서버의 `/identity/` 주소 | Kratos admin API 주소 |
 | `KRATOS_ADMIN_CLIENT_ID` | - | 클라이언트 id | admin API 토큰을 받는 클라이언트 |
 | `KRATOS_ADMIN_CLIENT_SECRET` | - | 클라이언트 비밀 값 | 그 클라이언트의 비밀 값 |
