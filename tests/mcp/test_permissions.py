@@ -19,7 +19,9 @@ from app.mcp.common.tool import McpTool
 from app.mcp.registry import TOOLS
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
-from tests.mcp.conftest import INVALID_CHALLENGE, READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token
+from tests.mcp.conftest import (
+    INVALID_CHALLENGE, READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token, reset_tool_definitions,
+)
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -450,16 +452,15 @@ def mutating_read_tool():
 
     path = "/v1/test-only/todos/{todo_id}"
     app.router.add_api_route(path, delete_on_get, methods=["GET"], dependencies=[Depends(get_current_user_synced)])
-    # 도구는 앱의 OpenAPI 문서에서 인자를 읽는다
-    app.openapi_schema = None
     TOOLS["delete_through_read_session"] = McpTool(
         name="delete_through_read_session", title="x", description="x", arguments={"todo_id": None}, method="GET",
         path=path,
     )
+    reset_tool_definitions()
     yield ran
     del TOOLS["delete_through_read_session"]
     app.router.routes.pop()
-    app.openapi_schema = None
+    reset_tool_definitions()
 
 
 def test_읽기_세션으로_바꾼_것은_남지_않는다(mcp, items, db, mutating_read_tool):

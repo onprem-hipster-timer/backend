@@ -17,7 +17,7 @@ from app.core.auth.mcp import MCP_TOOL_USER, mcp_tool_user
 from app.main import app
 from app.mcp.common.tool import McpTool
 from app.mcp.registry import TOOLS
-from tests.mcp.conftest import MCP_RESOURCE, READ, WRITE, Mcp, mcp_token
+from tests.mcp.conftest import MCP_RESOURCE, READ, WRITE, Mcp, mcp_token, reset_tool_definitions
 
 
 # ============ 사용자 ============
@@ -79,10 +79,12 @@ def extra_tool():
     def add(name: str, **fields) -> None:
         TOOLS[name] = McpTool(name=name, title="x", description="x", **fields)
         added.append(name)
+        reset_tool_definitions()
 
     yield add
     for name in added:
         del TOOLS[name]
+    reset_tool_definitions()
 
 
 @pytest.fixture
@@ -92,12 +94,11 @@ def extra_route():
 
     def add(path: str, endpoint, method: str = "GET") -> None:
         app.router.add_api_route(path, endpoint, methods=[method], dependencies=[Depends(get_current_user_synced)])
-        # 도구는 앱의 OpenAPI 문서에서 인자를 읽는다
-        app.openapi_schema = None
+        reset_tool_definitions()
 
     yield add
     del app.router.routes[count:]
-    app.openapi_schema = None
+    reset_tool_definitions()
 
 
 def test_REST의_입력_검증_오류는_REST와_같은_상태와_내용이다(mcp, client, tokens):

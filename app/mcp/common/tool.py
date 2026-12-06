@@ -203,19 +203,20 @@ async def _send(
 
 
 async def call_tool(
-        tools: Mapping[str, McpTool], name: str, arguments: dict[str, Any] | None, connection: HTTPConnection,
-        user: CurrentUser,
+        tools: Mapping[str, McpTool], definitions: Mapping[str, Tool], name: str, arguments: dict[str, Any] | None,
+        connection: HTTPConnection, user: CurrentUser,
 ) -> CallToolResult:
     """user로 tools의 도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
     모르는 인자·경로 자리의 인자(UUID)·local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
-    그 밖의 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
+    그 밖의 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다.
+    모르는 인자는 definitions(tools/list에 낸 도구 정의)의 inputSchema로 가린다
     """
     entry = tools.get(name)
     if entry is None:
         raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
     arguments = arguments or {}
-    unknown = unknown_keys(arguments, entry.input_schema(connection.scope["state"][MCP_APP].openapi()))
+    unknown = unknown_keys(arguments, definitions[name].input_schema)
     if unknown:
         return _error(422, [
             {"type": "extra_forbidden", "loc": list(loc), "msg": "Extra inputs are not permitted"} for loc in unknown

@@ -142,6 +142,15 @@ class Mcp:
         return json.loads(result["content"][0]["text"])
 
 
+def reset_tool_definitions() -> None:
+    """도구나 REST 경로를 더하거나 뺀 뒤 부른다. 도구 정의는 앱의 OpenAPI 문서로 만들어 앱마다 한 번 만든다"""
+    from app.main import app
+    from app.mcp import server
+
+    app.openapi_schema = None
+    server._tool_definitions.cache_clear()
+
+
 @contextmanager
 def started(monkeypatch):
     """MCP 서버를 돌린 앱의 시험 클라이언트. 앱의 lifespan 가운데 MCP 서버(app/mcp/server.py run)만 돌린다

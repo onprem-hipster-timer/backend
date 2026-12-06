@@ -61,14 +61,17 @@ INSTRUCTIONS = (
 # ============ SDK 서버 ============
 
 @cache
-def _tool_definitions(app: ASGIApp) -> list[Tool]:
-    """app(/mcp 요청을 받은 앱)의 OpenAPI 문서로 만든 도구 정의. 도구의 인자가 REST 경로와 다르면 ValueError"""
+def _tool_definitions(app: ASGIApp) -> dict[str, Tool]:
+    """app(/mcp 요청을 받은 앱)의 OpenAPI 문서로 만든 도구 이름별 정의. 도구의 인자가 REST 경로와 다르면 ValueError
+
+    tools/list와 도구 실행(모르는 인자 확인)이 함께 쓴다
+    """
     openapi = app.openapi()
-    return [entry.definition(openapi) for entry in TOOLS.values()]
+    return {name: entry.definition(openapi) for name, entry in TOOLS.items()}
 
 
 async def _list_tools(ctx, params: PaginatedRequestParams | None) -> ListToolsResult:
-    return ListToolsResult(tools=_tool_definitions(ctx.request.scope["state"][MCP_APP]))
+    return ListToolsResult(tools=list(_tool_definitions(ctx.request.scope["state"][MCP_APP]).values()))
 
 
 # McpEndpoint가 정한 /mcp 요청의 사용자를 담는 요청 상태의 키
@@ -81,7 +84,8 @@ def _tool_user(request: Request) -> CurrentUser:
 
 
 async def _call_tool(ctx, params: CallToolRequestParams) -> CallToolResult:
-    return await call_tool(TOOLS, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
+    definitions = _tool_definitions(ctx.request.scope["state"][MCP_APP])
+    return await call_tool(TOOLS, definitions, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
 
 
 server = Server(
