@@ -97,9 +97,9 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
 | (토큰의 `schema_id`) | 설정 값이 아니다. backend는 `schema_id` 클레임(비어 있지 않은 문자열)이 없는 토큰을 401로 거부한다. 인증 서버가 넣는다 ([인증 가이드](../guides/auth.ko.md)) | - |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | discovery 문서와 공개 키의 캐시 TTL. 캐시에 없는 `kid`의 토큰이 오면 공개 키를 다시 받는다 | `3600` |
 | `OIDC_JWT_ALGORITHMS` | 받는 토큰 서명 알고리즘. 여럿이면 콤마로 나눈다. 넣을 수 있는 값은 `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`이다. 비었거나 그 밖의 이름이 있으면 기동하지 않는다 ([토큰 검증](../guides/auth.ko.md#3-토큰-검증), [양자내성](../deployment/post-quantum.md)) | `RS256,RS384,RS512,ES256,ES384,ES512` |
-| `MCP_AUDIENCE` | MCP 서버의 공개 주소. MCP 클라이언트가 받는 토큰의 `aud`에 있어야 하는 값 (예: `https://mcp.example.com`). `aud`에 이 값이 있는 토큰은 MCP 경로에서만 받고, 그 밖의 경로에서는 `401`이다. 비우면 MCP 경로는 `404`이고 그 밖의 동작은 바뀌지 않는다. `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`와 같으면 기동하지 않는다 ([MCP 토큰](../guides/auth.ko.md#mcp-토큰)) | - |
-| `MCP_READ_SCOPE` | MCP 경로에 필요한 scope | `mcp:read` |
-| `MCP_WRITE_SCOPE` | MCP 경로에서 데이터를 바꾸는 요청에 더 필요한 scope. 두 scope 이름은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII이고 서로 달라야 기동한다 | `mcp:write` |
+| `MCP_RESOURCE` | MCP 서버의 공개 주소(resource). 보호 리소스 메타데이터의 `resource`로 알리고, MCP 클라이언트가 받는 토큰의 `aud`에 이 값이 있어야 한다 (예: `https://mcp.example.com`, `https://api.example.com/mcp`). `aud`에 이 값이 있는 토큰은 MCP 경로에서만 받고, 그 밖의 경로에서는 `401`이다. 비우면 MCP 서버(`/mcp`와 메타데이터)는 `404`이고 그 밖의 동작은 바뀌지 않는다. 쿼리·fragment·끝 `/`가 있거나 `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`와 같으면 기동하지 않는다 ([MCP 서버](../guides/mcp.ko.md)) | - |
+| `MCP_READ_SCOPE` | MCP 경로에 필요한 scope. 목록·조회 도구는 이것만 있으면 된다 | `mcp:read` |
+| `MCP_WRITE_SCOPE` | MCP 경로에서 데이터를 바꾸는 요청(만들기·바꾸기·지우기 도구)에 더 필요한 scope. 두 scope 이름은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII이고 서로 달라야 기동한다 | `mcp:write` |
 | `KRATOS_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). Kratos admin API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
 | `KRATOS_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
 | `KRATOS_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |

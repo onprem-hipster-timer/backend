@@ -20,10 +20,18 @@ anyio==4.12.1
     # via
     #   -r requirements.txt
     #   httpx
+    #   httpx2
+    #   mcp
+    #   sse-starlette
     #   starlette
     #   watchfiles
 asyncpg==0.32.0
     # via -r requirements.txt
+attrs==26.1.0
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   referencing
 babel==2.17.0
     # via mkdocs-material
 backrefs==6.1
@@ -68,6 +76,7 @@ cryptography==50.0.2
     # via
     #   -r requirements.txt
     #   joserfc
+    #   pyjwt
 fastapi==0.162.0
     # via -r requirements.txt
 ghp-import==2.1.0
@@ -84,22 +93,32 @@ h11==0.16.0
     # via
     #   -r requirements.txt
     #   httpcore
+    #   httpcore2
     #   uvicorn
 httpcore==1.0.9
     # via
     #   -r requirements.txt
     #   httpx
+httpcore2==2.18.0
+    # via
+    #   -r requirements.txt
+    #   httpx2
 httptools==0.8.0
     # via
     #   -r requirements.txt
     #   uvicorn
 httpx==0.28.1
     # via -r requirements.txt
-idna==3.11
+httpx2==2.18.0
+    # via
+    #   -r requirements.txt
+    #   mcp
+idna==3.21
     # via
     #   -r requirements.txt
     #   anyio
     #   httpx
+    #   httpx2
     #   requests
 iniconfig==2.3.0
     # via pytest
@@ -110,6 +129,14 @@ jinja2==3.1.6
     #   mkdocs-material
 joserfc==1.7.7
     # via -r requirements.txt
+jsonschema==4.26.0
+    # via
+    #   -r requirements.txt
+    #   mcp
+jsonschema-specifications==2025.9.1
+    # via
+    #   -r requirements.txt
+    #   jsonschema
 mako==1.3.10
     # via
     #   -r requirements.txt
@@ -125,6 +152,12 @@ markupsafe==3.0.3
     #   jinja2
     #   mako
     #   mkdocs
+mcp==2.3.0
+    # via -r requirements.txt
+mcp-types==2.3.0
+    # via
+    #   -r requirements.txt
+    #   mcp
 mergedeep==1.3.4
     # via
     #   mkdocs
@@ -153,6 +186,7 @@ opentelemetry-api==1.45.1
     # via
     #   -r requirements.txt
     #   fastapi
+    #   mcp
 packaging==26.0
     # via
     #   -r requirements.txt
@@ -187,6 +221,8 @@ pydantic==2.14.2
     # via
     #   -r requirements.txt
     #   fastapi
+    #   mcp
+    #   mcp-types
     #   pydantic-settings
     #   sqlmodel
 pydantic-core==2.50.2
@@ -199,6 +235,10 @@ pygments==2.21.0
     # via
     #   mkdocs-material
     #   pytest
+pyjwt[crypto]==2.15.1
+    # via
+    #   -r requirements.txt
+    #   mcp
 pymdown-extensions==13.0
     # via mkdocs-material
 pyproject-hooks==1.2.0
@@ -229,7 +269,9 @@ python-dotenv==1.2.4
     #   pytest-dotenv
     #   uvicorn
 python-multipart==0.0.33
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   mcp
 pyyaml==6.0.3
     # via
     #   -r requirements.txt
@@ -240,8 +282,18 @@ pyyaml==6.0.3
     #   uvicorn
 pyyaml-env-tag==1.1
     # via mkdocs
+referencing==0.37.0
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   jsonschema-specifications
 requests==2.34.2
     # via mkdocs-material
+rpds-py==2026.9.1
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   referencing
 six==1.17.0
     # via
     #   -r requirements.txt
@@ -255,12 +307,23 @@ sqlalchemy[asyncio]==2.1.6
     #   sqlmodel
 sqlmodel==0.0.48
     # via -r requirements.txt
+sse-starlette==3.7.1
+    # via
+    #   -r requirements.txt
+    #   mcp
 starlette==1.10.0
     # via
     #   -r requirements.txt
     #   fastapi
+    #   mcp
+    #   sse-starlette
 strawberry-graphql==0.339.1
     # via -r requirements.txt
+truststore==0.10.5
+    # via
+    #   -r requirements.txt
+    #   httpcore2
+    #   httpx2
 typing-extensions==4.16.0
     # via
     #   -r requirements.txt
@@ -268,6 +331,8 @@ typing-extensions==4.16.0
     #   beautifulsoup4
     #   cross-web
     #   fastapi
+    #   mcp
+    #   mcp-types
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
@@ -280,6 +345,7 @@ typing-inspection==0.4.5
     # via
     #   -r requirements.txt
     #   fastapi
+    #   mcp
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6
@@ -287,7 +353,9 @@ tzdata==2026.6
 urllib3==2.6.3
     # via requests
 uvicorn[standard]==0.54.0
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   mcp
 uvloop==0.23.0 ; sys_platform != "win32"
     # via
     #   -r requirements.txt

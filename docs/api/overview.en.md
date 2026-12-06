@@ -57,6 +57,16 @@ Real-time communication for timer control:
 
 > 📖 **Detailed Guide**: [WebSocket Guide](websocket.en.md)
 
+### MCP Server
+
+Tools that let MCP clients work with the user's schedules and todos:
+
+- **Endpoint**: `/mcp` (no `/v1` prefix; only when `MCP_RESOURCE` is set)
+- **Protocol**: MCP Streamable HTTP
+- **Authentication**: a token the authentication server issues for the MCP server
+
+> 📖 **Detailed Guide**: [MCP Server Guide](../guides/mcp.ko.md)
+
 ## Rate Limiting
 
 All APIs are subject to rate limiting:

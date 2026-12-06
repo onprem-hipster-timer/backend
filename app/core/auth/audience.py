@@ -28,8 +28,8 @@ ANY_AUDIENCE = AudiencePolicy()
 
 
 def app_audience_policy(settings: Any) -> AudiencePolicy:
-    """앱 토큰의 규칙. OIDC_AUDIENCE가 있으면 요구하고, MCP 토큰(aud에 MCP_AUDIENCE)은 OIDC_AUDIENCE를 함께 담아도 거절한다"""
+    """앱 토큰의 규칙. OIDC_AUDIENCE가 있으면 요구하고, MCP 토큰(aud에 MCP_RESOURCE)은 OIDC_AUDIENCE를 함께 담아도 거절한다"""
     return AudiencePolicy(
         required=settings.OIDC_AUDIENCE or None,
-        rejected=frozenset({settings.MCP_AUDIENCE}) if settings.MCP_AUDIENCE else frozenset(),
+        rejected=frozenset({settings.MCP_RESOURCE}) if settings.MCP_RESOURCE else frozenset(),
     )
