@@ -1,4 +1,4 @@
-"""MCP 도구 (app/mcp/tools.py)
+"""MCP 도구 (app/mcp/registry.py, app/mcp/<도메인>/tools.py)
 
 - 도구의 결과는 같은 사용자가 REST로 받는 응답과 같다 (같은 서비스, 같은 DTO)
 - 입력 검증은 REST와 같다 (날짜 형식, 시각 순서, 모르는 필드, 서비스의 검증)
@@ -6,7 +6,7 @@
 """
 import pytest
 
-from app.mcp.schema.dto import PAGE_LIMIT_MAX
+from app.mcp.common.dto import PAGE_LIMIT_MAX
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -195,7 +195,7 @@ def test_범위를_벗어난_limit와_offset은_입력_오류다(mcp, page):
 
 
 def test_limit의_기본값과_최댓값(mcp):
-    from app.mcp.schema.dto import PAGE_LIMIT_DEFAULT
+    from app.mcp.common.dto import PAGE_LIMIT_DEFAULT
 
     for index in range(PAGE_LIMIT_DEFAULT + 1):
         mcp.ok("create_todo", {"todo": {"title": f"할 일 {index}"}})

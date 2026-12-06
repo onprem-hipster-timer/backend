@@ -42,8 +42,9 @@ from app.core.auth.mcp import (
     require_mcp_scopes,
 )
 from app.core.auth.model import CurrentUser
-from app.mcp.schema.dto import input_schema
-from app.mcp.tools import MCP_APP, TOOLS, call_tool
+from app.mcp.common.tool import MCP_APP, call_tool
+from app.mcp.common.dto import input_schema
+from app.mcp.registry import TOOLS
 
 
 INSTRUCTIONS = (
@@ -74,7 +75,7 @@ def _tool_user(request: Request) -> CurrentUser:
 
 
 async def _call_tool(ctx, params: CallToolRequestParams) -> CallToolResult:
-    return await call_tool(params.name, params.arguments, ctx.request, _tool_user(ctx.request))
+    return await call_tool(TOOLS, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
 
 
 def _tool_input_schema(name: str) -> dict | None:

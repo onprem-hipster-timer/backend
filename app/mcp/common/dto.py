@@ -1,0 +1,59 @@
+"""
+MCP 도구 인자의 공통
+
+- input_schema: 인자 모델에서 tools/list에 내는 inputSchema를 만든다
+- TimezoneArgs, PageArgs: 여러 도구가 함께 받는 인자
+"""
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from app.core.base_model import CustomModel
+
+# 목록 도구 한 번의 응답에 담는 최대 개수. 응답 크기를 클라이언트의 컨텍스트에 맞게 묶는다
+PAGE_LIMIT_DEFAULT = 50
+PAGE_LIMIT_MAX = 200
+
+
+def input_schema(model: type[BaseModel]) -> dict:
+    """인자 모델의 JSON Schema. $ref를 풀어 넣고 모델 이름(title)과 DTO 설명을 뺀다
+
+    2025-11-25까지의 클라이언트는 inputSchema의 type·properties·required만 읽는다. 속성의 설명(Field(description=...))은 남긴다
+    """
+    schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def inline(node: Any, *, keywords: bool = True) -> Any:
+        if isinstance(node, list):
+            return [inline(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if keywords and "$ref" in node:
+            target = {k: v for k, v in defs[node["$ref"].removeprefix("#/$defs/")].items() if k != "description"}
+            node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
+        result = {}
+        for key, value in node.items():
+            if keywords and key == "title":
+                continue
+            # properties 아래의 키는 속성 이름이다 (이름이 title인 속성도 있다)
+            result[key] = inline(value, keywords=not (keywords and key == "properties"))
+        return result
+
+    schema.pop("description", None)
+    return inline(schema)
+
+
+class TimezoneArgs(CustomModel):
+    timezone: str | None = Field(
+        None,
+        description="Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted.",
+    )
+
+
+class PageArgs(CustomModel):
+    limit: int = Field(PAGE_LIMIT_DEFAULT, ge=1, le=PAGE_LIMIT_MAX, description="Maximum number of items to return.")
+    offset: int = Field(0, ge=0, description="Number of items to skip. Use next_offset from the previous result.")
+
+
+# 목록 도구의 scope 인자 설명
+SCOPE_DESCRIPTION = "mine: the user's own items. shared: items other users shared with the user. all: both."

@@ -15,8 +15,8 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import Session, select
 
-from app.mcp.schema.dto import McpTool
-from app.mcp.tools import TOOLS
+from app.mcp.common.tool import McpTool
+from app.mcp.registry import TOOLS
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import INVALID_CHALLENGE, READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token

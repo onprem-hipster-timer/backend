@@ -595,7 +595,7 @@ backend는 discovery와 `jwks_uri`를 제공하는 다른 OIDC Provider의 토�
 | `app/domain/guest/dependencies.py` | 게스트를 받는 경로의 의존성 (`get_current_guest`, `require_guest_access`) |
 | `app/core/auth/middleware.py` | `AuthMiddleware` (request.state 사전 설정) |
 | `app/core/auth/mcp.py` | `/mcp`의 MCP 토큰 인증과 scope 확인 |
-| `app/mcp/server.py`, `app/mcp/tools.py` | MCP 서버의 경로와 도구 ([MCP 서버](mcp.ko.md)) |
+| `app/mcp/` | MCP 서버의 경로와 도구 ([MCP 서버](mcp.ko.md)) |
 | `app/core/kratos_admin.py` | Kratos admin API 호출과 admin API 토큰 |
 | `app/api/v1/__init__.py` | 인증·공개 라우터 구성 (게이트 + JIT 동기화 선언) |
 | `app/core/config.py` | 환경변수 설정 |
