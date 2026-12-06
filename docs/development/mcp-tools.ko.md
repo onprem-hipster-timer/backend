@@ -16,19 +16,22 @@ MCP 서버의 코드 구조와 도구를 더하는 방법입니다. 주소, 인�
 
 ## 2. 도구와 REST 경로
 
-도구 하나는 REST 경로 하나를 부릅니다. `tools.py`에는 MCP 클라이언트에 보이는 것만 적고, 인자의 형식은 앱의 OpenAPI 문서(`app.openapi()`)에서 가져옵니다.
+도구 하나는 REST 경로 하나를 부릅니다. `tools.py`에는 MCP 클라이언트에 보이는 것과 REST 경로의 함수만 적습니다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서, 인자의 형식은 앱의 OpenAPI 문서(`app.openapi()`)에서 가져옵니다.
 
 ```mermaid
 flowchart LR
-    tools["tools.py<br/>이름, 설명<br/>인자 설명<br/>REST 경로, 힌트"]
+    tools["tools.py<br/>이름, 설명<br/>인자 설명<br/>REST 경로의 함수, 힌트"]
+    routes["앱의 경로<br/>HTTP 메서드<br/>경로"]
     openapi["OpenAPI 문서<br/>인자의 형식<br/>기본값, 필수 여부<br/>본문 스키마"]
-    schema["tools/list의<br/>도구 정의<br/>(inputSchema)"]
-    tools --> schema
-    openapi --> schema
+    bound["앱에 맞춘 도구<br/>tools/list의 도구 정의<br/>부를 REST 요청"]
+    tools --> bound
+    routes --> bound
+    openapi --> bound
 ```
 
-도구 정의는 앱마다 처음 한 번 만듭니다. `tools.py`의 인자 이름이 REST 경로의 인자와 다르면 이때 `ValueError`로 실패합니다.
+앱에 맞춘 도구는 앱마다 처음 한 번 만듭니다. 다음에 맞지 않으면 이때 `ValueError`로 실패합니다.
 
+- `route`의 함수는 앱에 한 번, 메서드 하나로 붙어 있어야 합니다.
 - REST 경로의 경로·쿼리 매개변수와 본문은 빠짐없이 `arguments`에 있어야 합니다.
 - `arguments`에는 REST 경로에 없는 이름이 있으면 안 됩니다.
 - 경로 매개변수는 UUID여야 합니다.
@@ -81,7 +84,7 @@ sequenceDiagram
 |------|------|
 | `name`, `title`, `description` | MCP 클라이언트에 보이는 이름과 설명 |
 | `arguments` | 인자 이름과 설명. 설명이 없는 인자는 `None` |
-| `method`, `path` | 부르는 REST 경로 |
+| `route` | 부르는 REST 경로의 함수 (`app/api/v1`) |
 | `body` | 요청 본문이 되는 인자의 이름 |
 | `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
 | `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 응답 그대로 |
@@ -91,7 +94,7 @@ sequenceDiagram
 
 | 인자 | REST 요청의 자리 |
 |------|------------------|
-| `path`의 `{이름}`과 이름이 같은 인자 | 경로 |
+| REST 경로의 `{이름}`과 이름이 같은 인자 | 경로 |
 | `body`에 적은 인자 | 요청 본문 |
 | `local` 모델의 인자 | 넣지 않음 |
 | 그 밖의 인자 | 쿼리 매개변수 |
@@ -117,7 +120,7 @@ flowchart LR
     changes --> body
 ```
 
-`method`가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기·쓰기 scope가 모두 있어야 실행됩니다.
+REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기·쓰기 scope가 모두 있어야 실행됩니다.
 
 ## 5. 도구 추가
 
@@ -132,8 +135,7 @@ TAG_TOOLS: tuple[McpTool, ...] = (
         title="List tag groups",
         description="List the user's tag groups with their tags.",
         arguments={},
-        method="GET",
-        path="/v1/tags/groups",
+        route=tags.read_tag_groups,
         local=PageArgs,
         result=page,
     ),
@@ -170,11 +172,12 @@ REST의 목록 경로는 전체를 한 번에 답합니다. 목록 도구는 `lo
 
 ### REST 경로가 바뀔 때
 
-도구가 부르는 REST 경로의 매개변수나 본문이 바뀌면 다음 둘이 실패합니다.
+도구가 부르는 REST 경로가 바뀌면 다음에서 실패합니다. 경로나 메서드만 바뀌면 고칠 곳이 없습니다.
 
 | 바뀐 것 | 실패하는 곳 | 고칠 곳 |
 |---------|-------------|---------|
-| 매개변수가 생기거나 없어지거나 이름이 바뀜 | 도구 정의 만들기 (`ValueError`) | `tools.py`의 `arguments` |
+| 함수 이름이 바뀌거나 없어짐 | `tools.py`의 import | `tools.py`의 `route` |
+| 매개변수가 생기거나 없어지거나 이름이 바뀜 | 앱에 맞춘 도구 만들기 (`ValueError`) | `tools.py`의 `arguments` |
 | 형식, 기본값, 필수 여부, 본문 필드 | `tests/mcp/tools_list.json`과의 비교 | `tests/mcp/tools_list.json` |
 
 ## 6. 테스트
