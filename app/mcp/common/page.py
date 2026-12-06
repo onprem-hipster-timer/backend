@@ -12,7 +12,3 @@ def page(items: list, args: PageArgs) -> dict:
         "total": len(items),
         "next_offset": end if end < len(items) else None,
     }
-
-
-# REST 요청에 넣지 않는 목록 도구의 인자 (McpTool.local)
-PAGE_ARGUMENTS = frozenset(PageArgs.model_fields)
