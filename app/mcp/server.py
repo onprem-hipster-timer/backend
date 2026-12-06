@@ -27,6 +27,7 @@ from functools import cache
 
 import pydantic_core
 from fastapi import APIRouter, FastAPI, HTTPException, status
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, TransportSecuritySettings
@@ -65,9 +66,10 @@ def _tools(app: FastAPI) -> dict[str, BoundTool]:
     """app(/mcp 요청을 받은 앱)에 맞춘 도구 이름별 도구. REST 메서드·경로는 app의 경로에서, 도구 정의는 app의 OpenAPI 문서에서
     만든다. 도구의 REST 경로 함수가 한 번 붙어 있지 않거나 인자가 REST 경로와 다르면 ValueError
 
-    tools/list, 도구 실행, 쓰기 도구 호출 가리기가 함께 쓴다
+    tools/list, 도구 실행, 쓰기 도구 호출 가리기가 함께 쓴다. OpenAPI 문서는 앱의 문서 설정(버전 숨기기, 문서 끄기)과 상관없이
+    경로에서 만든다
     """
-    openapi = app.openapi()
+    openapi = get_openapi(title=app.title, version=app.version or "", routes=app.routes)
     return {name: entry.bind(app.routes, openapi) for name, entry in TOOLS.items()}
 
 
