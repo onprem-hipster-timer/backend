@@ -48,6 +48,7 @@
 - 🏷️ **Unified Tag System**: Connect and filter schedules, timers, and todos with tags
 - 🌏 **Timezone Support**: KST ↔ UTC conversion with various timezone formats
 - 📡 **Dual API**: Use REST or GraphQL based on your preference
+- 🧩 **MCP Server**: Read and change schedules and todos from MCP clients (Claude, ChatGPT, VS Code, and others)
 - 👥 **Friends**: Request/accept workflow for user friendships — integrates with Visibility for resource sharing
 - 🔒 **Visibility**: Fine-grained sharing for Schedule, Timer, Todo, Meeting — PRIVATE to PUBLIC, selected friends, allowed emails
 - 📅 **Meeting**: Poll for common availability — participants submit slots, API returns overlapping times

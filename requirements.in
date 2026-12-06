@@ -31,6 +31,9 @@ pydantic-settings
 # GraphQL
 strawberry-graphql
 
+# MCP 서버 (app/mcp/). 2.x의 lowlevel Server API(on_* 처리기, 2026-07-28 Streamable HTTP)를 쓴다
+mcp>=2.3
+
 # Templates
 jinja2
 

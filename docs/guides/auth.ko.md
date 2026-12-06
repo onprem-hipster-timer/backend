@@ -64,6 +64,9 @@ sequenceDiagram
 | `OIDC_DISCOVERY_URL` | X | issuer 아래의 `.well-known/openid-configuration` | discovery 문서 주소 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | X | `3600` | discovery 문서와 공개 키의 캐시 시간 (초) |
 | `OIDC_JWT_ALGORITHMS` | X | `RS256,RS384,RS512,ES256,ES384,ES512` | 받는 토큰 서명 알고리즘 (콤마 구분). `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`도 넣을 수 있다. 비었거나 모르는 이름이 있으면 기동하지 않는다 |
+| `MCP_RESOURCE` | X | - | MCP 서버의 공개 주소(resource). MCP 클라이언트가 받는 토큰의 `aud`에 이 값이 있어야 한다 (예: `https://mcp.example.com`). 비우면 MCP 서버를 쓰지 않는다 ([MCP 서버](mcp.ko.md)) |
+| `MCP_READ_SCOPE` | X | `mcp:read` | MCP 경로에 필요한 scope |
+| `MCP_WRITE_SCOPE` | X | `mcp:write` | MCP 경로에서 데이터를 바꾸는 요청에 더 필요한 scope |
 | `HIPSTER_TIMER_AUTH_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
@@ -154,6 +157,52 @@ ML-DSA 토큰은 JWKS의 `kty`가 `AKP`인 키로 검증합니다(RFC 9964). 키
 - 다시 받기에 실패하면 캐시한 키를 그대로 두고 그 요청에 `503`으로 답합니다.
 - discovery 문서나 공개 키를 처음 받지 못해도 `503`입니다.
 
+### MCP 토큰
+
+MCP 토큰은 `aud`에 `MCP_RESOURCE`가 있는 토큰입니다. MCP 클라이언트가 인증 서버에서 받습니다. 그 클라이언트의 audience와 scope는 인증 서버의 [클라이언트 등록](https://onprem-hipster-timer.github.io/auth/integrate/registration/)에서 정합니다.
+
+MCP 경로는 MCP 서버의 엔드포인트 `/mcp`입니다. 도구와 메타데이터는 [MCP 서버](mcp.ko.md)에 있습니다.
+
+MCP 토큰은 MCP 경로에서만 받습니다. 그 밖의 경로는 MCP 토큰을 `401`로 거절합니다. `aud`에 `OIDC_AUDIENCE`가 함께 있어도 같습니다.
+
+MCP 경로는 `aud`에 `MCP_RESOURCE`가 없는 토큰을 `401`로 거절합니다. 앱의 토큰도 마찬가지입니다.
+
+서명, 시각, `iss`, `sub`, `schema_id`는 다른 토큰과 같은 순서로 확인합니다. 게스트 토큰은 `403`입니다.
+
+`MCP_RESOURCE`가 비어 있으면 MCP 경로는 `404`이고, 그 밖의 경로는 `MCP_RESOURCE`를 넣기 전과 같습니다.
+
+`MCP_RESOURCE`는 `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`와 달라야 합니다. 같으면 backend가 기동하지 않습니다.
+
+`MCP_RESOURCE`는 쿼리, fragment, 끝 `/`가 없는 http(s) 주소여야 합니다. `aud`와 글자 그대로 비교하기 때문입니다. 아니면 backend가 기동하지 않습니다.
+
+MCP 경로의 `401`과 `403`은 `WWW-Authenticate`에 보호 리소스 메타데이터 주소(`resource_metadata`)를 담습니다. 주소는 `MCP_RESOURCE`에서 만듭니다([인증 서버를 찾는 방법](mcp.ko.md#2-인증-서버를-찾는-방법)).
+
+#### scope
+
+scope는 토큰에서만 읽습니다. `scp` 클레임이 문자열 배열이면 그것을 쓰고, 아니면 `scope` 클레임(공백으로 나눈 문자열, RFC 9068)을 봅니다. 둘 다 그 모양이 아니면 scope가 없는 토큰입니다.
+
+MCP 경로는 `MCP_READ_SCOPE`가 있어야 합니다.
+
+데이터를 바꾸는 요청은 `MCP_WRITE_SCOPE`도 있어야 합니다. backend는 쓰기 트랜잭션을 열기 전에 이것을 확인하고, 없으면 아무것도 바꾸지 않고 답합니다.
+
+쓰기 도구를 부르는 요청은 도구를 실행하기 전에 읽기와 쓰기 scope를 함께 확인합니다. 둘 중 하나라도 없으면 두 scope를 한 번에 요구합니다.
+
+scope가 모자라면 `403`과 함께 필요한 scope를 모두 `WWW-Authenticate` 헤더에 담아 답합니다(RFC 6750 3.1). 클라이언트는 이 scope로 토큰을 다시 받습니다.
+
+```http
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+```
+
+쓰기 도구를 부르지 않는 요청에서 읽기 scope가 없으면 읽기 scope만 요구합니다.
+
+```http
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+```
+
+scope 이름은 공백, 큰따옴표, 역슬래시가 없는 출력 가능한 ASCII 문자열이어야 하고 둘이 달라야 합니다. 아니면 backend가 기동하지 않습니다.
+
 ---
 
 ## 4. 인증 모듈과 라우터
@@ -173,6 +222,7 @@ ML-DSA 토큰은 JWKS의 `kty`가 `AKP`인 키로 검증합니다(RFC 9964). 키
 | `dependencies.py` | `get_optional_current_user` | 선택적 인증(미인증 허용 엔드포인트용). 토큰이 없으면 `None` 반환. |
 | `dependencies.py` | `get_current_user_synced` | 인증 게이트 + 최소 표시 프로필 JIT 동기화. 인증 REST 라우터 dependency 전용(아래 「인증 라우터 구성」 참고). |
 | `middleware.py` | `AuthMiddleware` | 라우팅 이전 단계에서 토큰을 **best-effort로 검증**해 `request.state.current_user`를 사전 설정(거부하지 않음). 실패/무토큰이면 `None`. |
+| `mcp.py` | `authenticate_mcp`, `require_mcp_scopes`, `require_mcp_write_scope` | [MCP 토큰](#mcp-토큰)의 인증. `/mcp`에서는 `authenticate_mcp`가 `AuthMiddleware`가 검증한 사용자 가운데 aud에 `MCP_RESOURCE`가 있는 사용자만 `ensure_member`로 넘기고(그 밖에는 MCP 토큰으로 다시 검증해 `401`의 종류를 가린다), `require_mcp_scopes`가 읽기 scope와 쓰기 도구의 scope를 확인한다. MCP SDK는 인증에 관여하지 않는다. `get_db_transactional`은 세션을 열기 전에 `require_mcp_write_scope`를 거쳐 MCP 도구 호출의 쓰기 scope를 확인한다. 테스트는 `tests/core/test_auth_mcp.py`, `tests/mcp/`. |
 
 ??? info "CurrentUser와 UserProfile의 차이"
 
@@ -548,6 +598,8 @@ backend는 discovery와 `jwks_uri`를 제공하는 다른 OIDC Provider의 토�
 | `app/core/auth/dependencies.py` | `get_current_user` / `get_current_user_synced` 의존성, `ensure_member` |
 | `app/domain/guest/dependencies.py` | 게스트를 받는 경로의 의존성 (`get_current_guest`, `require_guest_access`) |
 | `app/core/auth/middleware.py` | `AuthMiddleware` (request.state 사전 설정) |
+| `app/core/auth/mcp.py` | `/mcp`의 MCP 토큰 인증과 scope 확인 |
+| `app/mcp/` | MCP 서버의 경로와 도구 ([MCP 서버](mcp.ko.md)) |
 | `app/core/kratos_admin.py` | Kratos admin API 호출과 admin API 토큰 |
 | `app/api/v1/__init__.py` | 인증·공개 라우터 구성 (게이트 + JIT 동기화 선언) |
 | `app/core/config.py` | 환경변수 설정 |

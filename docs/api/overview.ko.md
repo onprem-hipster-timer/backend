@@ -57,6 +57,16 @@ CRUD 작업을 위한 전통적인 RESTful 엔드포인트:
 
 > 📖 **상세 가이드**: [WebSocket 가이드](websocket.ko.md)
 
+### MCP 서버
+
+MCP 클라이언트가 사용자의 일정과 할 일을 다루는 도구:
+
+- **엔드포인트**: `/mcp` (`/v1` 접두사 없음, `MCP_RESOURCE`를 설정했을 때만)
+- **프로토콜**: MCP Streamable HTTP
+- **인증**: 인증 서버가 MCP 서버용으로 발급한 토큰
+
+> 📖 **상세 가이드**: [MCP 서버 가이드](../guides/mcp.ko.md)
+
 ## Rate Limiting
 
 모든 API는 Rate Limiting이 적용됩니다:

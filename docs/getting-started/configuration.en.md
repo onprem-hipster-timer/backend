@@ -64,6 +64,8 @@ DATABASE_URL=sqlite:///./schedule.db
 DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 ```
 
+On PostgreSQL, requests that only read open their transaction `READ ONLY`. PostgreSQL refuses writes and row locks in that transaction. SQLite has no such distinction.
+
 !!! tip "DB Keep-Alive (prevent idle auto-pause)"
     Some managed/serverless databases automatically pause an instance (or drop idle
     connections) after a period without traffic. Set `DB_KEEPALIVE_INTERVAL_SECONDS`
@@ -95,6 +97,9 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 | (token `schema_id`) | Not a setting. The backend refuses tokens without a `schema_id` claim (a non-empty string) with 401. The authentication server sets it ([Authentication guide](../guides/auth.ko.md)) | - |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | Cache TTL of the discovery document and public keys. A token whose `kid` is not cached makes the backend fetch the public keys again | `3600` |
 | `OIDC_JWT_ALGORITHMS` | Accepted token signature algorithms, comma-separated. Allowed values are `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87`. An empty list or any other name fails startup ([Token verification](../guides/auth.ko.md#3-토큰-검증), [Post-quantum](../deployment/post-quantum.md)) | `RS256,RS384,RS512,ES256,ES384,ES512` |
+| `MCP_RESOURCE` | Public URL of the MCP server (its resource identifier). Published as `resource` in the Protected Resource Metadata; tokens MCP clients get must have this value in `aud` (e.g. `https://mcp.example.com`, `https://api.example.com/mcp`). Tokens with this value in `aud` are accepted only on MCP routes and get 401 on every other route. When empty, the MCP server (`/mcp` and the metadata) returns 404 and nothing else changes. Startup fails when it has a query, a fragment or a trailing `/`, or equals `OIDC_AUDIENCE` or `KRATOS_HOOK_JWT_AUDIENCE` ([MCP server](../guides/mcp.ko.md)) | - |
+| `MCP_READ_SCOPE` | Scope required on MCP routes; enough for the list and get tools | `mcp:read` |
+| `MCP_WRITE_SCOPE` | Scope additionally required for requests that change data on MCP routes (the create, update and delete tools). Both scope names must be printable ASCII without spaces, double quotes or backslashes, and differ from each other, or startup fails | `mcp:write` |
 | `HIPSTER_TIMER_AUTH_ADMIN_URL` | The authentication server's `/identity/` URL (e.g. `https://auth.example.com/identity/`); the authentication server's admin API is called under it. Used to revoke sessions and delete identities on account deletion, and to create and delete guest identities. When empty, it is not called and identity deletion of purged accounts stays pending until it is set | - |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | Id of the client that gets admin API tokens. When set, each admin request carries `Authorization: Bearer` with a token from the issuer's `token_endpoint` by the `client_credentials` grant. When empty, requests carry no such header (admin listener) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | Secret of that client (sent with `client_secret_post`) | - |
