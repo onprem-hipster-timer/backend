@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **OAuth2 sessions are revoked before account deletion (breaking)**: before an identity is deleted (account purge, unverified sign-up cleanup, guest discard), the backend calls `DELETE /admin/oauth2/auth/sessions/consent?subject=<id>&all=true` and then `DELETE /admin/oauth2/auth/sessions/login?subject=<id>` under `KRATOS_ADMIN_URL`, with the same token as the other admin API requests. Both must return 204, or the identity is not deleted in that pass; account purge retries it on the next run. The authentication server must provide these two routes; without them (404) accounts are not deleted. Docs: `docs/guides/auth.ko.md`.
+- **Auth server admin API settings renamed (breaking)**: `KRATOS_ADMIN_URL` → `HIPSTER_TIMER_AUTH_ADMIN_URL`, `KRATOS_ADMIN_CLIENT_ID` → `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID`, `KRATOS_ADMIN_CLIENT_SECRET` → `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET`, `KRATOS_ADMIN_AUDIENCE` → `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE`. Values and behavior are unchanged. The old names are no longer read: as environment variables they are ignored, so admin API calls stay off until the new names are set; left in a `.env` file they stop startup. Configuration: `docs/getting-started/configuration.ko.md`.
+- **OAuth2 sessions are revoked before account deletion (breaking)**: before an identity is deleted (account purge, unverified sign-up cleanup, guest discard), the backend calls `DELETE /admin/oauth2/auth/sessions/consent?subject=<id>&all=true` and then `DELETE /admin/oauth2/auth/sessions/login?subject=<id>` under `HIPSTER_TIMER_AUTH_ADMIN_URL`, with the same token as the other admin API requests. Both must return 204, or the identity is not deleted in that pass; account purge retries it on the next run. The authentication server must provide these two routes; without them (404) accounts are not deleted. Docs: `docs/guides/auth.ko.md`.
 
 ---
 
