@@ -9,7 +9,6 @@ import uuid
 
 import pytest
 from fastapi import Depends
-from pydantic import BaseModel
 from starlette.requests import Request
 
 from app.core.auth import get_current_user_synced, oidc_client
@@ -93,21 +92,16 @@ def extra_route():
 
     def add(path: str, endpoint, method: str = "GET") -> None:
         app.router.add_api_route(path, endpoint, methods=[method], dependencies=[Depends(get_current_user_synced)])
+        # 도구는 앱의 OpenAPI 문서에서 인자를 읽는다
+        app.openapi_schema = None
 
     yield add
     del app.router.routes[count:]
-
-
-class _TextId(BaseModel):
-    todo_id: str
-
-
-class _NoArguments(BaseModel):
-    pass
+    app.openapi_schema = None
 
 
 def test_REST의_입력_검증_오류는_REST와_같은_상태와_내용이다(mcp, client, tokens, extra_tool):
-    extra_tool("get_todo_by_text", arguments=_TextId, method="GET", path="/v1/todos/{todo_id}")
+    extra_tool("get_todo_by_text", arguments={"todo_id": None}, method="GET", path="/v1/todos/{todo_id}")
     expected = client.get("/v1/todos/not-a-uuid", headers=tokens.member("member-1"))
     assert expected.status_code == 422
     refused = mcp.error("get_todo_by_text", {"todo_id": "not-a-uuid"})
@@ -116,7 +110,7 @@ def test_REST의_입력_검증_오류는_REST와_같은_상태와_내용이다(m
 
 @pytest.mark.parametrize("todo_id", ["x/../../users/me", "a/b", "?scope=all", "%2F"])
 def test_경로_자리의_인자는_그_자리에만_들어간다(mcp, extra_tool, todo_id):
-    extra_tool("get_todo_by_text", arguments=_TextId, method="GET", path="/v1/todos/{todo_id}")
+    extra_tool("get_todo_by_text", arguments={"todo_id": None}, method="GET", path="/v1/todos/{todo_id}")
     refused = mcp.error("get_todo_by_text", {"todo_id": todo_id})
     assert refused["status_code"] == 422
     assert [error["loc"] for error in refused["detail"]] == [["path", "todo_id"]]
@@ -134,7 +128,7 @@ def test_REST가_처리하지_못한_예외는_REST와_같은_500_오류_결과�
         raise RuntimeError("시험용 오류")
 
     extra_route("/v1/test-only/broken", broken)
-    extra_tool("broken", arguments=_NoArguments, method="GET", path="/v1/test-only/broken")
+    extra_tool("broken", arguments={}, method="GET", path="/v1/test-only/broken")
     expected = client.get("/v1/test-only/broken", headers=tokens.member("member-1"))
     assert expected.status_code == 500
     assert mcp.error("broken") == {"status_code": 500, "detail": expected.json()["message"]}

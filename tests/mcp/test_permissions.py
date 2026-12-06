@@ -435,14 +435,10 @@ def test_도구마다_같은_메서드와_경로의_REST_경로가_있다(name):
 def mutating_read_tool():
     """GET 경로에서 할 일을 지우는 잘못된 REST 경로와 그 경로의 도구 (읽기 세션의 쓰기가 남지 않는지 보는 시험용)"""
     from fastapi import Depends
-    from pydantic import BaseModel
 
     from app.core.auth import get_current_user_synced
     from app.db.session import get_db_transactional
     from app.main import app
-
-    class Args(BaseModel):
-        todo_id: uuid.UUID
 
     ran = []
 
@@ -454,12 +450,16 @@ def mutating_read_tool():
 
     path = "/v1/test-only/todos/{todo_id}"
     app.router.add_api_route(path, delete_on_get, methods=["GET"], dependencies=[Depends(get_current_user_synced)])
+    # 도구는 앱의 OpenAPI 문서에서 인자를 읽는다
+    app.openapi_schema = None
     TOOLS["delete_through_read_session"] = McpTool(
-        name="delete_through_read_session", title="x", description="x", arguments=Args, method="GET", path=path,
+        name="delete_through_read_session", title="x", description="x", arguments={"todo_id": None}, method="GET",
+        path=path,
     )
     yield ran
     del TOOLS["delete_through_read_session"]
     app.router.routes.pop()
+    app.openapi_schema = None
 
 
 def test_읽기_세션으로_바꾼_것은_남지_않는다(mcp, items, db, mutating_read_tool):

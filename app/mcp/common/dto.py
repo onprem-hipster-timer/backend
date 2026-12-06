@@ -2,7 +2,8 @@
 MCP 도구 인자의 공통
 
 - input_schema: 인자 모델에서 tools/list에 내는 inputSchema를 만든다
-- TimezoneArgs, PageArgs: 여러 도구가 함께 받는 인자
+- openapi_schema: 앱의 OpenAPI 문서에 있는 REST 인자·본문의 스키마를 inputSchema의 속성으로 만든다
+- PageArgs: 목록 도구가 받는 인자. REST 요청에 넣지 않는다
 """
 from typing import Any
 
@@ -15,6 +16,24 @@ PAGE_LIMIT_DEFAULT = 50
 PAGE_LIMIT_MAX = 200
 
 
+def _inline(node: Any, defs: dict, prefix: str, *, keywords: bool = True) -> Any:
+    """$ref를 defs의 스키마로 풀어 넣고(그 스키마의 설명은 뺀다) title을 뺀다"""
+    if isinstance(node, list):
+        return [_inline(item, defs, prefix) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if keywords and "$ref" in node:
+        target = {k: v for k, v in defs[node["$ref"].removeprefix(prefix)].items() if k != "description"}
+        node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
+    result = {}
+    for key, value in node.items():
+        if keywords and key == "title":
+            continue
+        # properties 아래의 키는 속성 이름이다 (이름이 title인 속성도 있다)
+        result[key] = _inline(value, defs, prefix, keywords=not (keywords and key == "properties"))
+    return result
+
+
 def input_schema(model: type[BaseModel]) -> dict:
     """인자 모델의 JSON Schema. $ref를 풀어 넣고 모델 이름(title)과 DTO 설명을 뺀다
 
@@ -22,32 +41,17 @@ def input_schema(model: type[BaseModel]) -> dict:
     """
     schema = model.model_json_schema()
     defs = schema.pop("$defs", {})
-
-    def inline(node: Any, *, keywords: bool = True) -> Any:
-        if isinstance(node, list):
-            return [inline(item) for item in node]
-        if not isinstance(node, dict):
-            return node
-        if keywords and "$ref" in node:
-            target = {k: v for k, v in defs[node["$ref"].removeprefix("#/$defs/")].items() if k != "description"}
-            node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
-        result = {}
-        for key, value in node.items():
-            if keywords and key == "title":
-                continue
-            # properties 아래의 키는 속성 이름이다 (이름이 title인 속성도 있다)
-            result[key] = inline(value, keywords=not (keywords and key == "properties"))
-        return result
-
     schema.pop("description", None)
-    return inline(schema)
+    return _inline(schema, defs, "#/$defs/")
 
 
-class TimezoneArgs(CustomModel):
-    timezone: str | None = Field(
-        None,
-        description="Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted.",
-    )
+def openapi_schema(schema: dict, openapi: dict) -> dict:
+    """OpenAPI 문서에 있는 REST 인자·본문의 스키마. $ref를 components.schemas로 풀어 넣고 title과 맨 위의 설명을 뺀다
+
+    맨 위의 설명은 REST의 것이라 도구 인자의 설명(tools.py)으로 바꾼다. 본문 DTO 속성의 설명은 남긴다
+    """
+    defs = openapi.get("components", {}).get("schemas", {})
+    return _inline({k: v for k, v in schema.items() if k != "description"}, defs, "#/components/schemas/")
 
 
 class PageArgs(CustomModel):
@@ -55,5 +59,6 @@ class PageArgs(CustomModel):
     offset: int = Field(0, ge=0, description="Number of items to skip. Use next_offset from the previous result.")
 
 
-# 목록 도구의 scope 인자 설명
+# 여러 도구가 함께 받는 인자의 설명
+TIMEZONE_DESCRIPTION = "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
 SCOPE_DESCRIPTION = "mine: the user's own items. shared: items other users shared with the user. all: both."

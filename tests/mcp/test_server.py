@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from app.mcp.common.dto import PageArgs
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token, started,
 )
@@ -347,3 +348,52 @@ TOOLS_LIST = Path(__file__).with_name("tools_list.json")
 def test_도구_목록은_tools_list_json과_같다(mcp):
     tools = mcp.post("tools/list").json()["result"]["tools"]
     assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
+
+
+def _openapi_with(change) -> dict:
+    """앱의 OpenAPI 문서를 복사해 change로 바꾼 것"""
+    import copy
+
+    from app.main import app
+
+    openapi = copy.deepcopy(app.openapi())
+    change(openapi)
+    return openapi
+
+
+def _rename_timezone(openapi: dict) -> None:
+    for parameter in openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"]:
+        if parameter["name"] == "timezone":
+            parameter["name"] = "tz"
+
+
+def _add_query(openapi: dict) -> None:
+    openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"].append(
+        {"name": "fields", "in": "query", "required": False, "schema": {"type": "string"}},
+    )
+
+
+@pytest.mark.parametrize("change", [_rename_timezone, _add_query], ids=["이름을_바꾼_쿼리", "새_쿼리"])
+def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패한다(change):
+    from app.mcp.registry import TOOLS
+
+    with pytest.raises(ValueError, match="get_todo"):
+        TOOLS["get_todo"].definition(_openapi_with(change))
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        {"arguments": {"todo_id": None}},
+        {"arguments": {"todo_id": None, "timezone": None, "priority": None}},
+        {"arguments": {"todo_id": None, "timezone": None, "todo": None}, "body": "todo"},
+        {"local": type("Local", (PageArgs,), {"__annotations__": {"timezone": str | None}, "timezone": None})},
+    ],
+    ids=["빠진_인자", "REST에_없는_인자", "본문_없는_경로의_body", "REST_인자와_같은_이름의_local"],
+)
+def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를_만들_때_실패한다(update):
+    from app.main import app
+    from app.mcp.registry import TOOLS
+
+    with pytest.raises(ValueError, match="get_todo"):
+        TOOLS["get_todo"].model_copy(update=update).definition(app.openapi())

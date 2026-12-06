@@ -31,59 +31,56 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "start_date": {
-          "description": "Start of the range (ISO 8601).",
+          "type": "string",
           "format": "date-time",
-          "type": "string"
+          "description": "Start of the range (ISO 8601)."
         },
         "end_date": {
-          "description": "End of the range (ISO 8601).",
+          "type": "string",
           "format": "date-time",
-          "type": "string"
+          "description": "End of the range (ISO 8601)."
         },
         "scope": {
+          "type": "string",
           "enum": [
             "mine",
             "shared",
             "all"
           ],
-          "type": "string",
           "default": "mine",
           "description": "mine: the user's own items. shared: items other users shared with the user. all: both."
         },
         "tag_ids": {
           "anyOf": [
             {
+              "type": "array",
               "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
+                "type": "string",
+                "format": "uuid"
+              }
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Only schedules that have all of these tags."
         },
         "group_ids": {
           "anyOf": [
             {
+              "type": "array",
               "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
+                "type": "string",
+                "format": "uuid"
+              }
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Only schedules that have a tag in one of these tag groups."
         }
       },
@@ -114,24 +111,22 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "schedule_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "instance_start": {
           "anyOf": [
             {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "format": "date-time"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
         }
       },
@@ -163,7 +158,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "schedule": {
@@ -179,16 +173,15 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "start_time": {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "format": "date-time"
             },
             "end_time": {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "format": "date-time"
             },
             "recurrence_rule": {
               "anyOf": [
@@ -198,45 +191,42 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "recurrence_end": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "tag_ids": {
               "anyOf": [
                 {
                   "items": {
-                    "format": "uuid",
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "type": "array"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "state": {
               "anyOf": [
                 {
+                  "type": "string",
                   "enum": [
                     "PLANNED",
                     "CONFIRMED",
                     "CANCELLED"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 {
                   "type": "null"
@@ -251,14 +241,13 @@
                     "todo_group_id": {
                       "anyOf": [
                         {
-                          "format": "uuid",
-                          "type": "string"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         {
                           "type": "null"
                         }
-                      ],
-                      "default": null
+                      ]
                     }
                   },
                   "type": "object"
@@ -266,16 +255,15 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             }
           },
+          "type": "object",
           "required": [
             "title",
             "start_time",
             "end_time"
           ],
-          "type": "object",
           "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
         }
       },
@@ -307,24 +295,22 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "schedule_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "instance_start": {
           "anyOf": [
             {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "format": "date-time"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
         },
         "changes": {
@@ -352,8 +338,8 @@
             "start_time": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
@@ -363,8 +349,8 @@
             "end_time": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
@@ -384,8 +370,8 @@
             "recurrence_end": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
@@ -396,8 +382,8 @@
               "anyOf": [
                 {
                   "items": {
-                    "format": "uuid",
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "type": "array"
                 },
@@ -409,12 +395,12 @@
             "state": {
               "anyOf": [
                 {
+                  "type": "string",
                   "enum": [
                     "PLANNED",
                     "CONFIRMED",
                     "CANCELLED"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 {
                   "type": "null"
@@ -422,11 +408,11 @@
               ]
             },
             "source_todo_policy": {
+              "type": "string",
               "enum": [
                 "clear_deadline",
                 "keep_deadline"
-              ],
-              "type": "string"
+              ]
             }
           },
           "type": "object",
@@ -454,52 +440,49 @@
       "type": "object",
       "properties": {
         "schedule_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "instance_start": {
           "anyOf": [
             {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "format": "date-time"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
         },
         "source_todo_policy": {
           "anyOf": [
             {
+              "type": "string",
               "enum": [
                 "clear_deadline",
                 "keep_deadline"
-              ],
-              "type": "string"
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Required when the schedule is the deadline of a todo (source_todo_id is set): clear_deadline removes the todo's deadline, keep_deadline keeps it."
         },
         "linked_timer_policy": {
           "anyOf": [
             {
+              "type": "string",
               "enum": [
                 "delete",
                 "unlink"
-              ],
-              "type": "string"
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Required when timers are linked to the schedule: delete them or unlink them."
         }
       },
@@ -542,49 +525,46 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "scope": {
+          "type": "string",
           "enum": [
             "mine",
             "shared",
             "all"
           ],
-          "type": "string",
           "default": "mine",
           "description": "mine: the user's own items. shared: items other users shared with the user. all: both."
         },
         "tag_ids": {
           "anyOf": [
             {
+              "type": "array",
               "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
+                "type": "string",
+                "format": "uuid"
+              }
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Only todos that have all of these tags (and their ancestors)."
         },
         "todo_group_ids": {
           "anyOf": [
             {
+              "type": "array",
               "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
+                "type": "string",
+                "format": "uuid"
+              }
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Only todos in these todo groups."
         }
       }
@@ -611,12 +591,11 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "todo_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         }
       },
       "required": [
@@ -647,7 +626,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "todo": {
@@ -663,82 +641,76 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "todo_group_id": {
               "anyOf": [
                 {
-                  "format": "uuid",
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "tag_ids": {
               "anyOf": [
                 {
                   "items": {
-                    "format": "uuid",
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "type": "array"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "deadline": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "parent_id": {
               "anyOf": [
                 {
-                  "format": "uuid",
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "status": {
               "anyOf": [
                 {
+                  "type": "string",
                   "enum": [
                     "UNSCHEDULED",
                     "SCHEDULED",
                     "DONE",
                     "CANCELLED"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             }
           },
+          "type": "object",
           "required": [
             "title"
           ],
-          "type": "object",
           "description": "The new todo. Without todo_group_id it goes to the default group. A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
         }
       },
@@ -770,12 +742,11 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
         },
         "todo_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "changes": {
           "properties": {
@@ -802,8 +773,8 @@
             "todo_group_id": {
               "anyOf": [
                 {
-                  "format": "uuid",
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
@@ -814,8 +785,8 @@
               "anyOf": [
                 {
                   "items": {
-                    "format": "uuid",
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "type": "array"
                 },
@@ -827,8 +798,8 @@
             "deadline": {
               "anyOf": [
                 {
-                  "format": "date-time",
-                  "type": "string"
+                  "type": "string",
+                  "format": "date-time"
                 },
                 {
                   "type": "null"
@@ -838,8 +809,8 @@
             "parent_id": {
               "anyOf": [
                 {
-                  "format": "uuid",
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
@@ -849,13 +820,13 @@
             "status": {
               "anyOf": [
                 {
+                  "type": "string",
                   "enum": [
                     "UNSCHEDULED",
                     "SCHEDULED",
                     "DONE",
                     "CANCELLED"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 {
                   "type": "null"
@@ -863,11 +834,11 @@
               ]
             },
             "linked_schedule_policy": {
+              "type": "string",
               "enum": [
                 "delete",
                 "unlink"
-              ],
-              "type": "string"
+              ]
             }
           },
           "type": "object",
@@ -895,39 +866,37 @@
       "type": "object",
       "properties": {
         "todo_id": {
-          "format": "uuid",
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "linked_schedule_policy": {
           "anyOf": [
             {
+              "type": "string",
               "enum": [
                 "delete",
                 "unlink"
-              ],
-              "type": "string"
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Required when the todo has a deadline schedule: delete it or unlink it."
         },
         "linked_timer_policy": {
           "anyOf": [
             {
+              "type": "string",
               "enum": [
                 "delete",
                 "unlink"
-              ],
-              "type": "string"
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Required when timers are linked to the todo: delete them or unlink them."
         }
       },

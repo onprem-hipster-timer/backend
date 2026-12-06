@@ -16,6 +16,7 @@ SDK 앱은 stateless·JSON 응답이라 요청 사이에 남기는 상태가 없
   OIDC_ENABLED=false면 mock 사용자
 - scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기·쓰기 scope를 함께 요구한다
 도구는 여기서 정한 사용자로 실행한다.
+도구 정의(tools/list)는 /mcp 요청을 받은 앱(요청 상태 MCP_APP)의 OpenAPI 문서로 만든다.
 
 테스트: tests/mcp/
 """
@@ -28,7 +29,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, TransportSecuritySettings
-from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams
+from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, Tool
 from starlette.requests import HTTPConnection, Request
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -43,7 +44,6 @@ from app.core.auth.mcp import (
 )
 from app.core.auth.model import CurrentUser
 from app.mcp.common.tool import MCP_APP, call_tool
-from app.mcp.common.dto import input_schema
 from app.mcp.registry import TOOLS
 
 
@@ -57,12 +57,14 @@ INSTRUCTIONS = (
 # ============ SDK 서버 ============
 
 @cache
-def _tool_definitions():
-    return [entry.definition() for entry in TOOLS.values()]
+def _tool_definitions(app: ASGIApp) -> list[Tool]:
+    """app(/mcp 요청을 받은 앱)의 OpenAPI 문서로 만든 도구 정의. 도구의 인자가 REST 경로와 다르면 ValueError"""
+    openapi = app.openapi()
+    return [entry.definition(openapi) for entry in TOOLS.values()]
 
 
 async def _list_tools(ctx, params: PaginatedRequestParams | None) -> ListToolsResult:
-    return ListToolsResult(tools=_tool_definitions())
+    return ListToolsResult(tools=_tool_definitions(ctx.request.scope["state"][MCP_APP]))
 
 
 # McpEndpoint가 정한 /mcp 요청의 사용자를 담는 요청 상태의 키
@@ -78,17 +80,11 @@ async def _call_tool(ctx, params: CallToolRequestParams) -> CallToolResult:
     return await call_tool(TOOLS, params.name, params.arguments, ctx.request, _tool_user(ctx.request))
 
 
-def _tool_input_schema(name: str) -> dict | None:
-    entry = TOOLS.get(name)
-    return None if entry is None else input_schema(entry.arguments)
-
-
 server = Server(
     app_config.settings.APP_NAME,
     instructions=INSTRUCTIONS,
     on_list_tools=_list_tools,
     on_call_tool=_call_tool,
-    get_tool_input_schema=_tool_input_schema,
 )
 
 

@@ -1,16 +1,17 @@
 """
 MCP 일정 도구 (app/api/v1/schedules.py)
 
+인자의 타입·기본값·필수 여부와 본문 스키마는 REST 경로의 것이다 (앱의 OpenAPI 문서). 여기에는 인자 이름과 설명만 둔다
+
 테스트: tests/mcp/test_tools.py
 """
-from app.mcp.common.page import PAGE_ARGUMENTS, page
+from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
+from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
-from app.mcp.schedule.dto import (
-    CreateScheduleArgs,
-    DeleteScheduleArgs,
-    GetScheduleArgs,
-    ListSchedulesArgs,
-    UpdateScheduleArgs,
+
+_INSTANCE_START_DESCRIPTION = (
+    "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
+    "with schedule_id set to the occurrence's parent_id."
 )
 
 SCHEDULE_TOOLS: tuple[McpTool, ...] = (
@@ -21,17 +22,28 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "List the user's schedules that overlap a date range. Recurring schedules are expanded into occurrences; "
             "an occurrence has parent_id (the recurring schedule) and instance_start."
         ),
-        arguments=ListSchedulesArgs,
+        arguments={
+            "timezone": TIMEZONE_DESCRIPTION,
+            "start_date": "Start of the range (ISO 8601).",
+            "end_date": "End of the range (ISO 8601).",
+            "scope": SCOPE_DESCRIPTION,
+            "tag_ids": "Only schedules that have all of these tags.",
+            "group_ids": "Only schedules that have a tag in one of these tag groups.",
+        },
         method="GET",
         path="/v1/schedules",
-        local=PAGE_ARGUMENTS,
+        local=PageArgs,
         result=page,
     ),
     McpTool(
         name="get_schedule",
         title="Get a schedule",
         description="Get one schedule, or one occurrence of a recurring schedule.",
-        arguments=GetScheduleArgs,
+        arguments={
+            "timezone": TIMEZONE_DESCRIPTION,
+            "schedule_id": None,
+            "instance_start": _INSTANCE_START_DESCRIPTION,
+        },
         method="GET",
         path="/v1/schedules/{schedule_id}",
     ),
@@ -39,7 +51,13 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         name="create_schedule",
         title="Create a schedule",
         description="Create a schedule for the user. Optionally create a todo with it (create_todo_options).",
-        arguments=CreateScheduleArgs,
+        arguments={
+            "timezone": TIMEZONE_DESCRIPTION,
+            "schedule": (
+                "The new schedule. Times are ISO 8601; a time without an offset is UTC. "
+                "recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
+            ),
+        },
         method="POST",
         path="/v1/schedules",
         body="schedule",
@@ -51,7 +69,12 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "Change fields of one of the user's schedules. With instance_start, only that occurrence of a recurring "
             "schedule changes."
         ),
-        arguments=UpdateScheduleArgs,
+        arguments={
+            "timezone": TIMEZONE_DESCRIPTION,
+            "schedule_id": None,
+            "instance_start": _INSTANCE_START_DESCRIPTION,
+            "changes": "Only the fields to change. null clears a field.",
+        },
         method="PATCH",
         path="/v1/schedules/{schedule_id}",
         body="changes",
@@ -65,7 +88,15 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "Delete one of the user's schedules. With instance_start, only that occurrence of a recurring schedule "
             "is deleted."
         ),
-        arguments=DeleteScheduleArgs,
+        arguments={
+            "schedule_id": None,
+            "instance_start": _INSTANCE_START_DESCRIPTION,
+            "source_todo_policy": (
+                "Required when the schedule is the deadline of a todo (source_todo_id is set): "
+                "clear_deadline removes the todo's deadline, keep_deadline keeps it."
+            ),
+            "linked_timer_policy": "Required when timers are linked to the schedule: delete them or unlink them.",
+        },
         method="DELETE",
         path="/v1/schedules/{schedule_id}",
         destructive=True,

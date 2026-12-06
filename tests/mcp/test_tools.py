@@ -229,12 +229,13 @@ def test_일정_입력이_틀리면_REST와_같은_검증_오류다(mcp, rest, d
     body = {"title": "회의", "start_time": START, "end_time": END, **fields}
     r = rest.post("/v1/schedules", body)
     assert r.status_code == 422
-    opened = len(db_sessions.opened)
+    rest_opened = len(db_sessions.opened)
 
     refused = mcp.error("create_schedule", {"schedule": body})
     assert refused["status_code"] == 422
     assert _error_types(refused["detail"]) == _error_types(r.json()["detail"])
-    assert len(db_sessions.opened) == opened
+    # 검증은 REST 경로가 하므로 DB 세션도 REST 요청만큼 연다
+    assert len(db_sessions.opened) - rest_opened == rest_opened
 
 
 def test_서비스의_검증_오류는_REST와_같은_상태와_내용이다(mcp, rest):
