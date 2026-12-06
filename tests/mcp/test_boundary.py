@@ -72,6 +72,13 @@ def test_Mcp_Name_헤더가_읽기_도구여도_본문의_쓰기_도구로_가�
     assert r.status_code == 403
 
 
+def test_그_전_판_요청은_Mcp_Name_헤더가_읽기_도구여도_본문의_쓰기_도구로_가린다(client, read_headers, todo_id, kept):
+    body = _call_body("delete_todo", todo_id)
+    body["params"].pop("_meta")
+    r = _post(client, read_headers, json.dumps(body), LEGACY, extra={"Mcp-Method": "tools/call", "Mcp-Name": "get_todo"})
+    assert r.status_code == 403
+
+
 def test_이스케이프한_도구_이름도_풀어서_가린다(client, read_headers, todo_id, kept):
     raw = json.dumps(_call_body("delete_todo", todo_id)).replace("delete_todo", "delete\\u005ftodo")
     assert _post(client, read_headers, raw, extra={"Mcp-Method": "tools/call", "Mcp-Name": "delete_todo"}).status_code == 403
