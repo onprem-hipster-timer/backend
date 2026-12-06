@@ -100,18 +100,19 @@ def extra_route():
     app.openapi_schema = None
 
 
-def test_REST의_입력_검증_오류는_REST와_같은_상태와_내용이다(mcp, client, tokens, extra_tool):
-    extra_tool("get_todo_by_text", arguments={"todo_id": None, "timezone": None}, method="GET", path="/v1/todos/{todo_id}")
+def test_REST의_입력_검증_오류는_REST와_같은_상태와_내용이다(mcp, client, tokens):
     expected = client.get("/v1/todos/not-a-uuid", headers=tokens.member("member-1"))
     assert expected.status_code == 422
-    refused = mcp.error("get_todo_by_text", {"todo_id": "not-a-uuid"})
+    refused = mcp.error("get_todo", {"todo_id": "not-a-uuid"})
     assert refused == {"status_code": 422, "detail": expected.json()["detail"]}
 
 
-@pytest.mark.parametrize("todo_id", ["x/../../users/me", "a/b", "?scope=all", "%2F"])
-def test_경로_자리의_인자는_그_자리에만_들어간다(mcp, extra_tool, todo_id):
-    extra_tool("get_todo_by_text", arguments={"todo_id": None, "timezone": None}, method="GET", path="/v1/todos/{todo_id}")
-    refused = mcp.error("get_todo_by_text", {"todo_id": todo_id})
+@pytest.mark.parametrize(
+    "todo_id",
+    ["x/../../users/me", "a/b", "?scope=all", "%2F", ".", "..", "%2e%2e", f"{uuid.UUID(int=1)}/timers"],
+)
+def test_경로_자리의_인자는_그_자리에만_들어간다(mcp, todo_id):
+    refused = mcp.error("get_todo", {"todo_id": todo_id})
     assert refused["status_code"] == 422
     assert [error["loc"] for error in refused["detail"]] == [["path", "todo_id"]]
 

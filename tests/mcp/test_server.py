@@ -373,7 +373,15 @@ def _add_query(openapi: dict) -> None:
     )
 
 
-@pytest.mark.parametrize("change", [_rename_timezone, _add_query], ids=["이름을_바꾼_쿼리", "새_쿼리"])
+def _text_todo_id(openapi: dict) -> None:
+    for parameter in openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"]:
+        if parameter["name"] == "todo_id":
+            parameter["schema"] = {"type": "string"}
+
+
+@pytest.mark.parametrize(
+    "change", [_rename_timezone, _add_query, _text_todo_id], ids=["이름을_바꾼_쿼리", "새_쿼리", "UUID가_아닌_경로_자리"],
+)
 def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패한다(change):
     from app.mcp.registry import TOOLS
 
