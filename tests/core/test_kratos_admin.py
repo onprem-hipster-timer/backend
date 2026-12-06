@@ -1,6 +1,6 @@
 """Kratos admin API 클라이언트의 호출 확인 토큰 (app/core/kratos_admin.py)
 
-KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 발급자 discovery의 token_endpoint에서 client_credentials로 받은
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 발급자 discovery의 token_endpoint에서 client_credentials로 받은
 토큰을 Authorization: Bearer로 싣는다. 비어 있으면 헤더 없이 부른다.
 """
 import logging
@@ -93,12 +93,12 @@ def server(monkeypatch):
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr(httpx, "AsyncClient", RoutedClient)
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", ADMIN_URL)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", ADMIN_URL)
     monkeypatch.setattr(app_config.settings, "OIDC_ISSUER_URL", ISSUER)
     monkeypatch.setattr(app_config.settings, "OIDC_DISCOVERY_URL", None)
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_CLIENT_ID", "")
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_CLIENT_SECRET", "")
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_AUDIENCE", "")
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID", "")
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET", "")
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE", "")
     monkeypatch.setattr(kratos_admin, "_token", None)
     oidc_client._metadata_cache.clear()
     yield fake
@@ -107,9 +107,9 @@ def server(monkeypatch):
 
 @pytest.fixture
 def configured(server, monkeypatch):
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_CLIENT_ID", CLIENT_ID)
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_CLIENT_SECRET", CLIENT_SECRET)
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_AUDIENCE", AUDIENCE)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET", CLIENT_SECRET)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE", AUDIENCE)
     return server
 
 
@@ -304,7 +304,7 @@ async def test_토큰을_받지_못한_뒤에는_다음_호출에서_다시_요�
 # ============ 주소 ============
 
 @pytest.mark.asyncio
-async def test_admin_경로는_KRATOS_ADMIN_URL의_경로_아래로_보낸다(server):
+async def test_admin_경로는_HIPSTER_TIMER_AUTH_ADMIN_URL의_경로_아래로_보낸다(server):
     await kratos_admin.list_identities()
     await kratos_admin.delete_identity("id-1")
     await kratos_admin.revoke_sessions("id-1")
@@ -426,8 +426,8 @@ async def test_subject는_쿼리_값으로_인코딩해_보낸다(server):
 
 
 @pytest.mark.asyncio
-async def test_KRATOS_ADMIN_URL이_비어_있으면_세션_폐기도_요청하지_않는다(server, monkeypatch):
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+async def test_HIPSTER_TIMER_AUTH_ADMIN_URL이_비어_있으면_세션_폐기도_요청하지_않는다(server, monkeypatch):
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
 
     assert await kratos_admin.delete_identity("id-1") is False
     assert server.admin_requests == []

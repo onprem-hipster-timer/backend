@@ -3,15 +3,15 @@ Kratos admin API 클라이언트
 
 탈퇴 신청 때 세션 폐기, 파기 때 identity 삭제, 미인증 가입 정리 때 identity 목록 조회에 쓴다. JWT sub가 Kratos identity id다.
 게스트(app/domain/guest)는 identity 생성·삭제에 쓴다.
-KRATOS_ADMIN_URL(인증 서버의 /identity/ 주소, 예: https://auth.example.com/identity/)이 비어 있으면 호출하지 않는다.
+HIPSTER_TIMER_AUTH_ADMIN_URL(인증 서버의 /identity/ 주소, 예: https://auth.example.com/identity/)이 비어 있으면 호출하지 않는다.
 admin 경로(/admin/identities...)는 그 주소의 경로 아래로 간다.
 
 identity를 지우기 전에 같은 주소 아래에서 그 계정의 OAuth2 승인 세션(DELETE /admin/oauth2/auth/sessions/consent?subject=<id>&all=true)과
 로그인 세션(DELETE /admin/oauth2/auth/sessions/login?subject=<id>)을 차례로 폐기한다. 앱에 발급한 토큰이 계정보다 오래 남지 않게 하려는
 것이다. 둘 중 하나라도 204가 아니거나 요청이 실패하면 identity를 지우지 않고 실패로 돌려준다(다음 시도는 승인 세션부터 다시 한다).
 
-KRATOS_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 Authorization: Bearer 토큰을 싣는다. 토큰은 OIDC_ISSUER_URL discovery의
-token_endpoint에 client_credentials(client_secret_post, audience는 KRATOS_ADMIN_AUDIENCE)로 받고, expires_in이 끝나기
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID를 설정하면 admin 요청마다 Authorization: Bearer 토큰을 싣는다. 토큰은 OIDC_ISSUER_URL discovery의
+token_endpoint에 client_credentials(client_secret_post, audience는 HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE)로 받고, expires_in이 끝나기
 TOKEN_EXPIRY_MARGIN_SECONDS 전까지 프로세스 메모리에 두고 다시 쓴다. admin API가 401로 답하면 토큰을 버린다(그 요청은
 다시 보내지 않는다). 토큰을 받지 못하면 admin 요청 없이 각 함수의 실패 값을 돌려준다.
 (https://onprem-hipster-timer.github.io/auth/features/admin-api/)
@@ -38,7 +38,7 @@ _token: tuple[str, float] | None = None
 
 def _make_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
-        base_url=app_config.settings.KRATOS_ADMIN_URL,
+        base_url=app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_URL,
         timeout=httpx.Timeout(15.0, connect=3.0),
     )
 
@@ -60,9 +60,9 @@ async def _request_token() -> tuple[str, float] | None:
         return None
     form = {
         "grant_type": "client_credentials",
-        "client_id": settings.KRATOS_ADMIN_CLIENT_ID,
-        "client_secret": settings.KRATOS_ADMIN_CLIENT_SECRET,
-        "audience": settings.KRATOS_ADMIN_AUDIENCE,
+        "client_id": settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID,
+        "client_secret": settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET,
+        "audience": settings.HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE,
     }
     try:
         async with _make_token_client() as client:
@@ -87,9 +87,9 @@ async def _request_token() -> tuple[str, float] | None:
 
 
 async def _auth_headers() -> dict[str, str] | None:
-    """admin 요청에 실을 헤더. KRATOS_ADMIN_CLIENT_ID가 비어 있으면 빈 dict, 토큰을 받지 못하면 None"""
+    """admin 요청에 실을 헤더. HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID가 비어 있으면 빈 dict, 토큰을 받지 못하면 None"""
     global _token
-    if not app_config.settings.KRATOS_ADMIN_CLIENT_ID:
+    if not app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID:
         return {}
     token = _token
     if token is None or time.monotonic() >= token[1]:
@@ -113,8 +113,8 @@ def _identity_path(identity_id: str) -> str:
 
 async def revoke_sessions(identity_id: str) -> bool:
     """identity의 모든 세션 폐기. 성공(identity가 없는 404 포함)하면 True, 실패는 로그만 남기고 False."""
-    if not app_config.settings.KRATOS_ADMIN_URL:
-        logger.warning("KRATOS_ADMIN_URL이 비어 있어 세션을 폐기하지 않음")
+    if not app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_URL:
+        logger.warning("HIPSTER_TIMER_AUTH_ADMIN_URL이 비어 있어 세션을 폐기하지 않음")
         return False
     headers = await _auth_headers()
     if headers is None:
@@ -150,8 +150,8 @@ async def _revoke_oauth2_sessions(client: httpx.AsyncClient, identity_id: str, h
 async def delete_identity(identity_id: str) -> bool:
     """OAuth2 세션을 폐기한 뒤 identity 삭제. 성공하거나 identity가 이미 없으면(404) True, 실패하면 False.
     세션 폐기가 실패하면 identity를 지우지 않는다."""
-    if not app_config.settings.KRATOS_ADMIN_URL:
-        logger.warning("KRATOS_ADMIN_URL이 비어 있어 identity를 삭제하지 않음")
+    if not app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_URL:
+        logger.warning("HIPSTER_TIMER_AUTH_ADMIN_URL이 비어 있어 identity를 삭제하지 않음")
         return False
     headers = await _auth_headers()
     if headers is None:
@@ -173,7 +173,7 @@ async def delete_identity(identity_id: str) -> bool:
 
 async def list_identities() -> list[dict] | None:
     """모든 identity를 페이지를 따라가며 읽는다. 실패하면 None."""
-    if not app_config.settings.KRATOS_ADMIN_URL:
+    if not app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_URL:
         return None
     headers = await _auth_headers()
     if headers is None:
@@ -207,7 +207,7 @@ async def create_identity(
     admin API로 만들면 Kratos 비밀번호 정책이 적용되지 않는다. verified_addresses는 인증을 마친
     이메일 주소로 넣는다(schema에서 verification via email인 trait의 값이어야 한다).
     """
-    if not app_config.settings.KRATOS_ADMIN_URL:
+    if not app_config.settings.HIPSTER_TIMER_AUTH_ADMIN_URL:
         return None
     headers = await _auth_headers()
     if headers is None:

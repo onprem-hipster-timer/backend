@@ -68,7 +68,7 @@ def identity_deletion(identity_id: str) -> list[tuple[str, str]]:
 @pytest.fixture
 def kratos(monkeypatch, multi_user_e2e):
     fake = FakeKratosAdmin()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(
         kratos_admin,
         "_make_client",
@@ -168,7 +168,7 @@ class TestRequestAndCancel:
         assert a.get("/v1/users/me").json()["deletion_requested_at"] is not None
 
     def test_no_admin_url_skips_session_revoke(self, multi_user_e2e, kratos, monkeypatch):
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
         a = multi_user_e2e.as_user("user-a")
 
         assert a.post("/v1/users/me/deletion").status_code == 200

@@ -61,7 +61,7 @@ class FakeKratosIdentities:
 @pytest.fixture
 def kratos(monkeypatch, multi_user_e2e):
     fake = FakeKratosIdentities()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "ACCOUNT_PURGE_TOKEN", TOKEN)
     monkeypatch.setattr(
         kratos_admin,
@@ -177,7 +177,7 @@ def test_listing_failure_does_not_fail_the_run(multi_user_e2e, kratos):
 
 
 def test_skipped_without_admin_url(multi_user_e2e, kratos, monkeypatch):
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
 
     assert _run(multi_user_e2e)["unverified_removed"] == 0
     assert kratos.requests == []

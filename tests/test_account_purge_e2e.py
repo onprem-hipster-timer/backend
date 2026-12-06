@@ -71,7 +71,7 @@ def kratos(monkeypatch, multi_user_e2e):
     from app.core import kratos_admin
 
     fake = FakeKratosAdmin()
-    monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+    monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
     monkeypatch.setattr(app_config.settings, "ACCOUNT_PURGE_TOKEN", TOKEN)
     monkeypatch.setattr(
         kratos_admin,
@@ -446,7 +446,7 @@ class TestKratosIdentity:
         elif failure == "unreachable":
             kratos.fail = True
         else:
-            monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", "")
+            monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", "")
 
         assert _run(multi_user_e2e) == {"purged": 1, "kratos_pending": 1, "unverified_removed": 0, "guests_discarded": 0}
         with _db() as session:
@@ -456,7 +456,7 @@ class TestKratosIdentity:
 
         kratos.status = 204
         kratos.fail = False
-        monkeypatch.setattr(app_config.settings, "KRATOS_ADMIN_URL", KRATOS_ADMIN)
+        monkeypatch.setattr(app_config.settings, "HIPSTER_TIMER_AUTH_ADMIN_URL", KRATOS_ADMIN)
         kratos.requests.clear()
 
         assert _run(multi_user_e2e) == {"purged": 0, "kratos_pending": 0, "unverified_removed": 0, "guests_discarded": 0}

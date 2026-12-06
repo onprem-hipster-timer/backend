@@ -140,18 +140,18 @@ OIDC_JWKS_CACHE_TTL_SECONDS=3600
 
 ```bash
 # 인증 서버의 /identity/ 주소
-KRATOS_ADMIN_URL=https://auth.example.com/identity/
+HIPSTER_TIMER_AUTH_ADMIN_URL=https://auth.example.com/identity/
 # admin API 토큰을 받는 클라이언트 (관리 리스너로 부르면 세 값을 비운다)
-KRATOS_ADMIN_CLIENT_ID=<클라이언트 id>
-KRATOS_ADMIN_CLIENT_SECRET=<클라이언트 비밀 값>
-KRATOS_ADMIN_AUDIENCE=<admin API audience>
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID=<클라이언트 id>
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET=<클라이언트 비밀 값>
+HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE=<admin API audience>
 ```
 
 세 값 중 하나라도 설정했으면 세 값과 `OIDC_ISSUER_URL`이 모두 있어야 기동합니다. 클라이언트 등록 값과 관리 리스너 주소는 [인증 가이드](../guides/auth.ko.md#kratos-admin-api)에 있습니다.
 
 계정을 지우기 전에 같은 admin API로 그 계정의 OAuth2 승인과 로그인 세션을 폐기합니다.
 
-- `KRATOS_ADMIN_URL` 아래의 `DELETE /admin/oauth2/auth/sessions/consent?subject={id}&all=true`와 `DELETE /admin/oauth2/auth/sessions/login?subject={id}`를 부릅니다.
+- `HIPSTER_TIMER_AUTH_ADMIN_URL` 아래의 `DELETE /admin/oauth2/auth/sessions/consent?subject={id}&all=true`와 `DELETE /admin/oauth2/auth/sessions/login?subject={id}`를 부릅니다.
 - 인증 서버가 이 두 경로를 identity 경로와 같은 토큰으로 받아야 합니다([관리 API](https://onprem-hipster-timer.github.io/auth/features/admin-api/)).
 - 폐기가 실패하면 계정을 지우지 않습니다. 탈퇴 계정은 다음 파기 실행에서 다시 지웁니다.
 
@@ -166,7 +166,7 @@ KRATOS_HOOK_JWT_SUBJECTS=<훅 호출용 클라이언트의 id>
 TURNSTILE_SECRET_KEY=<Turnstile 비밀 키>
 ```
 
-- `KRATOS_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE` 중 하나라도 비어 있거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같으면 기동하지 않습니다.
+- `HIPSTER_TIMER_AUTH_ADMIN_URL`, `KRATOS_HOOK_JWT_AUDIENCE`, `KRATOS_HOOK_JWT_SUBJECTS`, `KRATOS_GUEST_SCHEMA_ID`, `TURNSTILE_SECRET_KEY`, `OIDC_ISSUER_URL`, `OIDC_AUDIENCE` 중 하나라도 비어 있거나 `KRATOS_HOOK_JWT_AUDIENCE`가 `OIDC_AUDIENCE`와 같으면 기동하지 않습니다.
 - 인증 서버의 `KRATOS_HOOK_URL`에는 backend의 `/internal/kratos/hooks` 주소를 넣습니다. 훅 요청의 토큰 확인과 응답은 [게스트 가이드](../guides/guest.ko.md#kratos-훅-internalkratoshooks)에 있습니다.
 - Turnstile 위젯의 사이트 키는 클라이언트에, 비밀 키는 `TURNSTILE_SECRET_KEY`에 넣습니다. backend에서 `challenges.cloudflare.com`으로 나가는 HTTPS가 열려 있어야 합니다.
 - `CORS_ALLOW_HEADERS`를 목록으로 정했다면 `X-Turnstile-Token`을 넣습니다.
@@ -433,10 +433,10 @@ docker compose -f compose.production.yaml up -d
 | `CORS_ALLOW_HEADERS` | `*` | 명시적 지정 | 허용 헤더 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | `3600` | `3600` | JWKS 캐시 TTL |
 | `OIDC_JWT_ALGORITHMS` | `RS256,RS384,RS512,ES256,ES384,ES512` | 인증 서버가 쓰는 알고리즘만 | 받는 토큰 서명 알고리즘 (콤마 구분, `ML-DSA-44`·`ML-DSA-65`·`ML-DSA-87` 포함, [양자내성](post-quantum.md)) |
-| `KRATOS_ADMIN_URL` | - | 인증 서버의 `/identity/` 주소 | Kratos admin API 주소 |
-| `KRATOS_ADMIN_CLIENT_ID` | - | 클라이언트 id | admin API 토큰을 받는 클라이언트 |
-| `KRATOS_ADMIN_CLIENT_SECRET` | - | 클라이언트 비밀 값 | 그 클라이언트의 비밀 값 |
-| `KRATOS_ADMIN_AUDIENCE` | - | admin API audience | admin API 토큰 요청의 audience |
+| `HIPSTER_TIMER_AUTH_ADMIN_URL` | - | 인증 서버의 `/identity/` 주소 | 인증 서버의 관리 API 주소 |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | - | 클라이언트 id | admin API 토큰을 받는 클라이언트 |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | - | 클라이언트 비밀 값 | 그 클라이언트의 비밀 값 |
+| `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE` | - | admin API audience | admin API 토큰 요청의 audience |
 
 ### 프로덕션 .env 파일 예시
 

@@ -64,10 +64,10 @@ sequenceDiagram
 | `OIDC_DISCOVERY_URL` | X | issuer 아래의 `.well-known/openid-configuration` | discovery 문서 주소 |
 | `OIDC_JWKS_CACHE_TTL_SECONDS` | X | `3600` | discovery 문서와 공개 키의 캐시 시간 (초) |
 | `OIDC_JWT_ALGORITHMS` | X | `RS256,RS384,RS512,ES256,ES384,ES512` | 받는 토큰 서명 알고리즘 (콤마 구분). `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`도 넣을 수 있다. 비었거나 모르는 이름이 있으면 기동하지 않는다 |
-| `KRATOS_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
-| `KRATOS_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
-| `KRATOS_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
-| `KRATOS_ADMIN_AUDIENCE` | X | - | admin API 토큰 요청의 audience |
+| `HIPSTER_TIMER_AUTH_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
+| `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
+| `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE` | X | - | admin API 토큰 요청의 audience |
 
 전체 목록은 [환경 변수](../getting-started/configuration.ko.md)와 [프로덕션 배포](../deployment/production.ko.md)에 있습니다.
 
@@ -77,15 +77,15 @@ sequenceDiagram
 OIDC_ENABLED=true
 OIDC_ISSUER_URL=https://auth.example.com/
 OIDC_AUDIENCE=app-api
-KRATOS_ADMIN_URL=https://auth.example.com/identity/
-KRATOS_ADMIN_CLIENT_ID=<admin API 클라이언트 id>
-KRATOS_ADMIN_CLIENT_SECRET=<admin API 클라이언트 비밀 값>
-KRATOS_ADMIN_AUDIENCE=<admin API audience>
+HIPSTER_TIMER_AUTH_ADMIN_URL=https://auth.example.com/identity/
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID=<admin API 클라이언트 id>
+HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET=<admin API 클라이언트 비밀 값>
+HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE=<admin API audience>
 ```
 
 ### Kratos admin API
 
-backend는 인증 서버의 Kratos admin API를 `KRATOS_ADMIN_URL` 아래 경로(`/admin/identities…`)로 부릅니다.
+backend는 인증 서버의 관리 API를 `HIPSTER_TIMER_AUTH_ADMIN_URL` 아래 경로(`/admin/identities…`)로 부릅니다.
 
 | 요청 | 쓰는 곳 |
 |------|---------|
@@ -102,12 +102,12 @@ identity를 지우기 전에 그 계정이 앱에 내준 OAuth2 승인(발급한
 
 | 인증 서버의 방법 | backend 설정 |
 |------------------|--------------|
-| 토큰으로 보호하는 관리 경로 | `KRATOS_ADMIN_URL`은 공개 주소의 `/identity/`. `KRATOS_ADMIN_CLIENT_ID`, `KRATOS_ADMIN_CLIENT_SECRET`, `KRATOS_ADMIN_AUDIENCE`를 모두 설정한다 |
-| 관리 리스너 | `KRATOS_ADMIN_URL`은 관리 리스너 주소의 `/identity/` (예: `http://10.0.0.5:8081/identity/`). 세 값은 비운다 |
+| 토큰으로 보호하는 관리 경로 | `HIPSTER_TIMER_AUTH_ADMIN_URL`은 공개 주소의 `/identity/`. `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID`, `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET`, `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE`를 모두 설정한다 |
+| 관리 리스너 | `HIPSTER_TIMER_AUTH_ADMIN_URL`은 관리 리스너 주소의 `/identity/` (예: `http://10.0.0.5:8081/identity/`). 세 값은 비운다 |
 
 세 값을 설정하면 backend는 admin 요청마다 `Authorization: Bearer` 토큰을 싣습니다.
 
-- 토큰은 issuer discovery의 `token_endpoint`에서 `client_credentials` grant로 받습니다. `client_id`, `client_secret`, `audience`(`KRATOS_ADMIN_AUDIENCE`)를 요청 본문에 넣습니다(`client_secret_post`).
+- 토큰은 issuer discovery의 `token_endpoint`에서 `client_credentials` grant로 받습니다. `client_id`, `client_secret`, `audience`(`HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE`)를 요청 본문에 넣습니다(`client_secret_post`).
 - 받은 토큰은 `expires_in`이 끝나기 30초 전까지 다시 씁니다.
 - admin API가 `401`로 답하면 토큰을 버립니다. 다음 admin 요청이 새 토큰을 받습니다.
 - 토큰을 받지 못하면 admin 요청을 보내지 않고 그 호출을 실패로 처리합니다. 게스트 생성은 `503`입니다.
@@ -118,7 +118,7 @@ identity를 지우기 전에 그 계정이 앱에 내준 OAuth2 승인(발급한
 | 항목 | 값 |
 |------|----|
 | grant type | `client_credentials` |
-| audience | `KRATOS_ADMIN_AUDIENCE`와 같은 값 |
+| audience | `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE`와 같은 값 |
 | token endpoint auth method | `client_secret_post` |
 
 인증 서버의 `ADMIN_JWT_SUBJECTS`에는 그 클라이언트의 id를, `ADMIN_JWT_AUDIENCE`에는 그 audience를 넣습니다.
@@ -527,11 +527,11 @@ os.environ["OIDC_ENABLED"] = "false"
 
 backend는 discovery와 `jwks_uri`를 제공하는 다른 OIDC Provider의 토큰도 검증합니다. 그 Provider는 모든 토큰에 `schema_id` 클레임(게스트 schema id가 아닌 값)을 넣어야 합니다. 없으면 `401`입니다.
 
-아래 기능은 인증 서버의 Kratos admin API를 씁니다. `KRATOS_ADMIN_URL`이 없으면 동작하지 않습니다.
+아래 기능은 인증 서버의 관리 API를 씁니다. `HIPSTER_TIMER_AUTH_ADMIN_URL`이 없으면 동작하지 않습니다.
 
 | 기능 | admin API 없이 |
 |------|----------------|
-| 회원 탈퇴의 세션 만료·계정 삭제 | backend 데이터만 파기하고, 계정 삭제는 `KRATOS_ADMIN_URL`을 설정할 때까지 남는다 |
+| 회원 탈퇴의 세션 만료·계정 삭제 | backend 데이터만 파기하고, 계정 삭제는 `HIPSTER_TIMER_AUTH_ADMIN_URL`을 설정할 때까지 남는다 |
 | 미인증 가입 정리 | 하지 않는다 |
 | [게스트 계정](guest.ko.md) | `GUEST_ENABLED=true`면 backend가 기동하지 않는다 |
 

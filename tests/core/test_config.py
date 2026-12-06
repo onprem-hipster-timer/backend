@@ -181,7 +181,7 @@ class TestGuestSettings:
     """게스트 기능 플래그와 기동 검증"""
 
     REQUIRED = {
-        "KRATOS_ADMIN_URL": "http://127.0.0.1:4434",
+        "HIPSTER_TIMER_AUTH_ADMIN_URL": "http://127.0.0.1:4434",
         "KRATOS_HOOK_JWT_AUDIENCE": "kratos-hooks",
         "KRATOS_HOOK_JWT_SUBJECTS": "hook-client",
         "TURNSTILE_SECRET_KEY": "turnstile-secret",
@@ -199,7 +199,7 @@ class TestGuestSettings:
         assert Settings(GUEST_ENABLED=False, TURNSTILE_SECRET_KEY="").GUEST_ENABLED is False
 
     def test_off_needs_no_kratos_settings(self):
-        assert Settings(GUEST_ENABLED=False, KRATOS_ADMIN_URL="").GUEST_ENABLED is False
+        assert Settings(GUEST_ENABLED=False, HIPSTER_TIMER_AUTH_ADMIN_URL="").GUEST_ENABLED is False
 
     def test_on_with_all_settings(self):
         assert Settings(GUEST_ENABLED=True, **self.REQUIRED).GUEST_ENABLED is True
@@ -207,7 +207,7 @@ class TestGuestSettings:
     @pytest.mark.parametrize(
         "name",
         [
-            "KRATOS_ADMIN_URL",
+            "HIPSTER_TIMER_AUTH_ADMIN_URL",
             "KRATOS_HOOK_JWT_AUDIENCE",
             "KRATOS_HOOK_JWT_SUBJECTS",
             "KRATOS_GUEST_SCHEMA_ID",
@@ -246,44 +246,90 @@ class TestGuestSettings:
         assert not hasattr(settings, "KRATOS_HOOK_API_KEY")
 
 
-class TestKratosAdminClientSettings:
-    """Kratos admin API 호출 토큰 설정의 기동 검증"""
+class TestAuthAdminSettingNames:
+    """인증 서버 관리 API 설정은 HIPSTER_TIMER_AUTH_ADMIN_* 이름으로만 읽는다"""
 
-    VALUES = {
+    OLD = {
+        "KRATOS_ADMIN_URL": "https://auth.example.com/identity/",
         "KRATOS_ADMIN_CLIENT_ID": "backend-admin",
         "KRATOS_ADMIN_CLIENT_SECRET": "client-secret",
         "KRATOS_ADMIN_AUDIENCE": "kratos-admin",
+    }
+
+    def test_환경_변수에_예전_이름만_있으면_관리_API_설정은_비어_있다(self, monkeypatch):
+        for name, value in self.OLD.items():
+            monkeypatch.setenv(name, value)
+
+        settings = Settings(OIDC_ISSUER_URL="")
+
+        assert settings.HIPSTER_TIMER_AUTH_ADMIN_URL == ""
+        assert settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID == ""
+        assert settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET == ""
+        assert settings.HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE == ""
+        assert not any(hasattr(settings, name) for name in self.OLD)
+
+    def test_새_이름의_환경_변수는_읽는다(self, monkeypatch):
+        monkeypatch.setenv("HIPSTER_TIMER_AUTH_ADMIN_URL", "https://auth.example.com/identity/")
+
+        assert Settings().HIPSTER_TIMER_AUTH_ADMIN_URL == "https://auth.example.com/identity/"
+
+    @pytest.mark.parametrize("name", list(OLD))
+    def test_env_파일에_예전_이름이_남아_있으면_기동하지_않는다(self, tmp_path, name):
+        env_file = tmp_path / ".env"
+        env_file.write_text(f"{name}={self.OLD[name]}\n")
+
+        with pytest.raises(ValidationError, match=name):
+            Settings(_env_file=env_file)
+
+
+class TestKratosAdminClientSettings:
+    """인증 서버 관리 API 호출 토큰 설정의 기동 검증"""
+
+    VALUES = {
+        "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID": "backend-admin",
+        "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET": "client-secret",
+        "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE": "kratos-admin",
         "OIDC_ISSUER_URL": "https://auth.example.com/",
     }
 
     def test_셋_모두_비어_있으면_기동한다(self):
         settings = Settings(OIDC_ISSUER_URL="")
-        assert (settings.KRATOS_ADMIN_CLIENT_ID, settings.KRATOS_ADMIN_CLIENT_SECRET, settings.KRATOS_ADMIN_AUDIENCE) == (
-            "", "", ""
-        )
+        assert (
+            settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID,
+            settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET,
+            settings.HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE,
+        ) == ("", "", "")
 
     @pytest.mark.parametrize("guest_enabled", [False, True])
     def test_셋과_OIDC_ISSUER_URL이_모두_있으면_기동한다(self, guest_enabled):
         guest = TestGuestSettings.REQUIRED if guest_enabled else {}
         settings = Settings(GUEST_ENABLED=guest_enabled, **{**guest, **self.VALUES})
-        assert settings.KRATOS_ADMIN_CLIENT_ID == "backend-admin"
+        assert settings.HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID == "backend-admin"
 
     @pytest.mark.parametrize(
         "name",
-        ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE", "OIDC_ISSUER_URL"],
+        [
+            "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID",
+            "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET",
+            "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE",
+            "OIDC_ISSUER_URL",
+        ],
     )
     def test_하나라도_빠지면_기동하지_않는다(self, name):
         with pytest.raises(ValidationError, match=name):
             Settings(**{**self.VALUES, name: ""})
 
-    @pytest.mark.parametrize("name", ["KRATOS_ADMIN_CLIENT_ID", "KRATOS_ADMIN_CLIENT_SECRET", "KRATOS_ADMIN_AUDIENCE"])
+    @pytest.mark.parametrize(
+        "name",
+        ["HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID", "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET", "HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE"],
+    )
     def test_하나만_설정해도_나머지를_요구한다(self, name):
-        with pytest.raises(ValidationError, match="KRATOS_ADMIN_"):
+        with pytest.raises(ValidationError, match="HIPSTER_TIMER_AUTH_ADMIN_"):
             Settings(OIDC_ISSUER_URL="", **{name: self.VALUES[name]})
 
     def test_게스트를_꺼도_검증한다(self):
-        with pytest.raises(ValidationError, match="KRATOS_ADMIN_CLIENT_SECRET"):
-            Settings(GUEST_ENABLED=False, **{**self.VALUES, "KRATOS_ADMIN_CLIENT_SECRET": ""})
+        with pytest.raises(ValidationError, match="HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET"):
+            Settings(GUEST_ENABLED=False, **{**self.VALUES, "HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET": ""})
 
 
 class TestOidcJwtAlgorithmSettings:
