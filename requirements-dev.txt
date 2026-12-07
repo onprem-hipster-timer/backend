@@ -19,6 +19,7 @@ annotated-types==0.7.0
 anyio==4.12.1
     # via
     #   -r requirements.txt
+    #   fastapi
     #   httpx
     #   httpx2
     #   mcp
@@ -42,7 +43,7 @@ bracex==2.6
     # via wcmatch
 build==1.4.0
     # via pip-tools
-cachetools==7.2.8
+cachetools==7.3.3
     # via -r requirements.txt
 certifi==2026.1.4
     # via
@@ -64,7 +65,7 @@ click==8.3.1
     #   uvicorn
 colorama==0.4.6
     # via mkdocs-material
-coverage[toml]==7.17.0
+coverage[toml]==7.17.5
     # via
     #   -r requirements-dev.in
     #   pytest-cov
@@ -77,7 +78,7 @@ cryptography==50.0.2
     #   -r requirements.txt
     #   joserfc
     #   pyjwt
-fastapi==0.162.0
+fastapi==0.165.0
     # via -r requirements.txt
 ghp-import==2.1.0
     # via mkdocs
@@ -127,7 +128,7 @@ jinja2==3.1.6
     #   -r requirements.txt
     #   mkdocs
     #   mkdocs-material
-joserfc==1.7.7
+joserfc==1.8.0
     # via -r requirements.txt
 jsonschema==4.26.0
     # via
@@ -170,9 +171,9 @@ mkdocs==1.6.1
     #   mkdocs-static-i18n
 mkdocs-get-deps==0.2.0
     # via mkdocs
-mkdocs-include-markdown-plugin==7.3.1
+mkdocs-include-markdown-plugin==7.3.2
     # via -r requirements-dev.in
-mkdocs-material==9.8.0
+mkdocs-material==9.8.2
     # via
     #   -r requirements-dev.in
     #   mkdocs-static-i18n
@@ -199,7 +200,7 @@ paginate==0.5.7
     # via mkdocs-material
 pathspec==1.0.4
     # via mkdocs
-pip-tools==7.6.2
+pip-tools==7.7.0
     # via -r requirements-dev.in
 platformdirs==4.5.1
     # via mkdocs-get-deps
@@ -207,9 +208,9 @@ pluggy==1.6.0
     # via
     #   pytest
     #   pytest-cov
-psycopg[binary]==3.3.8
+psycopg[binary]==3.3.9
     # via -r requirements.txt
-psycopg-binary==3.3.8
+psycopg-binary==3.3.9
     # via
     #   -r requirements.txt
     #   psycopg
@@ -217,7 +218,7 @@ pycparser==3.0
     # via
     #   -r requirements.txt
     #   cffi
-pydantic==2.14.2
+pydantic==2.14.4
     # via
     #   -r requirements.txt
     #   fastapi
@@ -225,11 +226,11 @@ pydantic==2.14.2
     #   mcp-types
     #   pydantic-settings
     #   sqlmodel
-pydantic-core==2.50.2
+pydantic-core==2.50.5
     # via
     #   -r requirements.txt
     #   pydantic
-pydantic-settings==2.16.2
+pydantic-settings==2.16.3
     # via -r requirements.txt
 pygments==2.21.0
     # via
@@ -251,7 +252,7 @@ pytest==9.2.0
     #   pytest-asyncio
     #   pytest-cov
     #   pytest-dotenv
-pytest-asyncio==1.4.1.post1
+pytest-asyncio==1.5.0
     # via -r requirements-dev.in
 pytest-cov==7.1.0
     # via -r requirements-dev.in
@@ -268,7 +269,7 @@ python-dotenv==1.2.4
     #   pydantic-settings
     #   pytest-dotenv
     #   uvicorn
-python-multipart==0.0.33
+python-multipart==0.0.34
     # via
     #   -r requirements.txt
     #   mcp
@@ -300,12 +301,12 @@ six==1.17.0
     #   python-dateutil
 soupsieve==2.8.3
     # via beautifulsoup4
-sqlalchemy[asyncio]==2.1.6
+sqlalchemy[asyncio]==2.1.9
     # via
     #   -r requirements.txt
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.48
+sqlmodel==0.0.50
     # via -r requirements.txt
 sse-starlette==3.7.1
     # via
@@ -317,7 +318,7 @@ starlette==1.10.0
     #   fastapi
     #   mcp
     #   sse-starlette
-strawberry-graphql==0.339.1
+strawberry-graphql==0.341.2
     # via -r requirements.txt
 truststore==0.10.5
     # via
