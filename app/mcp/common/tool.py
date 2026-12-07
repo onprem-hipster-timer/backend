@@ -14,10 +14,10 @@ REST 경로의 HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에
 - 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 경로로 만든 OpenAPI 문서의 그 경로에서 가져온다.
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 도구 정의를 만들 때 실패한다
 - inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
-- prepare는 local 인자로 REST에 넘길 인자를 채운다 (예: 종일 일정의 시각, app/mcp/schedule/service.py).
-  prepare의 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
-  optional에 적은 본문 속성은 inputSchema에서 필수가 아니다 (prepare가 채운다)
-- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자가 틀리거나 prepare가 거절하면 REST 요청 없이 오류다.
+- body_input(BodyInput, app/mcp/common/dto.py)은 본문 인자 중 MCP가 해석하는 부분이다 (예: 종일 일정의 all_day).
+  그 DTO로 본문을 검증하고, MCP 전용 필드를 빼고, fill()이 돌려준 필드를 채워 REST에 넘긴다.
+  검증 오류는 본문 인자 이름 아래 위치의 422, 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
+- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자나 body_input이 틀리면 REST 요청 없이 오류다.
   그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
 - REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
 
@@ -43,7 +43,7 @@ from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
 from app.core.base_model import CustomModel
 from app.core.error_handlers import DomainException
-from app.mcp.common.dto import closed, input_schema, openapi_schema, unknown_keys
+from app.mcp.common.dto import BodyInput, closed, input_schema, openapi_schema, unknown_keys
 
 
 # ============ 정의 ============
@@ -61,7 +61,7 @@ class McpTool(CustomModel):
     body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 가져온다.
     path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
     local은 REST 요청에 넣지 않는 인자의 모델이다. result는 REST의 응답과 local 인자로 도구의 결과를 만든다.
-    prepare는 인자와 local 인자로 REST에 넘길 인자를 만들고, optional은 inputSchema에서 필수를 푸는 본문 속성이다
+    body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput)
     """
     model_config = ConfigDict(frozen=True)
 
@@ -73,8 +73,7 @@ class McpTool(CustomModel):
     body: str | None = None
     local: type[BaseModel] | None = None
     result: Callable[[Any, Any], Any] = _same
-    prepare: Callable[[dict[str, Any], Any], dict[str, Any]] | None = None
-    optional: tuple[str, ...] = ()
+    body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False
 
@@ -135,7 +134,13 @@ class McpTool(CustomModel):
             if name == self.body:
                 closed(schema["properties"][name])
                 body_schema = schema["properties"][name]
-                body_required = [field for field in body_schema.get("required", []) if field not in self.optional]
+                if self.body_input:
+                    added = input_schema(self.body_input)["properties"]
+                    body_schema["properties"].update(
+                        {field: closed(added[field]) for field in self.body_input.MCP_FIELDS}
+                    )
+                fills = self.body_input.FILLS if self.body_input else ()
+                body_required = [field for field in body_schema.get("required", []) if field not in fills]
                 if body_required:
                     body_schema["required"] = body_required
                 else:
@@ -277,11 +282,20 @@ async def call_tool(
             page = local.model_validate({k: arguments[k] for k in local.model_fields if k in arguments})
         except ValidationError as e:
             return _error(422, json.loads(e.json(include_url=False)))
-    if entry.tool.prepare:
+    body_input, body_name = entry.tool.body_input, entry.tool.body
+    if body_input and isinstance(arguments.get(body_name), dict):
+        body, timezone = arguments[body_name], arguments.get("timezone")
         try:
-            arguments = entry.tool.prepare(arguments, page)
+            parsed = body_input.model_validate(body, context={"timezone": timezone})
+            filled = parsed.fill(timezone)
+        except ValidationError as e:
+            return _error(422, [
+                {**error, "loc": [body_name, *error["loc"]]} for error in json.loads(e.json(include_url=False))
+            ])
         except DomainException as e:
             return _error(e.status_code, e.detail)
+        rest_body = {key: value for key, value in body.items() if key not in body_input.MCP_FIELDS}
+        arguments = {**arguments, body_name: {**rest_body, **filled}}
 
     status_code, content = await _send(connection, user, entry, arguments)
     try:

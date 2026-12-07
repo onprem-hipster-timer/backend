@@ -144,8 +144,8 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 |------|------|
 | `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset` |
 | `get_schedule` | **`schedule_id`**, `instance_start`, `timezone` |
-| `create_schedule` | **`schedule`**, `all_day`, `timezone` |
-| `update_schedule` | **`schedule_id`**, **`changes`**, `all_day`, `instance_start`, `timezone` |
+| `create_schedule` | **`schedule`**, `timezone` |
+| `update_schedule` | **`schedule_id`**, **`changes`**, `instance_start`, `timezone` |
 | `delete_schedule` | **`schedule_id`**, `instance_start`, `source_todo_policy`, `linked_timer_policy` |
 | `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `timezone`, `limit`, `offset` |
 | `get_todo` | **`todo_id`**, `timezone` |
@@ -163,14 +163,14 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 ### 종일 일정
 
-`create_schedule`과 `update_schedule`은 `all_day` 인자(`start_date`, `end_date`)를 받습니다. 주면 `start_date`의 00:00부터 `end_date`의 23:59까지를 `timezone` 인자의 시각으로 채웁니다. 앱이 종일 일정으로 보여 주는 시각과 같습니다.
+`create_schedule`의 `schedule`과 `update_schedule`의 `changes`는 `all_day`(`start_date`, `end_date`)를 받습니다. 주면 `start_date`의 00:00부터 `end_date`의 23:59까지를 `timezone` 인자의 시각으로 채웁니다. 앱이 종일 일정으로 보여 주는 시각과 같습니다.
 
 `end_date`를 빼면 하루짜리 일정입니다.
 
-`all_day`를 주면 `timezone`이 필수이고, `start_time`과 `end_time`은 함께 보낼 수 없습니다. 어기면 `400` 도구 오류로 답합니다. `end_date`가 `start_date`보다 빠르면 `422`입니다.
+`all_day`를 주면 `timezone`이 필수이고, `start_time`과 `end_time`은 함께 보낼 수 없습니다. 어기거나 `end_date`가 `start_date`보다 빠르면 `422`, `timezone`이 틀리면 REST와 같은 `400` 도구 오류로 답합니다.
 
 ```json
-{"schedule": {"title": "크리스마스"}, "all_day": {"start_date": "2026-12-25"}, "timezone": "Asia/Seoul"}
+{"schedule": {"title": "크리스마스", "all_day": {"start_date": "2026-12-25"}}, "timezone": "Asia/Seoul"}
 ```
 
 ### 목록 도구의 결과

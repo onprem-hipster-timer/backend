@@ -151,42 +151,6 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "all_day": {
-          "anyOf": [
-            {
-              "properties": {
-                "start_date": {
-                  "description": "First day (YYYY-MM-DD).",
-                  "format": "date",
-                  "type": "string"
-                },
-                "end_date": {
-                  "anyOf": [
-                    {
-                      "format": "date",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "default": null,
-                  "description": "Last day (YYYY-MM-DD). The start date when omitted."
-                }
-              },
-              "required": [
-                "start_date"
-              ],
-              "type": "object",
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
-        },
         "timezone": {
           "anyOf": [
             {
@@ -295,6 +259,42 @@
                   "type": "null"
                 }
               ]
+            },
+            "all_day": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "start_date": {
+                      "description": "First day (YYYY-MM-DD).",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "end_date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last day (YYYY-MM-DD). The start date when omitted."
+                    }
+                  },
+                  "required": [
+                    "start_date"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
             }
           },
           "type": "object",
@@ -305,10 +305,10 @@
           "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. start_time and end_time are required unless all_day is given. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
         }
       },
-      "additionalProperties": false,
       "required": [
         "schedule"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "create_schedule",
     "title": "Create a schedule"
@@ -325,42 +325,6 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "all_day": {
-          "anyOf": [
-            {
-              "properties": {
-                "start_date": {
-                  "description": "First day (YYYY-MM-DD).",
-                  "format": "date",
-                  "type": "string"
-                },
-                "end_date": {
-                  "anyOf": [
-                    {
-                      "format": "date",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "default": null,
-                  "description": "Last day (YYYY-MM-DD). The start date when omitted."
-                }
-              },
-              "required": [
-                "start_date"
-              ],
-              "type": "object",
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
-        },
         "timezone": {
           "anyOf": [
             {
@@ -488,6 +452,42 @@
                 "clear_deadline",
                 "keep_deadline"
               ]
+            },
+            "all_day": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "start_date": {
+                      "description": "First day (YYYY-MM-DD).",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "end_date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last day (YYYY-MM-DD). The start date when omitted."
+                    }
+                  },
+                  "required": [
+                    "start_date"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
             }
           },
           "type": "object",
@@ -495,11 +495,11 @@
           "description": "Only the fields to change. null clears a field."
         }
       },
-      "additionalProperties": false,
       "required": [
         "schedule_id",
         "changes"
-      ]
+      ],
+      "additionalProperties": false
     },
     "name": "update_schedule",
     "title": "Update a schedule"

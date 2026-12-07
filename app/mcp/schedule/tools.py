@@ -10,8 +10,7 @@ from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
-from app.mcp.schedule.dto import AllDayArgs
-from app.mcp.schedule.service import fill_all_day_times
+from app.mcp.schedule.dto import AllDayInput
 
 _INSTANCE_START_DESCRIPTION = (
     "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
@@ -63,9 +62,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         },
         route=schedules.create_schedule,
         body="schedule",
-        local=AllDayArgs,
-        prepare=lambda arguments, args: fill_all_day_times(arguments, "schedule", args),
-        optional=("start_time", "end_time"),
+        body_input=AllDayInput,
     ),
     McpTool(
         name="update_schedule",
@@ -82,8 +79,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         },
         route=schedules.update_schedule,
         body="changes",
-        local=AllDayArgs,
-        prepare=lambda arguments, args: fill_all_day_times(arguments, "changes", args),
+        body_input=AllDayInput,
         destructive=True,
         idempotent=True,
     ),

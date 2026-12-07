@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **All-day schedules in MCP tools**: `create_schedule` and `update_schedule` take `all_day` (`start_date`, optional `end_date`, `YYYY-MM-DD`) and fill `start_time` with 00:00 of `start_date` and `end_time` with 23:59 of `end_date` (`start_date` when omitted) in the `timezone` argument. With `all_day`, `timezone` is required and `start_time`/`end_time` must not be given (400 tool error; an invalid `timezone` gives the REST route's 400), and `end_date` before `start_date` is a 422 tool error; in these cases the REST route is not called. `create_schedule` no longer lists `start_time` and `end_time` as required in its `inputSchema`; without `all_day` the REST route still requires them. Docs: `docs/guides/mcp.ko.md`.
+- **All-day schedules in MCP tools**: the `schedule` body of `create_schedule` and the `changes` body of `update_schedule` take `all_day` (`start_date`, optional `end_date`, `YYYY-MM-DD`), which fills `start_time` with 00:00 of `start_date` and `end_time` with 23:59 of `end_date` (`start_date` when omitted) in the `timezone` argument; `all_day` is not sent to the REST route. With `all_day`, `timezone` is required and `start_time`/`end_time` must not be given, and `end_date` must not be before `start_date` (422 tool error); an invalid `timezone` gives the REST route's 400. In these cases the REST route is not called. `create_schedule` no longer lists `start_time` and `end_time` as required in its `inputSchema`; without `all_day` the REST route still requires them. Docs: `docs/guides/mcp.ko.md`.
 
 ---
 

@@ -86,9 +86,8 @@ sequenceDiagram
 | `arguments` | 인자 이름과 설명. 설명이 없는 인자는 `None` |
 | `route` | 부르는 REST 경로의 함수 (`app/api/v1`) |
 | `body` | 요청 본문이 되는 인자의 이름 |
-| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`, `AllDayArgs`) |
-| `prepare` | 인자와 `local` 인자로 REST에 넘길 인자를 채우는 함수. 도메인 예외는 REST처럼 그 `status_code`와 `detail`의 도구 오류 |
-| `optional` | `inputSchema`에서 필수를 푸는 본문 필드. `prepare`가 채우는 필드 |
+| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
+| `body_input` | 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO (`BodyInput`) |
 | `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 응답 그대로 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 
@@ -167,6 +166,19 @@ TAG_TOOLS: tuple[McpTool, ...] = (
 - 여러 도구가 함께 쓰는 설명은 상수 하나로 둡니다.
 
 REST 경로에 적은 매개변수 설명은 도구에 나가지 않습니다. 본문 DTO의 필드 설명은 그대로 나갑니다.
+
+### 본문을 채우는 도구
+
+REST에 없는 입력을 받아 REST 본문의 필드를 채우려면 `BodyInput`(`app/mcp/common/dto.py`)을 상속한 DTO를 `body_input`에 적습니다. 예는 일정의 `all_day`(`app/mcp/schedule/dto.py`)입니다.
+
+| 자리 | 하는 일 |
+|------|---------|
+| DTO의 필드와 검증기 | MCP가 해석하는 입력과 그 검증. 본문 전체로 검증하고, 검증 context의 `timezone`은 도구의 `timezone` 인자 |
+| `MCP_FIELDS` | REST에 없는 필드. `inputSchema`의 본문에 더하고, REST 본문에서는 뺀다 |
+| `FILLS` | `fill()`이 채울 수 있는 필드. `inputSchema`에서 필수가 아니다 |
+| `fill()` | REST 본문에 채울 필드. 계산은 그 도메인의 `service.py`에 둔다 |
+
+DTO의 검증 오류는 본문 인자 이름 아래 위치의 `422`이고, 도메인 예외는 REST처럼 그 `status_code`와 `detail`의 도구 오류입니다. 그 밖의 필드는 그대로 REST 경로가 검증합니다.
 
 ### 목록 도구
 
