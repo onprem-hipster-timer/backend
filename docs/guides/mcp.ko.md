@@ -167,7 +167,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 `end_date`를 빼면 하루짜리 일정입니다.
 
-`all_day`를 주면 `timezone`이 필수이고, `start_time`과 `end_time`은 함께 보낼 수 없습니다. 어기면 `422` 도구 오류로 답합니다.
+`all_day`를 주면 `timezone`이 필수이고, `start_time`과 `end_time`은 함께 보낼 수 없습니다. 어기면 `400` 도구 오류로 답합니다. `end_date`가 `start_date`보다 빠르면 `422`입니다.
 
 ```json
 {"schedule": {"title": "크리스마스"}, "all_day": {"start_date": "2026-12-25"}, "timezone": "Asia/Seoul"}

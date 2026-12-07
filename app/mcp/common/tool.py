@@ -15,8 +15,9 @@ REST 경로의 HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 도구 정의를 만들 때 실패한다
 - inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
 - prepare는 local 인자로 REST에 넘길 인자를 채운다 (예: 종일 일정의 시각, app/mcp/schedule/service.py).
+  prepare의 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
   optional에 적은 본문 속성은 inputSchema에서 필수가 아니다 (prepare가 채운다)
-- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자가 틀리거나 prepare가 거절하면 REST 요청 없이 422 오류다.
+- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자가 틀리거나 prepare가 거절하면 REST 요청 없이 오류다.
   그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
 - REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
 
@@ -41,17 +42,11 @@ from starlette.types import Receive, Scope, Send
 from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
 from app.core.base_model import CustomModel
+from app.core.error_handlers import DomainException
 from app.mcp.common.dto import closed, input_schema, openapi_schema, unknown_keys
 
 
 # ============ 정의 ============
-
-class ArgumentError(ValueError):
-    """prepare가 인자를 거절한다. errors는 REST의 422 오류와 같은 모양의 목록이다"""
-
-    def __init__(self, errors: list[dict]):
-        super().__init__(errors)
-        self.errors = errors
 
 
 def _same(data: Any, page: BaseModel | None) -> Any:
@@ -285,8 +280,8 @@ async def call_tool(
     if entry.tool.prepare:
         try:
             arguments = entry.tool.prepare(arguments, page)
-        except ArgumentError as e:
-            return _error(422, e.errors)
+        except DomainException as e:
+            return _error(e.status_code, e.detail)
 
     status_code, content = await _send(connection, user, entry, arguments)
     try:

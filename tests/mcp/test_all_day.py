@@ -1,9 +1,9 @@
 """MCP 일정 도구의 종일 일정 (app/mcp/schedule/service.py)
 
 - all_day의 날짜로 시작은 그날 00:00, 종료는 마지막 날 23:59를 timezone 인자의 시각으로 채운다
-- timezone이 없거나 틀렸거나, 시각을 함께 주었거나, 종료일이 시작일보다 빠르면 일정을 만들거나 바꾸지 않고 422다
+- timezone이 없거나 틀렸거나 시각을 함께 주면 400, 종료일이 시작일보다 빠르면 422다. 일정을 만들거나 바꾸지 않는다
 """
-from tests.mcp.test_tools import RANGE, START, END
+from tests.mcp.test_tools import END, RANGE, START, rest  # noqa: F401 (rest는 픽스처)
 
 
 def _all_day(mcp, all_day: dict, timezone: str | None = "Asia/Seoul", **fields) -> dict:
@@ -76,18 +76,18 @@ def test_all_day_없이_바꾸면_시각을_건드리지_않는다(mcp):
 
 def test_시간대가_없으면_만들지_않는다(mcp):
     error = mcp.error("create_schedule", {"schedule": {"title": "휴가"}, "all_day": {"start_date": "2026-12-25"}})
-    assert error["status_code"] == 422
-    assert error["detail"][0]["loc"] == ["timezone"]
+    assert error == {"status_code": 400, "detail": "timezone is required with all_day"}
     assert mcp.ok("list_schedules", {"start_date": "2026-12-01T00:00:00Z", "end_date": "2027-01-01T00:00:00Z"})[
         "items"] == []
 
 
-def test_틀린_시간대는_422다(mcp):
+def test_틀린_시간대는_REST의_시간대_오류와_같다(mcp, rest):
     error = mcp.error("create_schedule", {
         "schedule": {"title": "휴가"}, "all_day": {"start_date": "2026-12-25"}, "timezone": "Mars/Olympus",
     })
-    assert error["status_code"] == 422
-    assert error["detail"][0]["loc"] == ["timezone"]
+    r = rest.post("/v1/schedules", {"title": "휴가", "start_time": START, "end_time": END}, timezone="Mars/Olympus")
+    assert error == {"status_code": r.status_code, "detail": r.json()["message"]}
+    assert error["status_code"] == 400
 
 
 def test_시각을_함께_주면_만들지_않는다(mcp):
@@ -95,8 +95,7 @@ def test_시각을_함께_주면_만들지_않는다(mcp):
         "schedule": {"title": "휴가", "start_time": START}, "all_day": {"start_date": "2026-12-25"},
         "timezone": "Asia/Seoul",
     })
-    assert error["status_code"] == 422
-    assert error["detail"][0]["loc"] == ["schedule", "start_time"]
+    assert error == {"status_code": 400, "detail": "Give either all_day or start_time and end_time"}
 
 
 def test_바꿀_때도_시각을_함께_주면_바꾸지_않는다(mcp):
@@ -105,7 +104,7 @@ def test_바꿀_때도_시각을_함께_주면_바꾸지_않는다(mcp):
         "schedule_id": created["id"], "changes": {"end_time": END}, "all_day": {"start_date": "2024-01-01"},
         "timezone": "Asia/Seoul",
     })
-    assert error["detail"][0]["loc"] == ["changes", "end_time"]
+    assert error == {"status_code": 400, "detail": "Give either all_day or start_time and end_time"}
     assert mcp.ok("get_schedule", {"schedule_id": created["id"]})["start_time"] == "2024-01-01T10:00:00+0000"
 
 

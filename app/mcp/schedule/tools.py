@@ -10,7 +10,8 @@ from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
-from app.mcp.schedule.service import AllDayArgs, fill_all_day_times
+from app.mcp.schedule.dto import AllDayArgs
+from app.mcp.schedule.service import fill_all_day_times
 
 _INSTANCE_START_DESCRIPTION = (
     "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
