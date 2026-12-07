@@ -10,6 +10,7 @@ from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
+from app.mcp.schedule.service import AllDayArgs, fill_all_day_times
 
 _INSTANCE_START_DESCRIPTION = (
     "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
@@ -55,11 +56,15 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "timezone": TIMEZONE_DESCRIPTION,
             "schedule": (
                 "The new schedule. Times are ISO 8601; a time without an offset is UTC. "
+                "start_time and end_time are required unless all_day is given. "
                 "recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
             ),
         },
         route=schedules.create_schedule,
         body="schedule",
+        local=AllDayArgs,
+        prepare=lambda arguments, args: fill_all_day_times(arguments, "schedule", args),
+        optional=("start_time", "end_time"),
     ),
     McpTool(
         name="update_schedule",
@@ -76,6 +81,8 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         },
         route=schedules.update_schedule,
         body="changes",
+        local=AllDayArgs,
+        prepare=lambda arguments, args: fill_all_day_times(arguments, "changes", args),
         destructive=True,
         idempotent=True,
     ),

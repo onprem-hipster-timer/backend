@@ -86,7 +86,9 @@ sequenceDiagram
 | `arguments` | 인자 이름과 설명. 설명이 없는 인자는 `None` |
 | `route` | 부르는 REST 경로의 함수 (`app/api/v1`) |
 | `body` | 요청 본문이 되는 인자의 이름 |
-| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
+| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`, `AllDayArgs`) |
+| `prepare` | 인자와 `local` 인자로 REST에 넘길 인자를 채우는 함수. 거절하면 `ArgumentError`(422) |
+| `optional` | `inputSchema`에서 필수를 푸는 본문 필드. `prepare`가 채우는 필드 |
 | `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 응답 그대로 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 
