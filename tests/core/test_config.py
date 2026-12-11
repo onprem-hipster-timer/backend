@@ -363,18 +363,21 @@ class TestOidcJwtAlgorithmSettings:
 class TestMcpSettings:
     """MCP 토큰 설정의 기동 검증"""
 
-    def test_기본값은_MCP를_끄고_scope_이름은_mcp_read와_mcp_write다(self):
+    def test_기본값은_MCP를_끄고_scope_이름은_mcp_read와_mcp_write와_mcp_visibility다(self):
         settings = Settings()
-        assert (settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == ("", "mcp:read", "mcp:write")
+        assert (
+            settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE,
+        ) == ("", "mcp:read", "mcp:write", "mcp:visibility")
 
     def test_환경_변수로_설정한다(self, monkeypatch):
         monkeypatch.setenv("MCP_RESOURCE", "https://mcp.example.com")
         monkeypatch.setenv("MCP_READ_SCOPE", "calendar.read")
         monkeypatch.setenv("MCP_WRITE_SCOPE", "calendar.write")
+        monkeypatch.setenv("MCP_VISIBILITY_SCOPE", "calendar.share")
         settings = Settings()
-        assert (settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE) == (
-            "https://mcp.example.com", "calendar.read", "calendar.write"
-        )
+        assert (
+            settings.MCP_RESOURCE, settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE,
+        ) == ("https://mcp.example.com", "calendar.read", "calendar.write", "calendar.share")
 
     @pytest.mark.parametrize("name", ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE"])
     def test_MCP_resource가_다른_audience_설정과_같으면_기동하지_않는다(self, name):
@@ -384,15 +387,21 @@ class TestMcpSettings:
     def test_MCP를_끄면_비어_있는_다른_aud와_겹치지_않는다(self):
         assert Settings(MCP_RESOURCE="", OIDC_AUDIENCE="").MCP_RESOURCE == ""
 
-    @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE"])
+    @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE"])
     @pytest.mark.parametrize("value", ["", "mcp read", 'mcp"read', "mcp\\read", "mcp:읽기", "mcp\tread"])
     def test_scope_문법에_맞지_않는_scope_이름은_기동하지_않는다(self, name, value):
         with pytest.raises(ValidationError, match=name):
             Settings(**{name: value})
 
-    def test_읽기와_쓰기_scope_이름이_같으면_기동하지_않는다(self):
+    @pytest.mark.parametrize(
+        "names",
+        [("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"), ("MCP_READ_SCOPE", "MCP_VISIBILITY_SCOPE"),
+         ("MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")],
+        ids=["읽기_쓰기", "읽기_공개_범위", "쓰기_공개_범위"],
+    )
+    def test_scope_이름_둘이_같으면_기동하지_않는다(self, names):
         with pytest.raises(ValidationError, match="달라야"):
-            Settings(MCP_READ_SCOPE="mcp", MCP_WRITE_SCOPE="mcp")
+            Settings(**{name: "mcp" for name in names})
 
     @pytest.mark.parametrize(
         "value",

@@ -36,7 +36,7 @@ flowchart LR
 - `route`의 함수는 앱에 한 번, 메서드 하나로 붙어 있어야 합니다.
 - REST 경로의 경로·쿼리 매개변수와 본문은 빠짐없이 `arguments`에 있어야 합니다.
 - `arguments`에는 REST 경로에 없는 이름이 있으면 안 됩니다.
-- 경로 매개변수는 UUID여야 합니다.
+- 경로 매개변수는 UUID이거나 문자열 enum이어야 합니다.
 
 ## 3. 도구 호출의 처리 순서
 
@@ -63,15 +63,15 @@ sequenceDiagram
 ```
 
 - `McpEndpoint`가 거절한 요청은 HTTP `401`·`403`으로 끝나고 SDK 앱에 가지 않습니다.
-- `call_tool`은 모르는 인자, 경로 인자(UUID), local 인자(`limit`, `offset`, `full`)만 확인합니다. 틀리면 REST 요청 없이 `422` 도구 오류입니다.
+- `call_tool`은 모르는 인자, 경로 인자(UUID 또는 enum의 값 그대로), local 인자(`limit`, `offset`, `full`)만 확인합니다. 틀리면 REST 요청 없이 `422` 도구 오류입니다.
 - 그 밖의 입력 검증은 REST 경로가 합니다. REST의 `422`가 그대로 도구 오류가 됩니다.
 - REST 요청은 `httpx`의 `ASGITransport`로 앱에 넘깁니다. 미들웨어부터 다시 지나가므로 요청 한도, 계정 확인, 세션, 예외 처리는 그 REST 경로의 것입니다.
 - REST 요청의 사용자는 `/mcp`에서 검증한 사용자입니다. 토큰은 넘기지 않습니다.
-- `GET`이 아닌 도구 호출은 쓰기 세션을 받기 전에 쓰기 scope를 한 번 더 확인합니다.
+- `GET`이 아닌 도구 호출은 쓰기 세션을 받기 전에 그 도구의 scope를 한 번 더 확인합니다. `call_tool`이 도구의 scope를 REST 요청의 상태에 넣습니다.
 
 ### 쓰기 도구 호출의 판정
 
-`McpEndpoint`는 쓰기 scope가 없는 토큰의 요청이 쓰기 도구를 부르는지 SDK 앱보다 먼저 봅니다.
+`McpEndpoint`는 읽기·쓰기·공개 범위 scope 중 하나라도 없는 토큰의 요청이 쓰기 도구를 부르는지 SDK 앱보다 먼저 봅니다.
 
 | 요청 | 판정에 쓰는 것 |
 |------|----------------|
@@ -92,6 +92,8 @@ sequenceDiagram
 | `shape` | 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙. 없으면 `compact`만 쓴다 |
 | `extend` | 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙. `full`이어도 쓴다 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
+| `scope` | 쓰기 scope 대신 요구하는 scope의 설정 이름 (예: `"MCP_VISIBILITY_SCOPE"`). 값은 부를 때 설정에서 읽는다 |
+| `path_enums` | enum인 경로 인자가 받는 값을 그 enum 값의 일부로 줄인다 (예: `{"resource_type": ("schedule", "todo", "meeting")}`). `inputSchema`의 `enum`도 이 값이다. 비었거나 그 enum에 없는 값이면 도구 정의를 만들 때 실패한다 |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
 
@@ -123,7 +125,7 @@ flowchart LR
     changes --> body
 ```
 
-REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기·쓰기 scope가 모두 있어야 실행됩니다.
+REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기 scope와 도구의 scope가 모두 있어야 실행됩니다. 도구의 scope는 `scope`에 적은 설정의 값이고, 적지 않으면 쓰기 scope입니다(`BoundTool.scope`).
 
 ## 5. 도구 추가
 
@@ -224,6 +226,7 @@ pytest tests/mcp/ tests/core/test_auth_mcp.py
 | `tests/mcp/test_server.py` | 두 판의 요청, 프로토콜 오류, Origin, 메타데이터, 기능 꺼짐, 도구 목록과 기준 파일의 비교 |
 | `tests/mcp/test_tools.py` | 도구의 결과와 입력 검증이 REST와 같은지 |
 | `tests/mcp/test_results.py` | 도구의 결과 모양 |
+| `tests/mcp/test_visibility.py` | 공개 범위 도구, enum 경로 인자의 확인 |
 | `tests/mcp/test_rest_call.py` | 도구가 부르는 REST 요청의 사용자와 헤더, 경로 인자, REST 오류의 도구 오류 |
 | `tests/mcp/test_permissions.py` | scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류 |
 | `tests/mcp/test_boundary.py` | 헤더와 본문의 적는 방식과 상관없이 같은 판정 |
