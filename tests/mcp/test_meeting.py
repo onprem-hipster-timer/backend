@@ -1,9 +1,12 @@
 """MCP 미팅 도구 (app/mcp/meeting/)
 
-- 도구의 결과는 같은 사용자가 REST로 받는 응답과 같다
+- 도구의 결과는 같은 사용자가 REST로 받는 응답을 도구의 결과 모양으로 줄인 것이다
 - daily는 start_time·end_time을 00:00으로, weekly는 그에 더해 end_date를 start_date + 6일로 채운다
 - 방식이 채우는 필드를 함께 주면 422다. hourly는 채우지 않고, 그 밖의 검증은 REST가 한다
 """
+from app.mcp.common.dto import PageArgs
+from app.mcp.common.page import page
+from app.mcp.common.service import compact
 from tests.mcp.test_tools import rest  # noqa: F401 (픽스처)
 
 BASE = {"title": "팀 회식", "timezone": "Asia/Seoul"}
@@ -84,16 +87,17 @@ def test_날짜별_미팅의_기간_규칙은_REST가_판정한다(mcp, rest):
 def test_만든_미팅을_조회하면_REST의_조회와_같다(mcp, rest):
     created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
     got = mcp.ok("get_meeting", {"meeting_id": created["id"]})
-    assert got == rest.get(f"/v1/meetings/{created['id']}")
-    assert got["owner_id"] == "member-1"
+    expected = rest.get(f"/v1/meetings/{created['id']}")
+    assert expected["owner_id"] == "member-1"
+    assert got == compact(expected)
 
 
 def test_미팅_목록은_REST의_목록과_같다(mcp, rest):
     _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
     _create(mcp, title="주간 회의", mode="weekly", start_date="2026-12-14")
-    page = mcp.ok("list_meetings", {"timezone": "Asia/Seoul"})
-    assert page["items"] == rest.get("/v1/meetings", timezone="Asia/Seoul")
-    assert page["total"] == 2
+    listed = mcp.ok("list_meetings", {"timezone": "Asia/Seoul"})
+    assert listed == page(rest.get("/v1/meetings", timezone="Asia/Seoul"), PageArgs())
+    assert listed["total"] == 2
 
 
 def test_시간별을_날짜별로_바꾸면_시각을_하루_전체로_채운다(mcp):

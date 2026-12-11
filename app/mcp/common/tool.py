@@ -44,13 +44,14 @@ from app.core.auth.model import CurrentUser
 from app.core.base_model import CustomModel
 from app.core.error_handlers import DomainException
 from app.mcp.common.dto import BodyInput, closed, input_schema, openapi_schema, unknown_keys
+from app.mcp.common.service import compact
 
 
 # ============ 정의 ============
 
 
-def _same(data: Any, page: BaseModel | None) -> Any:
-    return data
+def _compact(data: Any, page: BaseModel | None) -> Any:
+    return compact(data)
 
 
 class McpTool(CustomModel):
@@ -60,7 +61,8 @@ class McpTool(CustomModel):
     arguments는 도구가 받는 REST 인자의 이름과 설명(None이면 설명 없음)이고, 이름은 그 경로의 경로·쿼리 인자와
     body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 가져온다.
     path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
-    local은 REST 요청에 넣지 않는 인자의 모델이다. result는 REST의 응답과 local 인자로 도구의 결과를 만든다.
+    local은 REST 요청에 넣지 않는 인자의 모델이다. result는 REST의 응답과 local 인자로 도구의 결과를 만든다
+    (기본은 compact, app/mcp/common/service.py).
     body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput)
     """
     model_config = ConfigDict(frozen=True)
@@ -72,7 +74,7 @@ class McpTool(CustomModel):
     route: Callable[..., Any]
     body: str | None = None
     local: type[BaseModel] | None = None
-    result: Callable[[Any, Any], Any] = _same
+    result: Callable[[Any, Any], Any] = _compact
     body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False

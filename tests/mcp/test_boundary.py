@@ -254,11 +254,12 @@ def test_인자로_다른_주인을_적으면_모르는_인자로_거절하고_�
     assert other.ok("list_todos")["items"] == []
 
 
-def test_바꾸는_인자로_주인을_바꿀_수_없다(mcp, other, todo_id):
+def test_바꾸는_인자로_주인을_바꿀_수_없다(mcp, other, todo_id, db):
     refused = mcp.error("update_todo", {"todo_id": todo_id, "changes": {"title": "새 제목", "owner_id": "member-2"}})
     assert [error["loc"] for error in refused["detail"]] == [["changes", "owner_id"]]
-    kept = mcp.ok("get_todo", {"todo_id": todo_id})
-    assert (kept["owner_id"], kept["title"]) == ("member-1", "지키는 할 일")
+    with Session(db) as session:
+        kept = session.get(Todo, uuid.UUID(todo_id))
+        assert (kept.owner_id, kept.title) == ("member-1", "지키는 할 일")
     assert other.ok("list_todos")["items"] == []
 
 
@@ -266,4 +267,4 @@ def test_다른_사람의_할_일을_부모로_옮길_수_없다(mcp, other, tod
     mine = other.ok("create_todo", {"todo": {"title": "member-2의 할 일"}})
     refused = other.error("update_todo", {"todo_id": mine["id"], "changes": {"parent_id": todo_id}})
     assert refused["status_code"] in (400, 404)
-    assert mcp.ok("get_todo", {"todo_id": todo_id})["parent_id"] is None
+    assert "parent_id" not in mcp.ok("get_todo", {"todo_id": todo_id})

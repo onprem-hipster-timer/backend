@@ -137,7 +137,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
 
-도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답으로 답합니다. 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
+도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
 `GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. 바꾸기·지우기 도구는 `destructiveHint`가 `true`입니다.
 
@@ -205,9 +205,22 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 {"meeting": {"title": "주간 회의", "mode": "weekly", "start_date": "2026-12-14", "timezone": "Asia/Seoul"}}
 ```
 
+### 도구의 결과
+
+도구의 결과는 REST 응답에서 다음을 뺀 것입니다. REST 응답은 그대로입니다.
+
+| 빼는 것 | 도구 |
+|---------|------|
+| 값이 `null`인 키 (안쪽 객체까지) | 모든 도구 |
+| 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared` | 모든 도구 |
+| 할 일에 딸린 일정(`schedules`)의 `id`, `start_time`, `end_time` 밖의 필드 | 할 일 도구 |
+| `created_at` | `list_todos`, `list_schedules` |
+
+다른 사람이 공유한 일정과 할 일에는 `owner_id`와 `is_shared: true`가 있습니다. `visibility_level`은 값이 있으면 남습니다.
+
 ### 목록 도구의 결과
 
-목록 도구는 `limit`(기본 50, 최대 200)과 `offset`으로 나눠 답합니다. 결과의 `next_offset`이 `null`이 아니면 그 값을 `offset`으로 보내 다음 부분을 받습니다.
+목록 도구는 `limit`(기본 50, 최대 200)과 `offset`으로 나눠 답합니다. 결과의 `next_offset`이 `null`이 아니면 그 값을 `offset`으로 보내 다음 부분을 받습니다. 마지막 부분의 `next_offset`은 빠지지 않고 `null`입니다.
 
 ```json
 {"items": [], "total": 0, "next_offset": null}

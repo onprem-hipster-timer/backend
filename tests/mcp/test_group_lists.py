@@ -1,6 +1,6 @@
 """MCP 태그 그룹·할 일 그룹 목록 도구 (app/mcp/tag/tools.py, app/mcp/todo/tools.py)
 
-- 목록은 같은 사용자가 REST로 받는 목록과 같고, limit·offset으로 나눠 준다
+- 목록은 같은 사용자가 REST로 받는 목록을 도구의 결과 모양으로 줄인 것이고, limit·offset으로 나눠 준다
 - 태그 그룹은 그 그룹의 태그를 담는다. 다른 사람의 그룹은 나오지 않는다
 - 받은 태그 id·할 일 그룹 id로 할 일 목록을 거를 수 있다
 - 할 일 그룹 목록 도구는 기본 그룹을 만들지 않는다. REST 목록과 할 일 만들기는 지금처럼 기본 그룹을 만든다
@@ -9,6 +9,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.todo_group import TodoGroup
+
+from app.mcp.common.service import compact
 
 
 @pytest.fixture
@@ -47,7 +49,7 @@ def test_태그_그룹_목록은_태그를_담고_REST의_목록과_같다(mcp, 
     _tag_group(rest, "공부")
 
     page = mcp.ok("list_tag_groups")
-    assert page["items"] == rest.get("/v1/tags/groups")
+    assert page["items"] == compact(rest.get("/v1/tags/groups"))
     assert page["total"] == 2
     assert {tag["name"] for group in page["items"] for tag in group["tags"]} == {"달리기", "수영"}
 
@@ -60,7 +62,7 @@ def test_태그_그룹_목록은_limit만큼_나눠_준다(mcp, rest):
     rest_of = mcp.ok("list_tag_groups", {"limit": 2, "offset": first["next_offset"]})
     assert (first["total"], first["next_offset"], len(first["items"])) == (3, 2, 2)
     assert (len(rest_of["items"]), rest_of["next_offset"]) == (1, None)
-    assert first["items"] + rest_of["items"] == rest.get("/v1/tags/groups")
+    assert first["items"] + rest_of["items"] == compact(rest.get("/v1/tags/groups"))
 
 
 def test_다른_사람의_태그_그룹은_나오지_않는다(mcp, other, rest):
@@ -85,7 +87,7 @@ def test_할_일_그룹_목록은_기본_그룹이_먼저이고_REST의_목록�
     mcp.ok("create_todo", {"todo": {"title": "기본 그룹에 들어갈 일"}})
 
     page = mcp.ok("list_todo_groups")
-    assert page["items"] == rest.get("/v1/todos/groups")
+    assert page["items"] == compact(rest.get("/v1/todos/groups"))
     assert [group["is_default"] for group in page["items"]] == [True, False]
 
 
@@ -112,7 +114,7 @@ def test_그룹이_없는_사용자도_REST_목록에서는_기본_그룹을_받
     mcp.ok("list_todo_groups")
     groups = rest.get("/v1/todos/groups")
     assert [(group["name"], group["is_default"]) for group in groups] == [("기본", True)]
-    assert mcp.ok("list_todo_groups")["items"] == groups
+    assert mcp.ok("list_todo_groups")["items"] == compact(groups)
 
 
 def test_그룹이_없는_사용자가_목록을_받은_뒤_그룹_없이_할_일을_만들면_기본_그룹에_들어간다(mcp, db):

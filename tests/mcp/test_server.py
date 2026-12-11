@@ -7,11 +7,14 @@
 - Origin 헤더 확인, 출처 확인 헤더(ORIGIN_VERIFY_*)를 켠 배포
 """
 import json
+import uuid
 from pathlib import Path
 
 import pytest
+from sqlmodel import Session
 
 from app.mcp.common.dto import PageArgs
+from app.models.todo import Todo
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
     reset_tool_definitions, started,
@@ -294,17 +297,23 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
     assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
 
 
-def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on):
+def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on, db):
     mcp_on("OIDC_ENABLED", False)
     created = Mcp(client, {}).ok("create_todo", {"todo": {"title": "개발"}})
-    assert created["owner_id"] == "test-user-id"
+    assert _owner(db, created["id"]) == "test-user-id"
 
 
-def test_OIDC를_끄면_토큰_없이_mock_사용자로_도구를_부른다(mcp_on, monkeypatch):
+def test_OIDC를_끄면_토큰_없이_mock_사용자로_도구를_부른다(mcp_on, monkeypatch, db):
     mcp_on("OIDC_ENABLED", False)
     with started(monkeypatch) as client:
         created = Mcp(client, {}).ok("create_todo", {"todo": {"title": "개발"}})
-    assert created["owner_id"] == "test-user-id"
+    assert _owner(db, created["id"]) == "test-user-id"
+
+
+def _owner(db, todo_id: str) -> str:
+    """할 일 주인 (도구 결과에는 자기 것의 owner_id가 없다)"""
+    with Session(db) as session:
+        return session.get(Todo, uuid.UUID(todo_id)).owner_id
 
 
 def test_MCP를_끈_채_기동하면_나중에_켜도_404다(mcp_on, monkeypatch, tokens):

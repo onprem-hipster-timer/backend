@@ -8,9 +8,9 @@ MCP 일정 도구 (app/api/v1/schedules.py)
 """
 from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
-from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
 from app.mcp.schedule.dto import AllDayInput
+from app.mcp.schedule.service import schedule_page
 
 _INSTANCE_START_DESCRIPTION = (
     "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
@@ -37,7 +37,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         },
         route=schedules.read_schedules,
         local=PageArgs,
-        result=page,
+        result=schedule_page,
     ),
     McpTool(
         name="get_schedule",

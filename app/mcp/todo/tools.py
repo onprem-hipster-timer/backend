@@ -10,6 +10,7 @@ from app.api.v1 import todos
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
+from app.mcp.todo.service import todo_page, todo_result
 
 TODO_TOOLS: tuple[McpTool, ...] = (
     McpTool(
@@ -40,7 +41,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         },
         route=todos.read_todos,
         local=PageArgs,
-        result=page,
+        result=todo_page,
     ),
     McpTool(
         name="list_todo_groups",
@@ -60,6 +61,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         description="Get one todo with its deadline schedules.",
         arguments={"timezone": TIMEZONE_DESCRIPTION, "todo_id": None},
         route=todos.read_todo,
+        result=todo_result,
     ),
     McpTool(
         name="create_todo",
@@ -74,6 +76,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         },
         route=todos.create_todo,
         body="todo",
+        result=todo_result,
     ),
     McpTool(
         name="update_todo",
@@ -90,6 +93,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         },
         route=todos.update_todo,
         body="changes",
+        result=todo_result,
         destructive=True,
         idempotent=True,
     ),

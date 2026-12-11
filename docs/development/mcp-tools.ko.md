@@ -11,6 +11,7 @@ MCP 서버의 코드 구조와 도구를 더하는 방법입니다. 주소, 인�
 | `app/mcp/common/tool.py` | 도구의 정의(`McpTool`)와 실행(`call_tool`) |
 | `app/mcp/common/dto.py` | OpenAPI 문서의 스키마를 `inputSchema`로 바꾸기, 목록 도구의 인자(`PageArgs`), 함께 쓰는 설명 |
 | `app/mcp/common/page.py` | 목록 도구의 결과 모양 |
+| `app/mcp/common/service.py` | 도구 결과의 공통 모양 (`compact`) |
 | `app/mcp/<도메인>/tools.py` | 도메인의 도구 |
 | `app/core/auth/mcp.py` | MCP 토큰 검증과 scope 확인 |
 
@@ -88,7 +89,7 @@ sequenceDiagram
 | `body` | 요청 본문이 되는 인자의 이름 |
 | `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
 | `body_input` | 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO (`BodyInput`) |
-| `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 응답 그대로 |
+| `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 `compact` |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
@@ -187,6 +188,14 @@ DTO의 검증 오류는 본문 인자 이름 아래 위치의 `422`이고, 도�
 
 REST의 목록 경로는 전체를 한 번에 답합니다. 목록 도구는 `local=PageArgs`, `result=page`로 응답을 `limit`·`offset`으로 나눕니다.
 
+### 결과 모양
+
+`compact`(`app/mcp/common/service.py`)는 값이 `null`인 키와 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다. 기본 `result`와 `page`의 항목에 씁니다.
+
+도메인마다 더 줄일 것은 그 도메인의 `service.py`에 둡니다. 할 일(`app/mcp/todo/service.py`)은 딸린 일정을 `id`, `start_time`, `end_time`으로 줄이고, 할 일과 일정의 목록(`app/mcp/schedule/service.py`)은 `created_at`을 뺍니다.
+
+결과 모양의 테스트는 `tests/mcp/test_results.py`에 있습니다.
+
 ### REST 경로가 바뀔 때
 
 도구가 부르는 REST 경로가 바뀌면 다음에서 실패합니다. 경로나 메서드만 바뀌면 고칠 곳이 없습니다.
@@ -207,6 +216,7 @@ pytest tests/mcp/ tests/core/test_auth_mcp.py
 |------|------|
 | `tests/mcp/test_server.py` | 두 판의 요청, 프로토콜 오류, Origin, 메타데이터, 기능 꺼짐, 도구 목록과 기준 파일의 비교 |
 | `tests/mcp/test_tools.py` | 도구의 결과와 입력 검증이 REST와 같은지 |
+| `tests/mcp/test_results.py` | 도구의 결과 모양 |
 | `tests/mcp/test_rest_call.py` | 도구가 부르는 REST 요청의 사용자와 헤더, 경로 인자, REST 오류의 도구 오류 |
 | `tests/mcp/test_permissions.py` | scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류 |
 | `tests/mcp/test_boundary.py` | 헤더와 본문의 적는 방식과 상관없이 같은 판정 |
