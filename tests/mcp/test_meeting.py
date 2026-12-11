@@ -3,7 +3,13 @@
 - 도구의 결과는 같은 사용자가 REST로 받는 응답을 도구의 결과 모양으로 줄인 것이다
 - daily는 start_time·end_time을 00:00으로, weekly는 그에 더해 end_date를 start_date + 6일로 채운다
 - 방식이 채우는 필드를 함께 주면 422다. hourly는 채우지 않고, 그 밖의 검증은 REST가 한다
+- MCP_APP_URL이 있으면 미팅 결과(목록이면 항목마다)에 url(<MCP_APP_URL>/meetings/<id>)이 있다. full: true여도 있고,
+  비어 있으면 없다. REST 응답과 미팅이 아닌 결과에는 없다
 """
+import json
+
+import pytest
+
 from app.mcp.common.result import compact
 from tests.mcp.test_tools import rest  # noqa: F401 (픽스처)
 
@@ -152,3 +158,88 @@ def test_도구_정의에서_채우는_필드는_필수가_아니다(mcp):
     assert {"title", "start_date", "timezone", "mode"} <= set(required)
     assert tools["get_meeting"]["annotations"]["readOnlyHint"] is True
     assert tools["delete_meeting"]["annotations"]["destructiveHint"] is True
+
+
+# ============ 공유 링크 (url) ============
+
+APP = "https://app.example.com"
+
+
+@pytest.fixture
+def app_url(mcp_on):
+    mcp_on("MCP_APP_URL", APP)
+    return APP
+
+
+def _link(meeting_id: str) -> str:
+    return f"{APP}/meetings/{meeting_id}"
+
+
+def test_앱_주소가_있으면_만들기_조회_바꾸기_목록의_미팅에_공유_링크가_있다(mcp, app_url):
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    other = _create(mcp, title="주간 회의", mode="weekly", start_date="2026-12-14")
+    assert created["url"] == _link(created["id"])
+    assert mcp.ok("get_meeting", {"meeting_id": created["id"]})["url"] == _link(created["id"])
+    changed = mcp.ok("update_meeting", {"meeting_id": created["id"], "changes": {"title": "바뀐 회식"}})
+    assert changed["url"] == _link(created["id"])
+    items = mcp.ok("list_meetings")["items"]
+    assert {item["id"]: item["url"] for item in items} == {
+        created["id"]: _link(created["id"]), other["id"]: _link(other["id"]),
+    }
+
+
+def test_앱_주소가_슬래시로_끝나도_공유_링크에_슬래시가_겹치지_않는다(mcp, mcp_on):
+    mcp_on("MCP_APP_URL", APP + "/")
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    assert created["url"] == _link(created["id"])
+    assert mcp.ok("list_meetings")["items"][0]["url"] == _link(created["id"])
+
+
+def test_앱_주소가_비어_있으면_미팅_결과에_공유_링크가_없다(mcp, mcp_on):
+    mcp_on("MCP_APP_URL", "")
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    changed = mcp.ok("update_meeting", {"meeting_id": created["id"], "changes": {"title": "바뀐 회식"}})
+    results = [
+        created, changed,
+        mcp.ok("get_meeting", {"meeting_id": created["id"]}),
+        mcp.ok("get_meeting", {"meeting_id": created["id"], "full": True}),
+        *mcp.ok("list_meetings")["items"],
+        *mcp.ok("list_meetings", {"full": True})["items"],
+    ]
+    for result in results:
+        assert "url" not in result, result
+
+
+def test_full로_조회해도_공유_링크가_있고_나머지는_REST의_응답_그대로다(mcp, rest, app_url):
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    got = mcp.ok("get_meeting", {"meeting_id": created["id"], "full": True})
+    listed = mcp.ok("list_meetings", {"full": True})["items"]
+    assert got == {**rest.get(f"/v1/meetings/{created['id']}"), "url": _link(created["id"])}
+    assert listed == [{**item, "url": _link(item["id"])} for item in rest.get("/v1/meetings")]
+
+
+def test_앱_주소가_있어도_REST의_미팅_응답에는_공유_링크가_없다(mcp, rest, app_url):
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    assert "url" not in rest.get(f"/v1/meetings/{created['id']}")
+    assert all("url" not in item for item in rest.get("/v1/meetings"))
+
+
+def test_앱_주소가_있어도_미팅을_지운_결과는_그대로다(mcp, app_url):
+    created = _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
+    assert mcp.ok("delete_meeting", {"meeting_id": created["id"]}) == {"ok": True}
+
+
+def test_앱_주소가_있어도_미팅이_아닌_도구의_결과에는_공유_링크가_없다(mcp, app_url):
+    todo = mcp.ok("create_todo", {"todo": {"title": "보고서", "deadline": "2026-12-14T09:00:00Z"}})
+    schedule = mcp.ok("create_schedule", {"schedule": {
+        "title": "회의", "start_time": "2026-12-14T09:00:00Z", "end_time": "2026-12-14T10:00:00Z",
+    }})
+    results = [
+        todo, schedule,
+        mcp.ok("get_todo", {"todo_id": todo["id"]}),
+        mcp.ok("get_schedule", {"schedule_id": schedule["id"], "full": True}),
+        mcp.ok("list_todos"), mcp.ok("list_todos", {"full": True}),
+        mcp.ok("list_schedules", {"start_date": "2026-12-01T00:00:00Z", "end_date": "2027-01-01T00:00:00Z"}),
+        mcp.ok("list_todo_groups"), mcp.ok("list_tag_groups"),
+    ]
+    assert "url" not in json.dumps(results)

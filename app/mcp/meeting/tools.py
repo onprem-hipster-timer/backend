@@ -10,6 +10,7 @@ from app.api.v1 import meetings
 from app.mcp.common.dto import TIMEZONE_DESCRIPTION
 from app.mcp.common.tool import McpTool
 from app.mcp.meeting.dto import MeetingModeInput
+from app.mcp.meeting.service import with_url
 
 _MODE_DESCRIPTION = (
     "mode is how participants answer: hourly picks times between start_time and end_time on each meeting date "
@@ -19,6 +20,8 @@ _MODE_DESCRIPTION = (
     "Dates are YYYY-MM-DD and times HH:MM in the meeting's IANA timezone; end_time 00:00 is the end of the day."
 )
 
+_URL_DESCRIPTION = "The result's url is the meeting's link to share with participants."
+
 MEETING_TOOLS: tuple[McpTool, ...] = (
     McpTool(
         name="list_meetings",
@@ -26,22 +29,25 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         description="List the meetings the user created.",
         arguments={"timezone": TIMEZONE_DESCRIPTION},
         route=meetings.read_meetings,
+        extend=with_url,
     ),
     McpTool(
         name="get_meeting",
         title="Get a meeting",
-        description="Get one meeting the user can see.",
+        description="Get one meeting the user can see. " + _URL_DESCRIPTION,
         arguments={"timezone": TIMEZONE_DESCRIPTION, "meeting_id": None},
         route=meetings.read_meeting,
+        extend=with_url,
     ),
     McpTool(
         name="create_meeting",
         title="Create a meeting",
-        description="Create a meeting to find a time with others. The user becomes its owner.",
+        description="Create a meeting to find a time with others. The user becomes its owner. " + _URL_DESCRIPTION,
         arguments={"timezone": TIMEZONE_DESCRIPTION, "meeting": "The new meeting. " + _MODE_DESCRIPTION},
         route=meetings.create_meeting,
         body="meeting",
         body_input=MeetingModeInput,
+        extend=with_url,
     ),
     McpTool(
         name="update_meeting",
@@ -55,6 +61,7 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         route=meetings.update_meeting,
         body="changes",
         body_input=MeetingModeInput,
+        extend=with_url,
         destructive=True,
         idempotent=True,
     ),

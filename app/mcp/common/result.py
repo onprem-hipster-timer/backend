@@ -4,13 +4,13 @@ MCP 도구의 결과 모양 (output, tool_result, tool_error)
 REST 응답을 도구의 결과로 바꾼다. 결과를 나누고 줄이는 일은 여기 한 곳에서 한다. REST 응답은 바뀌지 않는다
 
 - 목록 도구(PageArgs를 받는 도구)는 REST의 목록을 limit·offset으로 나눈다. 겉(items, total, next_offset)은 늘 같다
-- 결과(목록이면 항목마다)는 도구의 shape(도메인의 규칙)와 compact로 줄인다
+- 결과(목록이면 항목마다)에 도구의 extend(도메인의 규칙)로 더한 뒤, 도구의 shape(도메인의 규칙)와 compact로 줄인다
 - compact는 안쪽 객체까지 값이 null인 키, 늘 빼는 키(DROPPED), is_shared가 false인 객체(사용자 자신의 것)의
   owner_id·is_shared를 뺀다
-- 읽기 도구의 full이 true면 줄이지 않는다. 목록은 나누기만 한다
+- 읽기 도구의 full이 true면 줄이지 않는다. 목록은 나누고, extend로 더하기만 한다
 - 오류는 status_code와 detail이고, 계정 상태 오류에는 사용자에게 전할 hint가 붙는다 (hint.py)
 
-테스트: tests/mcp/test_results.py, tests/mcp/test_account_hints.py
+테스트: tests/mcp/test_results.py, tests/mcp/test_account_hints.py, tests/mcp/test_meeting.py
 """
 import json
 from typing import Any
@@ -51,6 +51,8 @@ def page(items: list, args: PageArgs) -> dict:
 def output(entry: BoundTool, data: Any, args: ReadArgs | None) -> Any:
     """REST 응답 data로 만든 entry의 결과. args는 entry의 local 인자다 (쓰기 도구는 None)"""
     def shaped(value: Any) -> Any:
+        if entry.tool.extend:
+            value = entry.tool.extend(value)
         if args is not None and args.full:
             return value
         return compact(entry.tool.shape(value) if entry.tool.shape else value)

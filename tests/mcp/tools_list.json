@@ -1141,7 +1141,7 @@
       "readOnlyHint": true,
       "title": "Get a meeting"
     },
-    "description": "Get one meeting the user can see.",
+    "description": "Get one meeting the user can see. The result's url is the meeting's link to share with participants.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1182,7 +1182,7 @@
       "readOnlyHint": false,
       "title": "Create a meeting"
     },
-    "description": "Create a meeting to find a time with others. The user becomes its owner.",
+    "description": "Create a meeting to find a time with others. The user becomes its owner. The result's url is the meeting's link to share with participants.",
     "inputSchema": {
       "type": "object",
       "properties": {
