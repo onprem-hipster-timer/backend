@@ -4,7 +4,8 @@ MCP 도구의 실행 (call_tool)
 도구를 부르면 인자로 REST 요청을 만들어 앱(ASGI)에 넘기고, REST의 응답을 도구의 결과로 답한다 (result.py).
 인증, 계정 확인, 세션, 쓰기 scope 확인, 입력 검증, 예외 처리, 요청 한도는 REST 경로의 것 그대로다.
 
-- 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py)
+- 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py).
+  도구의 scope(BoundTool.scope)도 요청 상태(MCP_TOOL_SCOPE)로 넘겨 쓰기 세션을 내주기 전에 확인한다
 - 요청은 /mcp 요청을 받은 앱(요청 상태 MCP_APP, app/mcp/server.py가 넣는다)에 넘긴다
 - REST 요청은 httpx의 ASGITransport로 앱에 넘긴다. 바깥 요청의 헤더(인증·본문 헤더 빼고)와 클라이언트 주소를 그대로 쓴다
 - 경로 자리의 인자는 UUID이거나 enum의 값 그대로다 (BoundTool.path_enums). 그렇지 않은 값은 REST 요청 없이 REST와 같은
@@ -34,7 +35,7 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.requests import HTTPConnection
 from starlette.types import Receive, Scope, Send
 
-from app.core.auth.mcp import MCP_TOOL_USER
+from app.core.auth.mcp import MCP_TOOL_SCOPE, MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
 from app.core.error_handlers import DomainException
 from app.mcp.common.bind import BoundTool
@@ -90,7 +91,7 @@ async def _send(
     app = connection.scope["state"][MCP_APP]
 
     async def with_user(scope: Scope, receive: Receive, send: Send) -> None:
-        scope["state"] = {MCP_TOOL_USER: user}
+        scope["state"] = {MCP_TOOL_USER: user, MCP_TOOL_SCOPE: entry.scope}
         await app(scope, receive, send)
 
     # 처리하지 못한 예외는 오류 처리기가 500 응답을 보낸 뒤 다시 던진다. 그 응답으로 답한다 (예외는 오류 처리기가 기록했다)

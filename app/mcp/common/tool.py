@@ -22,7 +22,8 @@ class McpTool(CustomModel):
     path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
     shape는 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙이다 (result.py가 쓴다).
     extend는 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙이다. full이어도 쓴다 (result.py가 쓴다).
-    body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput)
+    body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput).
+    scope는 쓰기 scope 대신 요구하는 scope의 설정 이름이다 (예: MCP_VISIBILITY_SCOPE). 값은 부를 때 설정에서 읽는다 (bind.py)
     """
     model_config = ConfigDict(frozen=True)
 
@@ -37,3 +38,4 @@ class McpTool(CustomModel):
     body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False
+    scope: str | None = None

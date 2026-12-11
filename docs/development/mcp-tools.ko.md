@@ -67,11 +67,11 @@ sequenceDiagram
 - 그 밖의 입력 검증은 REST 경로가 합니다. REST의 `422`가 그대로 도구 오류가 됩니다.
 - REST 요청은 `httpx`의 `ASGITransport`로 앱에 넘깁니다. 미들웨어부터 다시 지나가므로 요청 한도, 계정 확인, 세션, 예외 처리는 그 REST 경로의 것입니다.
 - REST 요청의 사용자는 `/mcp`에서 검증한 사용자입니다. 토큰은 넘기지 않습니다.
-- `GET`이 아닌 도구 호출은 쓰기 세션을 받기 전에 쓰기 scope를 한 번 더 확인합니다.
+- `GET`이 아닌 도구 호출은 쓰기 세션을 받기 전에 그 도구의 scope를 한 번 더 확인합니다. `call_tool`이 도구의 scope를 REST 요청의 상태에 넣습니다.
 
 ### 쓰기 도구 호출의 판정
 
-`McpEndpoint`는 쓰기 scope가 없는 토큰의 요청이 쓰기 도구를 부르는지 SDK 앱보다 먼저 봅니다.
+`McpEndpoint`는 읽기·쓰기·공개 범위 scope 중 하나라도 없는 토큰의 요청이 쓰기 도구를 부르는지 SDK 앱보다 먼저 봅니다.
 
 | 요청 | 판정에 쓰는 것 |
 |------|----------------|
@@ -92,6 +92,7 @@ sequenceDiagram
 | `shape` | 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙. 없으면 `compact`만 쓴다 |
 | `extend` | 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙. `full`이어도 쓴다 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
+| `scope` | 쓰기 scope 대신 요구하는 scope의 설정 이름 (예: `"MCP_VISIBILITY_SCOPE"`). 값은 부를 때 설정에서 읽는다 |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
 
@@ -123,7 +124,7 @@ flowchart LR
     changes --> body
 ```
 
-REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기·쓰기 scope가 모두 있어야 실행됩니다.
+REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖의 도구는 읽기 scope와 도구의 scope가 모두 있어야 실행됩니다. 도구의 scope는 `scope`에 적은 설정의 값이고, 적지 않으면 쓰기 scope입니다(`BoundTool.scope`).
 
 ## 5. 도구 추가
 

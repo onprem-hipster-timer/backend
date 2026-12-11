@@ -6,7 +6,8 @@ HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서 읽는다 (
 도메인별 도구는 app/mcp/<도메인>/tools.py에, 정의·실행·결과 모양은 app/mcp/common/에 있다.
 
 GET 경로의 도구는 읽기 도구다. 읽기 세션을 받고(app/db/session.py) 도구 목록의 readOnlyHint가 true다.
-그 밖의 도구는 쓰기 도구이고, /mcp가 도구를 실행하기 전에 읽기·쓰기 scope를 확인한다 (app/mcp/server.py)
+그 밖의 도구는 쓰기 도구이고, /mcp가 도구를 실행하기 전에 읽기 scope와 도구의 scope(McpTool.scope, 없으면 쓰기 scope)를
+확인한다 (app/mcp/server.py)
 
 테스트: tests/mcp/
 """

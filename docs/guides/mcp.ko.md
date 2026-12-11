@@ -26,6 +26,7 @@ flowchart LR
 | `MCP_RESOURCE` | - | MCP 서버의 공개 주소(resource). 비우면 MCP 서버를 쓰지 않는다 |
 | `MCP_READ_SCOPE` | `mcp:read` | 모든 MCP 요청에 필요한 scope |
 | `MCP_WRITE_SCOPE` | `mcp:write` | 데이터를 바꾸는 도구에 더 필요한 scope |
+| `MCP_VISIBILITY_SCOPE` | `mcp:visibility` | `set_visibility`에 쓰기 scope 대신 필요한 scope |
 | `MCP_APP_URL` | - | 앱의 주소. 미팅 도구 결과의 공유 링크(`url`)와 계정 상태 도구 오류의 `hint`에 넣는다([미팅의 공유 링크](#미팅의-공유-링크), [권한](#4-권한)) |
 
 `MCP_RESOURCE`는 MCP 클라이언트가 접속하는 주소 그대로입니다. 클라이언트는 이 값을 토큰 요청의 `resource`로 보내고, 인증 서버는 그 값을 토큰의 `aud`에 넣습니다.
@@ -107,7 +108,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 {
   "resource": "https://mcp.example.com",
   "authorization_servers": ["https://auth.example.com/"],
-  "scopes_supported": ["mcp:read", "mcp:write"],
+  "scopes_supported": ["mcp:read", "mcp:write", "mcp:visibility"],
   "bearer_methods_supported": ["header"]
 }
 ```
@@ -137,7 +138,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
-| `set_visibility` | 내 일정, 할 일, 미팅의 공개 범위 바꾸기 | 읽기·쓰기 | `PUT /v1/visibility/{resource_type}/{id}` |
+| `set_visibility` | 내 일정, 할 일, 미팅의 공개 범위 바꾸기 | 읽기·공개 범위 | `PUT /v1/visibility/{resource_type}/{id}` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
@@ -213,6 +214,8 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 `set_visibility`는 내 일정, 할 일, 미팅 하나의 공개 범위를 바꿉니다. `visibility`의 필드는 같은 REST 경로의 요청 본문과 같습니다([접근권한](visibility.ko.md)).
 
 도구 설명은 에이전트가 사용자의 명시적인 허락을 먼저 받고 이 도구를 부르도록 요구합니다.
+
+이 도구에는 쓰기 scope 대신 공개 범위 scope(`MCP_VISIBILITY_SCOPE`)가 필요합니다. 쓰기 scope로는 공개 범위를 바꾸지 못하고, 공개 범위 scope로는 다른 쓰기 도구를 부르지 못합니다.
 
 MCP로 만든 미팅은 비공개로 시작합니다. 다른 사람이 미팅의 `url`을 열려면 공개 범위를 바꿔야 합니다.
 
@@ -297,6 +300,10 @@ MCP로 만든 미팅은 비공개로 시작합니다. 다른 사람이 미팅의
 HTTP/1.1 403 Forbidden
 WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
+
+공개 범위 scope가 없는 토큰으로 `set_visibility`를 부르면 같은 `403`에 `scope="mcp:read mcp:visibility"`를 담아 답합니다. 토큰 없는 요청의 `401`은 읽기·쓰기 scope만 알립니다.
+
+도구 목록(`tools/list`)에는 토큰의 scope와 상관없이 모든 도구가 있습니다.
 
 다른 사람의 일정, 할 일, 미팅은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있고, 다른 사람의 미팅은 공개 범위가 허락하면 `get_meeting`으로 볼 수만 있습니다([접근권한](visibility.ko.md)).
 

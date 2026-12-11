@@ -5,8 +5,9 @@ aud에 MCP_RESOURCE가 있는 토큰(MCP 토큰)은 MCP 서버(/mcp, app/mcp/ser
 OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 
 - authenticate_mcp: /mcp 요청의 사용자. MCP 토큰을 검증하고 회원(ensure_member)만 통과시킨다
-- require_mcp_scopes: /mcp 요청의 scope 확인. 읽기 scope, 쓰기 도구를 부르면 읽기·쓰기 scope
-- require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. GET이 아닌 MCP 도구 호출이면 쓰기 scope를 확인한다
+- require_mcp_scopes: /mcp 요청의 scope 확인. 읽기 scope, 쓰기 도구를 부르면 읽기 scope와 그 도구의 scope
+  (공개 범위 도구는 공개 범위 scope, 그 밖의 쓰기 도구는 쓰기 scope, app/mcp/common/bind.py BoundTool.scope)
+- require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. GET이 아닌 MCP 도구 호출이면 그 도구의 scope를 확인한다
 - mcp_tool_user: MCP 도구 호출(app/mcp/common/call.py가 앱에 넘긴 REST 요청)의 사용자. 요청 상태(ASGI scope의 state)에서만 읽는다.
   AuthMiddleware는 이 사용자를 그 요청의 사용자로 쓴다
 - OIDC_ENABLED=false면 mock 사용자이고 scope를 보지 않는다
@@ -36,8 +37,9 @@ MCP_PATH = "/mcp"
 PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource"
 
 
-# MCP 도구 호출의 사용자를 담는 요청 상태의 키. app/mcp/common/call.py만 넣는다
+# MCP 도구 호출의 사용자와 그 도구가 읽기 scope에 더해 요구하는 scope를 담는 요청 상태의 키. app/mcp/common/call.py만 넣는다
 MCP_TOOL_USER = "mcp_tool_user"
+MCP_TOOL_SCOPE = "mcp_tool_scope"
 
 
 def mcp_audience_policy(settings: Any) -> AudiencePolicy:
@@ -78,7 +80,8 @@ def _challenge(**params: str) -> dict[str, str]:
     return {"WWW-Authenticate": "Bearer " + ", ".join(f'{name}="{value}"' for name, value in params.items())}
 
 
-def _all_scopes() -> str:
+def _default_scopes() -> str:
+    """401에 알리는 scope. 읽기·쓰기 scope이고, 공개 범위 scope는 그 도구를 부를 때 403으로 요구한다"""
     settings = app_config.settings
     return f"{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE}"
 
@@ -94,7 +97,7 @@ def _insufficient_scope(*required: str) -> HTTPException:
 def _invalid_token(e: HTTPException) -> HTTPException:
     """검증하지 못한 토큰의 401에 error="invalid_token" 요구를 붙인다. 401이 아니면 그대로 둔다"""
     if e.status_code == status.HTTP_401_UNAUTHORIZED:
-        e.headers = _challenge(error="invalid_token", scope=_all_scopes())
+        e.headers = _challenge(error="invalid_token", scope=_default_scopes())
     return e
 
 
@@ -122,7 +125,7 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authorization header missing",
-                headers=_challenge(scope=_all_scopes()),
+                headers=_challenge(scope=_default_scopes()),
             )
         try:
             user = await verify_access_token(credentials.credentials, mcp_audience_policy(settings))
@@ -134,31 +137,34 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
         raise _invalid_token(e)
 
 
-def lacks_mcp_write_scopes(user: CurrentUser) -> bool:
-    """읽기·쓰기 scope 중 하나라도 없으면 True. OIDC_ENABLED=false면 False"""
+def lacks_mcp_scopes(user: CurrentUser) -> bool:
+    """읽기·쓰기·공개 범위 scope 중 하나라도 없으면 True. OIDC_ENABLED=false면 False"""
     settings = app_config.settings
-    required = {settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE}
+    required = {settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE}
     return settings.OIDC_ENABLED and not required <= token_scopes(user.raw_claims)
 
 
-def require_mcp_scopes(user: CurrentUser, writes: bool) -> None:
-    """읽기 scope가 없으면 403. writes면 읽기·쓰기 scope를 함께 요구한다. OIDC_ENABLED=false면 보지 않는다"""
+def require_mcp_scopes(user: CurrentUser, scope: str | None) -> None:
+    """읽기 scope가 없으면 403. scope(부르는 도구의 scope)가 있으면 읽기 scope와 함께 요구한다.
+    OIDC_ENABLED=false면 보지 않는다"""
     settings = app_config.settings
-    required = [settings.MCP_READ_SCOPE, *([settings.MCP_WRITE_SCOPE] if writes else [])]
+    required = [settings.MCP_READ_SCOPE, *([scope] if scope else [])]
     if settings.OIDC_ENABLED and not set(required) <= token_scopes(user.raw_claims):
         raise _insufficient_scope(*required)
 
 
 async def require_mcp_write_scope(connection: HTTPConnection) -> None:
-    """GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 MCP 토큰의 사용자만 통과시킨다. 그 밖의 요청은 보지 않는다
+    """GET이 아닌 MCP 도구 호출은 그 도구의 scope(요청 상태 MCP_TOOL_SCOPE)가 있는 MCP 토큰의 사용자만 통과시킨다.
+    그 밖의 요청은 보지 않는다
 
     /mcp가 도구를 실행하기 전에 같은 확인을 하고, 쓰기 세션을 내주기 전에 한 번 더 한다.
     GET인 MCP 도구 호출은 읽기 세션을 받는다 (app/db/session.py get_db_transactional).
-    쓰기 scope가 없으면 403 insufficient_scope이고 scope에는 읽기·쓰기 scope를 함께 담는다
+    그 scope가 없으면 403 insufficient_scope이고 scope에는 읽기 scope와 그 도구의 scope를 함께 담는다
     """
     user = mcp_tool_user(connection)
     if user is None or is_mcp_read_call(connection):
         return
     settings = app_config.settings
-    if settings.OIDC_ENABLED and settings.MCP_WRITE_SCOPE not in token_scopes(user.raw_claims):
-        raise _insufficient_scope(settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE)
+    scope = connection.scope["state"][MCP_TOOL_SCOPE]
+    if settings.OIDC_ENABLED and scope not in token_scopes(user.raw_claims):
+        raise _insufficient_scope(settings.MCP_READ_SCOPE, scope)

@@ -154,7 +154,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 async def require_write_permission(connection: HTTPConnection) -> None:
-    """쓰기 세션을 내주기 전의 권한 확인. GET이 아닌 MCP 도구 호출은 쓰기 scope가 있는 토큰의 사용자만 통과한다
+    """쓰기 세션을 내주기 전의 권한 확인. GET이 아닌 MCP 도구 호출은 그 도구의 scope가 있는 토큰의 사용자만 통과한다
     (app/core/auth/mcp.py)
 
     테스트: tests/core/test_auth_mcp.py, tests/mcp/test_permissions.py

@@ -222,7 +222,7 @@ def test_출처_확인을_켜도_헤더가_맞으면_MCP와_메타데이터가_�
 EXPECTED_METADATA = {
     "resource": MCP_RESOURCE,
     "authorization_servers": ["http://localhost:2614/auth/"],
-    "scopes_supported": ["mcp:read", "mcp:write"],
+    "scopes_supported": ["mcp:read", "mcp:write", "mcp:visibility"],
     "bearer_methods_supported": ["header"],
 }
 
@@ -254,8 +254,9 @@ def test_그_밖의_메타데이터_경로는_404다(client, path):
 def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
     mcp_on("MCP_READ_SCOPE", "calendar.read")
     mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
     assert client.get(METADATA_PATH).json()["scopes_supported"] == [
-        "calendar.read", "calendar.write",
+        "calendar.read", "calendar.write", "calendar.share",
     ]
 
 
@@ -294,6 +295,18 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
         f'Bearer scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
     )
     assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
+
+
+def test_공개_범위_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, tokens):
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
+    arguments = {"resource_type": "todo", "resource_id": str(uuid.UUID(int=1)), "visibility": {"level": "public"}}
+    r = Mcp(client, mcp_token(tokens, READ, WRITE, "mcp:visibility")).call("set_visibility", arguments)
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == (
+        f'Bearer error="insufficient_scope", scope="mcp:read calendar.share", resource_metadata="{METADATA}"'
+    )
+    # 공개 범위 scope를 통과하면 REST가 없는 할 일로 답한다
+    assert Mcp(client, mcp_token(tokens, READ, "calendar.share")).error("set_visibility", arguments)["status_code"] == 404
 
 
 def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on, db):

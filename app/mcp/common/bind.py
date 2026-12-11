@@ -23,6 +23,7 @@ from mcp_types import Tool, ToolAnnotations
 from pydantic import ConfigDict
 from starlette.routing import BaseRoute
 
+import app.core.config as app_config
 from app.core.base_model import CustomModel
 from app.mcp.common.dto import PageArgs, ReadArgs, closed, input_schema, openapi_schema
 from app.mcp.common.tool import McpTool
@@ -44,6 +45,15 @@ class BoundTool(CustomModel):
     def writes(self) -> bool:
         """GET이 아닌 경로의 도구는 쓰기 도구다"""
         return self.method != "GET"
+
+    @property
+    def scope(self) -> str | None:
+        """읽기 scope에 더해 요구하는 scope. 도구가 정한 설정(McpTool.scope)의 값, 없으면 쓰기 도구는 쓰기 scope, 읽기 도구는 None.
+        부를 때의 설정을 읽는다"""
+        settings = app_config.settings
+        if self.tool.scope:
+            return getattr(settings, self.tool.scope)
+        return settings.MCP_WRITE_SCOPE if self.writes else None
 
     @property
     def path_arguments(self) -> list[str]:

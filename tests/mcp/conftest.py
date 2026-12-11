@@ -15,8 +15,12 @@ from tests.domain.guest.conftest import AUDIENCE, ISSUER, Tokens, _settings_obje
 MCP_RESOURCE = "https://mcp.example.com"
 READ = "mcp:read"
 WRITE = "mcp:write"
+VISIBILITY = "mcp:visibility"
 METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource"
 WRITE_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
+VISIBILITY_CHALLENGE = (
+    f'Bearer error="insufficient_scope", scope="mcp:read mcp:visibility", resource_metadata="{METADATA}"'
+)
 READ_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{METADATA}"'
 MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
 INVALID_CHALLENGE = f'Bearer error="invalid_token", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
@@ -173,8 +177,8 @@ def client(mcp_on, monkeypatch):
 
 @pytest.fixture
 def mcp(client, tokens):
-    """읽기·쓰기 scope가 있는 member-1"""
-    return Mcp(client, mcp_token(tokens, READ, WRITE))
+    """읽기·쓰기·공개 범위 scope가 있는 member-1"""
+    return Mcp(client, mcp_token(tokens, READ, WRITE, VISIBILITY))
 
 
 @pytest.fixture
@@ -185,5 +189,5 @@ def reader(client, tokens):
 
 @pytest.fixture
 def other(client, tokens):
-    """읽기·쓰기 scope가 있는 다른 회원 member-2"""
-    return Mcp(client, mcp_token(tokens, READ, WRITE, sub="member-2"))
+    """읽기·쓰기·공개 범위 scope가 있는 다른 회원 member-2"""
+    return Mcp(client, mcp_token(tokens, READ, WRITE, VISIBILITY, sub="member-2"))
