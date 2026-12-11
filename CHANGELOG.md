@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **All-day schedules in MCP tools**: the `schedule` body of `create_schedule` and the `changes` body of `update_schedule` take `all_day` (`start_date`, optional `end_date`, `YYYY-MM-DD`), which fills `start_time` with 00:00 of `start_date` and `end_time` with 23:59 of `end_date` (`start_date` when omitted) in the `timezone` argument; `all_day` is not sent to the REST route. With `all_day`, `timezone` is required and `start_time`/`end_time` must not be given, and `end_date` must not be before `start_date` (422 tool error); an invalid `timezone` gives the REST route's 400. In these cases the REST route is not called. `create_schedule` no longer lists `start_time` and `end_time` as required in its `inputSchema`; without `all_day` the REST route still requires them. Docs: `docs/guides/mcp.ko.md`.
+- **Meeting tools in MCP**: `list_meetings` (`GET /v1/meetings`), `get_meeting` (`GET /v1/meetings/{meeting_id}`), `create_meeting` (`POST /v1/meetings`, body `meeting`), `update_meeting` (`PATCH /v1/meetings/{meeting_id}`, body `changes`) and `delete_meeting` (`DELETE /v1/meetings/{meeting_id}`), with the same results, errors and access rules as the REST routes. When the body has `mode` `daily`, `start_time` and `end_time` are set to `00:00`; with `weekly`, also `end_date` to `start_date` + 6 days. Giving a field the mode sets, or `weekly` without `start_date`, is a 422 tool error without calling the REST route; other fields are checked by the REST route. `create_meeting` no longer lists `end_date`, `start_time` and `end_time` as required in its `inputSchema`. Docs: `docs/guides/mcp.ko.md`.
+- **Tag group list in MCP**: `list_tag_groups` (`GET /v1/tags/groups`) lists the user's tag groups with their tags, with `limit` and `offset`. The descriptions of `tag_ids` (`list_schedules`, `list_todos`) and `group_ids` (`list_schedules`) name it as the source of the ids. Docs: `docs/guides/mcp.ko.md`.
+- **Todo group list in MCP**: `list_todo_groups` (`GET /v1/todos/groups`) lists the user's existing todo groups, the default group first, with `limit` and `offset`. A read tool call does not create the default group (`GET /v1/todos/groups` still does for other requests), so a user without one gets an empty list. The description of `todo_group_ids` (`list_todos`) names it as the source of the ids. Docs: `docs/guides/mcp.ko.md`.
+
+### Fixed
+
+- **Meeting routes for MCP tool calls**: the meeting routes that also serve guests and signed-out visitors (`GET /v1/meetings/{meeting_id}` and the other `shared_router` routes) take the user verified on `/mcp` for an MCP tool call, instead of treating the call as a signed-out visitor.
 
 ---
 

@@ -22,7 +22,7 @@ from sqlmodel import Session
 from app.core.auth import CurrentUser, get_current_user
 from app.core.constants import ResourceScope
 from app.crud import schedule as schedule_crud
-from app.db.session import CommittingSession, get_db_transactional
+from app.db.session import CommittingSession, get_db_transactional, read_only_request
 from app.domain.dateutil.service import parse_timezone
 from app.domain.schedule.schema.dto import ScheduleRead
 from app.domain.schedule.service import ScheduleService
@@ -209,13 +209,15 @@ async def create_todo_group(
 async def read_todo_groups(
         session: Session = CommittingSession,
         current_user: CurrentUser = Depends(get_current_user),
+        read_only: bool = Depends(read_only_request),
 ):
     """
     모든 할 일 그룹 조회 (기본 그룹 먼저, 나머지는 이름순)
 
     기본 그룹이 없으면 만든다. 받은 기본 그룹 id로 곧바로 할 일을 만들 수 있게 응답 전에 커밋한다.
+    MCP 읽기 도구의 호출(읽기 세션)은 만들지 않고 있는 그룹만 돌려준다.
     """
-    return TodoGroupService(session, current_user).get_all_todo_groups()
+    return TodoGroupService(session, current_user).get_all_todo_groups(create_default=not read_only)
 
 
 @router.get("/groups/{group_id}", response_model=TodoGroupRead)
