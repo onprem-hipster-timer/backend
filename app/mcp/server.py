@@ -55,7 +55,8 @@ from app.mcp.registry import TOOLS
 INSTRUCTIONS = (
     "Tools for the signed-in user's schedules and todos. "
     "Times are ISO 8601; results are in UTC unless the timezone argument is given. "
-    "Before changing or deleting an item, find its id with a list or get tool."
+    "Before changing or deleting an item, find its id with a list or get tool. "
+    "Fields without a value are left out of results, so an absent key means no value."
 )
 
 
