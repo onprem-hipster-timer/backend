@@ -14,7 +14,8 @@ MCP 도구의 실행 (call_tool)
   검증 오류는 본문 인자 이름 아래 위치의 422, 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
 - 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자나 body_input이 틀리면 REST 요청 없이 오류다.
   그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
-- REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
+- REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이고,
+  계정 상태 오류에는 hint가 붙는다 (result.py)
 
 테스트: tests/mcp/test_rest_call.py
 """

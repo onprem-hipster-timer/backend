@@ -2,7 +2,7 @@
 
 - 읽기 scope만 있는 토큰은 목록·조회만 되고, 쓰기 도구는 도구를 실행하기 전에 403과 scope 요구로 거절되며 아무것도 바뀌지 않는다
 - 앱 토큰·검증하지 못한 토큰은 401 invalid_token, 게스트의 MCP 토큰은 403, 서명 키를 받지 못하면 503
-- 파기한 계정, 탈퇴를 신청한 계정, 약관에 동의하지 않은 계정(CONSENT_ENFORCED)은 REST와 같은 오류다
+- 파기한 계정, 탈퇴를 신청한 계정, 약관에 동의하지 않은 계정(CONSENT_ENFORCED)은 REST와 같은 오류에 hint가 붙는다
 - 다른 사람의 일정·할 일은 없는 것과 같은 오류다. 공유받은 것은 볼 수만 있다
 - 읽기 도구는 읽기 세션(PostgreSQL에서 READ ONLY)만 열고 DB를 바꾸는 문을 실행하지 않는다. 쓰기 도구는 쓰기 세션으로만 바꾼다
 """
@@ -220,6 +220,12 @@ def test_aud에_다른_서버가_있어도_MCP_resource가_없으면_401이다(c
 
 # ============ 계정 상태 ============
 
+def _without_hint(error: dict) -> dict:
+    """도구 오류에서 hint를 뺀 것. 계정 상태 오류에는 hint가 있어야 한다 (내용은 tests/mcp/test_account_hints.py)"""
+    assert error.get("hint")
+    return {key: value for key, value in error.items() if key != "hint"}
+
+
 def _mark_deleted(engine, sub: str):
     from app.models.account_deletion import AccountDeletion
 
@@ -231,7 +237,8 @@ def _mark_deleted(engine, sub: str):
 @pytest.mark.parametrize("name", sorted(TOOLS))
 def test_파기한_계정은_모든_도구가_REST와_같은_오류다(mcp, items, db, name):
     _mark_deleted(db, "member-1")
-    assert mcp.error(name, sample_arguments(items)[name]) == {"status_code": 401, "detail": "account_deleted"}
+    error = mcp.error(name, sample_arguments(items)[name])
+    assert _without_hint(error) == {"status_code": 401, "detail": "account_deleted"}
 
 
 def test_파기한_계정의_쓰기는_아무것도_바꾸지_않는다(mcp, items, db):
@@ -246,7 +253,7 @@ def test_탈퇴를_신청한_계정은_모든_도구가_REST와_같은_오류다
     rest = tokens.member("member-1")
     assert client.post("/v1/users/me/deletion", headers=rest).status_code == 200
     expected = client.get("/v1/todos", headers=rest)
-    assert mcp.error(name, sample_arguments(items)[name]) == {
+    assert _without_hint(mcp.error(name, sample_arguments(items)[name])) == {
         "status_code": expected.status_code, "detail": expected.json()["message"],
     }
 
@@ -275,7 +282,8 @@ def _agree(client, headers):
 def test_약관에_동의하지_않은_계정은_모든_도구가_REST와_같은_오류다(mcp, client, tokens, items, consent_enforced, name):
     expected = client.get("/v1/todos", headers=tokens.member("member-1"))
     assert expected.status_code == 428
-    assert mcp.error(name, sample_arguments(items)[name]) == {"status_code": 428, "detail": "consent_required"}
+    error = mcp.error(name, sample_arguments(items)[name])
+    assert _without_hint(error) == {"status_code": 428, "detail": "consent_required"}
 
 
 def test_약관에_동의하면_도구가_된다(mcp, client, tokens, consent_enforced):
@@ -287,7 +295,7 @@ def test_앱을_쓴_적_없는_회원은_약관에_동의하지_않은_회원이
     from app.models.user_profile import UserProfile
 
     newcomer = Mcp(client, mcp_token(tokens, READ, WRITE, sub="newcomer"))
-    assert newcomer.error("list_todos") == {"status_code": 428, "detail": "consent_required"}
+    assert _without_hint(newcomer.error("list_todos")) == {"status_code": 428, "detail": "consent_required"}
     with Session(db) as session:
         assert session.get(UserProfile, "newcomer") is None
 

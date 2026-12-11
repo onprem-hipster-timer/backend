@@ -8,9 +8,9 @@ REST 응답을 도구의 결과로 바꾼다. 결과를 나누고 줄이는 일�
 - compact는 안쪽 객체까지 값이 null인 키, 늘 빼는 키(DROPPED), is_shared가 false인 객체(사용자 자신의 것)의
   owner_id·is_shared를 뺀다
 - 읽기 도구의 full이 true면 줄이지 않는다. 목록은 나누기만 한다
-- 오류는 status_code와 detail이다
+- 오류는 status_code와 detail이고, 계정 상태 오류에는 사용자에게 전할 hint가 붙는다 (hint.py)
 
-테스트: tests/mcp/test_results.py
+테스트: tests/mcp/test_results.py, tests/mcp/test_account_hints.py
 """
 import json
 from typing import Any
@@ -19,6 +19,7 @@ from mcp_types import CallToolResult, TextContent
 
 from app.mcp.common.bind import BoundTool
 from app.mcp.common.dto import PageArgs, ReadArgs
+from app.mcp.common.hint import account_hint
 
 # 도구 결과에서 늘 빼는 키 (읽기 도구의 full: true면 남는다)
 DROPPED = ("created_at", "updated_at")
@@ -71,4 +72,7 @@ def tool_result(data: Any) -> CallToolResult:
 def tool_error(status_code: int, detail: Any) -> CallToolResult:
     """도구의 오류 (isError)"""
     data = {"status_code": status_code, "detail": detail}
+    hint = account_hint(status_code, detail)
+    if hint:
+        data["hint"] = hint
     return CallToolResult(content=[TextContent(text=json.dumps(data, ensure_ascii=False))], is_error=True)
