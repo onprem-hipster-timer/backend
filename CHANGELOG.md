@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.11-3a20b58] - 2026-12-11
+
 ### Added
 
 - **Account hints in MCP tool errors**: the tool errors for an account the REST route refuses (428 `consent_required`, 423 `account_deletion_pending`, 401 `account_deleted`) carry a `hint` next to `status_code` and `detail`, telling the agent what to ask the user: agree to the terms in the app (reconnecting does not help), cancel the deletion in the app, or that the account cannot be used. New setting `MCP_APP_URL` (empty by default) puts the app's URL into the consent and deletion hints; startup fails unless it is an http(s) URL without spaces or control characters. The server instructions tell the agent to pass the hint on. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/getting-started/configuration.ko.md`.
@@ -647,7 +653,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...HEAD
+[v2026.12.11-3a20b58]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...v2026.12.11-3a20b58
 [v2026.12.11-0a77825]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...v2026.12.11-0a77825
 [v2026.12.11-5a2ad69]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...v2026.12.11-5a2ad69
 [v2026.12.06-f101bd2]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...v2026.12.06-f101bd2
