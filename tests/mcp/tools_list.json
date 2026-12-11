@@ -643,13 +643,42 @@
               "type": "null"
             }
           ],
-          "description": "Only todos in these todo groups."
+          "description": "Only todos in these todo groups. Todo group ids come from list_todo_groups."
         }
       },
       "additionalProperties": false
     },
     "name": "list_todos",
     "title": "List todos"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List todo groups"
+    },
+    "description": "List the user's todo groups, the default group first. Every todo is in one todo group; a group's id goes in todo_group_ids of list_todos and todo_group_id of create_todo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_todo_groups",
+    "title": "List todo groups"
   },
   {
     "annotations": {

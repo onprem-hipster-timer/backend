@@ -129,6 +129,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `create_todo` | 할 일 만들기 | 읽기·쓰기 | `POST /v1/todos` |
 | `update_todo` | 할 일 바꾸기. 완료는 `status`를 `DONE`으로 바꾼다 | 읽기·쓰기 | `PATCH /v1/todos/{id}` |
 | `delete_todo` | 할 일 지우기 | 읽기·쓰기 | `DELETE /v1/todos/{id}` |
+| `list_todo_groups` | 할 일 그룹 목록. 기본 그룹이 먼저다 | 읽기 | `GET /v1/todos/groups` |
 | `list_meetings` | 내가 만든 미팅 목록 | 읽기 | `GET /v1/meetings` |
 | `get_meeting` | 볼 수 있는 미팅 하나 | 읽기 | `GET /v1/meetings/{id}` |
 | `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |
@@ -158,6 +159,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | `create_todo` | **`todo`**, `timezone` |
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |
 | `delete_todo` | **`todo_id`**, `linked_schedule_policy`, `linked_timer_policy` |
+| `list_todo_groups` | `limit`, `offset` |
 | `list_meetings` | `timezone`, `limit`, `offset` |
 | `get_meeting` | **`meeting_id`**, `timezone` |
 | `create_meeting` | **`meeting`**, `timezone` |
@@ -169,7 +171,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 
-`list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
+`list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. `list_todos`의 `todo_group_ids`는 `list_todo_groups`가 주는 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
 
 도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`는 UUID입니다.
 

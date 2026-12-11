@@ -53,6 +53,7 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "create_todo": {"todo": {"title": "새 할 일"}},
         "update_todo": {"todo_id": ids["todo"], "changes": {"status": "DONE"}},
         "delete_todo": {"todo_id": ids["todo"]},
+        "list_todo_groups": {},
         "list_meetings": {},
         "get_meeting": {"meeting_id": ids["meeting"]},
         "create_meeting": {"meeting": {**MEETING, "title": "새 회식"}},
@@ -75,7 +76,7 @@ def test_모든_도구의_시험_인자가_있다():
     assert set(sample_arguments({"schedule": "", "todo": "", "meeting": ""})) == set(TOOLS)
     assert READ_TOOLS == [
         "get_meeting", "get_schedule", "get_todo", "list_meetings", "list_schedules", "list_tag_groups",
-        "list_todos",
+        "list_todo_groups", "list_todos",
     ]
 
 

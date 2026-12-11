@@ -4,7 +4,7 @@ MCP 할 일 도구 (app/api/v1/todos.py)
 도구마다 REST 경로의 함수(route)와 인자 이름·설명만 둔다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서,
 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 읽는다
 
-테스트: tests/mcp/test_tools.py
+테스트: tests/mcp/test_tools.py, tests/mcp/test_group_lists.py
 """
 from app.api.v1 import todos
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
@@ -25,9 +25,21 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "tag_ids": (
                 "Only todos that have all of these tags (and their ancestors). Tag ids come from list_tag_groups."
             ),
-            "todo_group_ids": "Only todos in these todo groups.",
+            "todo_group_ids": "Only todos in these todo groups. Todo group ids come from list_todo_groups.",
         },
         route=todos.read_todos,
+        local=PageArgs,
+        result=page,
+    ),
+    McpTool(
+        name="list_todo_groups",
+        title="List todo groups",
+        description=(
+            "List the user's todo groups, the default group first. Every todo is in one todo group; "
+            "a group's id goes in todo_group_ids of list_todos and todo_group_id of create_todo."
+        ),
+        arguments={},
+        route=todos.read_todo_groups,
         local=PageArgs,
         result=page,
     ),
