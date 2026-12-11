@@ -4,8 +4,6 @@
 - daily는 start_time·end_time을 00:00으로, weekly는 그에 더해 end_date를 start_date + 6일로 채운다
 - 방식이 채우는 필드를 함께 주면 422다. hourly는 채우지 않고, 그 밖의 검증은 REST가 한다
 """
-from app.mcp.common.dto import PageArgs
-from app.mcp.common.page import page
 from app.mcp.common.service import compact
 from tests.mcp.test_tools import rest  # noqa: F401 (픽스처)
 
@@ -96,7 +94,8 @@ def test_미팅_목록은_REST의_목록과_같다(mcp, rest):
     _create(mcp, mode="daily", start_date="2026-12-14", end_date="2026-12-20")
     _create(mcp, title="주간 회의", mode="weekly", start_date="2026-12-14")
     listed = mcp.ok("list_meetings", {"timezone": "Asia/Seoul"})
-    assert listed == page(rest.get("/v1/meetings", timezone="Asia/Seoul"), PageArgs())
+    expected = compact(rest.get("/v1/meetings", timezone="Asia/Seoul"))
+    assert listed == {"items": expected, "total": 2, "next_offset": None}
     assert listed["total"] == 2
 
 

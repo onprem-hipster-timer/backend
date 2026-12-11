@@ -7,10 +7,9 @@
 """
 import pytest
 
-from app.mcp.common.dto import PAGE_LIMIT_MAX, PageArgs
+from app.mcp.common.dto import PAGE_LIMIT_MAX
 from app.mcp.common.service import compact
-from app.mcp.schedule.service import schedule_page
-from app.mcp.todo.service import todo_page, todo_result
+from app.mcp.todo.service import slim_todo
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -81,7 +80,7 @@ def test_기간으로_찾은_목록은_REST의_목록과_같다(mcp, rest):
     _schedule(mcp, title="범위 밖", start_time="2024-03-01T10:00:00Z", end_time="2024-03-01T11:00:00Z")
 
     page = mcp.ok("list_schedules", {**RANGE, "scope": "all"})
-    assert page["items"] == schedule_page(rest.get("/v1/schedules", **RANGE, scope="all"), PageArgs())["items"]
+    assert page["items"] == compact(rest.get("/v1/schedules", **RANGE, scope="all"))
     assert sorted(item["title"] for item in page["items"]) == ["둘", "하나"]
     assert (page["total"], page["next_offset"]) == (2, None)
 
@@ -136,7 +135,7 @@ def test_할_일을_만들고_조회한_결과는_REST의_조회와_같다(mcp, 
     assert len(created["schedules"]) == 1
 
     got = mcp.ok("get_todo", {"todo_id": created["id"], "timezone": "+09:00"})
-    assert got == todo_result(rest.get(f"/v1/todos/{created['id']}", timezone="+09:00"), None)
+    assert got == compact(slim_todo(rest.get(f"/v1/todos/{created['id']}", timezone="+09:00")))
 
 
 def test_할_일_목록은_REST의_목록과_같다(mcp, rest):
@@ -145,7 +144,7 @@ def test_할_일_목록은_REST의_목록과_같다(mcp, rest):
     mcp.ok("create_todo", {"todo": {"title": "마감", "deadline": "2024-02-01T09:00:00Z"}})
 
     page = mcp.ok("list_todos", {"scope": "all"})
-    assert page["items"] == todo_page(rest.get("/v1/todos", scope="all"), PageArgs())["items"]
+    assert page["items"] == [compact(slim_todo(item)) for item in rest.get("/v1/todos", scope="all")]
     assert page["total"] == 3
 
 
@@ -157,7 +156,9 @@ def test_상태와_마감으로_거른_할_일_목록은_REST의_목록과_같�
     week = {"deadline_start": "2024-01-29T00:00:00+09:00", "deadline_end": "2024-02-05T00:00:00+09:00"}
 
     page = mcp.ok("list_todos", {**week, "status": ["SCHEDULED"]})
-    assert page["items"] == todo_page(rest.get("/v1/todos", **week, status=["SCHEDULED"]), PageArgs())["items"]
+    assert page["items"] == [
+        compact(slim_todo(item)) for item in rest.get("/v1/todos", **week, status=["SCHEDULED"])
+    ]
     assert [(todo["title"], todo["include_reason"]) for todo in page["items"]] == [
         ("상위", "ANCESTOR"), ("이번 주", "MATCH"),
     ]

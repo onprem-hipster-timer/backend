@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Smaller MCP tool results**: tool results leave out keys whose value is null, also in nested objects; the list envelope (`items`, `total`, `next_offset`) is unchanged, so the last part still has `"next_offset": null`. `owner_id` and `is_shared` appear only on items another user shared (`is_shared` true); `visibility_level` stays when it has a value. The `schedules` of a todo hold only `id`, `start_time` and `end_time`. Items of `list_todos` and `list_schedules` have no `created_at`; `get_*` results keep it. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
+- **Smaller MCP tool results**: tool results leave out keys whose value is null, also in nested objects; the list envelope (`items`, `total`, `next_offset`) is unchanged, so the last part still has `"next_offset": null`. `owner_id` and `is_shared` appear only on items another user shared (`is_shared` true); `visibility_level` stays when it has a value. `created_at` and `updated_at` are left out of every tool result, also in nested objects. The `schedules` of a todo hold only `id`, `start_time` and `end_time`. The read tools (`list_*`, `get_*`) take `full` (boolean, default false); with `full: true` they return the REST response as it is, `created_at` and `updated_at` included (list tools keep the envelope and `limit`/`offset`, only the items are not reduced). Write tools do not take `full` (422 unknown argument), and a non-boolean `full` is a 422. The server instructions name the keys left out and `full`. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
 
 ---
 

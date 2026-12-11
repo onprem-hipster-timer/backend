@@ -149,23 +149,23 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 | 도구 | 인자 |
 |------|------|
-| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset` |
-| `get_schedule` | **`schedule_id`**, `instance_start`, `timezone` |
+| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset`, `full` |
+| `get_schedule` | **`schedule_id`**, `instance_start`, `timezone`, `full` |
 | `create_schedule` | **`schedule`**, `timezone` |
 | `update_schedule` | **`schedule_id`**, **`changes`**, `instance_start`, `timezone` |
 | `delete_schedule` | **`schedule_id`**, `instance_start`, `source_todo_policy`, `linked_timer_policy` |
-| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `status`, `deadline_start`, `deadline_end`, `timezone`, `limit`, `offset` |
-| `get_todo` | **`todo_id`**, `timezone` |
+| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `status`, `deadline_start`, `deadline_end`, `timezone`, `limit`, `offset`, `full` |
+| `get_todo` | **`todo_id`**, `timezone`, `full` |
 | `create_todo` | **`todo`**, `timezone` |
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |
 | `delete_todo` | **`todo_id`**, `linked_schedule_policy`, `linked_timer_policy` |
-| `list_todo_groups` | `limit`, `offset` |
-| `list_meetings` | `timezone`, `limit`, `offset` |
-| `get_meeting` | **`meeting_id`**, `timezone` |
+| `list_todo_groups` | `limit`, `offset`, `full` |
+| `list_meetings` | `timezone`, `limit`, `offset`, `full` |
+| `get_meeting` | **`meeting_id`**, `timezone`, `full` |
 | `create_meeting` | **`meeting`**, `timezone` |
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
-| `list_tag_groups` | `limit`, `offset` |
+| `list_tag_groups` | `limit`, `offset`, `full` |
 
 `schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
@@ -214,9 +214,13 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | 값이 `null`인 키 (안쪽 객체까지) | 모든 도구 |
 | 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared` | 모든 도구 |
 | 할 일에 딸린 일정(`schedules`)의 `id`, `start_time`, `end_time` 밖의 필드 | 할 일 도구 |
-| `created_at` | `list_todos`, `list_schedules` |
+| `created_at`, `updated_at` (안쪽 객체까지) | 모든 도구 |
 
 다른 사람이 공유한 일정과 할 일에는 `owner_id`와 `is_shared: true`가 있습니다. `visibility_level`은 값이 있으면 남습니다.
+
+조회·목록 도구에 `full: true`를 주면 REST 응답을 그대로 받습니다. 사용자가 항목을 언제 만들었거나 마지막으로 바꿨는지처럼 기본 결과에서 빠진 것을 물을 때만 씁니다. 목록 도구는 겉(`items`, `total`, `next_offset`)과 `limit`·`offset`이 같고, 항목만 그대로입니다.
+
+쓰기 도구는 `full`을 받지 않습니다. 보내면 모르는 인자의 `422`입니다.
 
 ### 목록 도구의 결과
 

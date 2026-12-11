@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from sqlmodel import Session
 
-from app.mcp.common.dto import PageArgs
 from app.models.todo import Todo
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
@@ -421,9 +420,8 @@ def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패�
         {"arguments": {"todo_id": None}},
         {"arguments": {"todo_id": None, "timezone": None, "priority": None}},
         {"arguments": {"todo_id": None, "timezone": None, "todo": None}, "body": "todo"},
-        {"local": type("Local", (PageArgs,), {"__annotations__": {"timezone": str | None}, "timezone": None})},
     ],
-    ids=["빠진_인자", "REST에_없는_인자", "본문_없는_경로의_body", "REST_인자와_같은_이름의_local"],
+    ids=["빠진_인자", "REST에_없는_인자", "본문_없는_경로의_body"],
 )
 def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를_만들_때_실패한다(update):
     from app.main import app
@@ -431,6 +429,20 @@ def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를
 
     with pytest.raises(ValueError, match="get_todo"):
         TOOLS["get_todo"].model_copy(update=update).bind(app.routes, app.openapi())
+
+
+def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실패한다():
+    from app.main import app
+    from app.mcp.registry import TOOLS
+
+    def add_full(openapi: dict) -> None:
+        openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"].append(
+            {"name": "full", "in": "query", "required": False, "schema": {"type": "boolean"}},
+        )
+
+    tool = TOOLS["get_todo"].model_copy(update={"arguments": {**TOOLS["get_todo"].arguments, "full": None}})
+    with pytest.raises(ValueError, match="local"):
+        tool.bind(app.routes, _openapi_with(add_full))
 
 
 def _not_mounted():

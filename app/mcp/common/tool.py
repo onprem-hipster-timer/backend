@@ -19,6 +19,8 @@ REST 경로의 HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에
   검증 오류는 본문 인자 이름 아래 위치의 422, 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
 - 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자나 body_input이 틀리면 REST 요청 없이 오류다.
   그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
+- 결과는 BoundTool.output이 만든다. 목록 도구(목록을 답하는 GET 경로)는 limit·offset으로 나누고, 결과는 도구의 shape와
+  compact로 줄인다. 읽기 도구(GET 경로)는 full 인자를 받고, true면 줄이지 않는다
 - REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이다
 
 테스트: tests/mcp/test_rest_call.py
@@ -43,15 +45,21 @@ from app.core.auth.mcp import MCP_TOOL_USER
 from app.core.auth.model import CurrentUser
 from app.core.base_model import CustomModel
 from app.core.error_handlers import DomainException
-from app.mcp.common.dto import BodyInput, closed, input_schema, openapi_schema, unknown_keys
+from app.mcp.common.dto import BodyInput, PageArgs, ReadArgs, closed, input_schema, openapi_schema, unknown_keys
+from app.mcp.common.page import page
 from app.mcp.common.service import compact
 
 
 # ============ 정의 ============
 
 
-def _compact(data: Any, page: BaseModel | None) -> Any:
-    return compact(data)
+def _local_args(method: str, operation: dict) -> type[ReadArgs] | None:
+    """REST 요청에 넣지 않는 인자의 모델. GET 경로의 도구(읽기 도구)는 full을, 그중 목록을 답하는 경로의 도구는
+    limit·offset도 받는다. 쓰기 도구는 없다"""
+    if method != "GET":
+        return None
+    response = operation.get("responses", {}).get("200", {}).get("content", {}).get("application/json", {})
+    return PageArgs if response.get("schema", {}).get("type") == "array" else ReadArgs
 
 
 class McpTool(CustomModel):
@@ -61,8 +69,7 @@ class McpTool(CustomModel):
     arguments는 도구가 받는 REST 인자의 이름과 설명(None이면 설명 없음)이고, 이름은 그 경로의 경로·쿼리 인자와
     body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 가져온다.
     path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
-    local은 REST 요청에 넣지 않는 인자의 모델이다. result는 REST의 응답과 local 인자로 도구의 결과를 만든다
-    (기본은 compact, app/mcp/common/service.py).
+    shape는 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙이다. 결과 모양은 BoundTool.output이 정한다.
     body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput)
     """
     model_config = ConfigDict(frozen=True)
@@ -73,8 +80,7 @@ class McpTool(CustomModel):
     arguments: dict[str, str | None]
     route: Callable[..., Any]
     body: str | None = None
-    local: type[BaseModel] | None = None
-    result: Callable[[Any, Any], Any] = _compact
+    shape: Callable[[dict], dict] | None = None
     body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False
@@ -92,22 +98,26 @@ class McpTool(CustomModel):
         if len(mounted) != 1:
             raise ValueError(f"{self.name}: {self.route.__qualname__} must be mounted once with one method: {mounted}")
         method, path = mounted[0]
+        operation = openapi["paths"].get(path, {}).get(method.lower())
+        if operation is None:
+            raise ValueError(f"{self.name}: {method} {path} is not in the OpenAPI document")
+        local = _local_args(method, operation)
         writes = method != "GET"
         hints = {"destructive_hint": self.destructive, "idempotent_hint": self.idempotent} if writes else {}
         definition = Tool(
             name=self.name,
             title=self.title,
             description=self.description,
-            input_schema=self._input_schema(openapi, method, path),
+            input_schema=self._input_schema(openapi, operation, method, path, local),
             annotations=ToolAnnotations(title=self.title, read_only_hint=not writes, open_world_hint=False, **hints),
         )
-        return BoundTool(tool=self, method=method, path=path, definition=definition)
+        return BoundTool(tool=self, method=method, path=path, local=local, definition=definition)
 
-    def _input_schema(self, openapi: dict, method: str, path: str) -> dict:
-        """openapi의 method·path로 만든 inputSchema. arguments가 그 경로의 인자와 다르면 ValueError"""
-        operation = openapi["paths"].get(path, {}).get(method.lower())
-        if operation is None:
-            raise ValueError(f"{self.name}: {method} {path} is not in the OpenAPI document")
+    def _input_schema(
+            self, openapi: dict, operation: dict, method: str, path: str, local_args: type[BaseModel] | None,
+    ) -> dict:
+        """openapi의 method·path 경로(operation)와 local_args로 만든 inputSchema. arguments가 그 경로의 인자와 다르면
+        ValueError"""
         parameters = {p["name"]: p for p in operation.get("parameters", []) if p["in"] in ("path", "query")}
         not_uuid = [
             name for name, p in parameters.items()
@@ -117,7 +127,7 @@ class McpTool(CustomModel):
             raise ValueError(f"{self.name}: path parameters {not_uuid} of {method} {path} are not UUIDs")
         request_body = operation.get("requestBody")
         expected = {*parameters, *([self.body] if self.body else [])}
-        local = self.local.model_fields if self.local else {}
+        local = local_args.model_fields if local_args else {}
         if (request_body is None) != (self.body is None) or set(self.arguments) != expected or set(local) & expected:
             raise ValueError(
                 f"{self.name}: arguments {sorted(self.arguments)} (body {self.body!r}, local {sorted(local)}) "
@@ -125,7 +135,7 @@ class McpTool(CustomModel):
                 f"request body {request_body is not None}"
             )
 
-        schema = closed(input_schema(self.local)) if self.local else {"type": "object", "properties": {}}
+        schema = closed(input_schema(local_args)) if local_args else {"type": "object", "properties": {}}
         required = schema.pop("required", [])
         for name, description in self.arguments.items():
             if name == self.body:
@@ -164,7 +174,21 @@ class BoundTool(CustomModel):
     tool: McpTool
     method: str
     path: str
+    local: type[ReadArgs] | None
     definition: Tool
+
+    def output(self, data: Any, args: ReadArgs | None) -> Any:
+        """REST 응답으로 만든 도구 결과. 목록은 limit·offset으로 나누고, 결과(목록이면 항목마다)를 도구의 shape와
+        compact로 줄인다. 읽기 도구의 full이 true면 줄이지 않는다"""
+        def shaped(value: Any) -> Any:
+            if args is not None and args.full:
+                return value
+            return compact(self.tool.shape(value) if self.tool.shape else value)
+
+        if isinstance(args, PageArgs):
+            result = page(data, args)
+            return {**result, "items": [shaped(item) for item in result["items"]]}
+        return shaped(data)
 
     @property
     def writes(self) -> bool:
@@ -277,11 +301,11 @@ async def call_tool(
             invalid += [{**error, "loc": ["path", argument]} for error in json.loads(e.json(include_url=False))]
     if invalid:
         return _error(422, invalid)
-    page = None
-    local = entry.tool.local
+    local_args = None
+    local = entry.local
     if local:
         try:
-            page = local.model_validate({k: arguments[k] for k in local.model_fields if k in arguments})
+            local_args = local.model_validate({k: arguments[k] for k in local.model_fields if k in arguments})
         except ValidationError as e:
             return _error(422, json.loads(e.json(include_url=False)))
     body_input, body_name = entry.tool.body_input, entry.tool.body
@@ -307,4 +331,4 @@ async def call_tool(
     if status_code >= 400:
         detail = data.get("detail", data.get("message")) if isinstance(data, dict) else data
         return _error(status_code, detail)
-    return _result(entry.tool.result(data, page))
+    return _result(entry.output(data, local_args))

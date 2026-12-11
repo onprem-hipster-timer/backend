@@ -9,9 +9,9 @@ MCP 서버의 코드 구조와 도구를 더하는 방법입니다. 주소, 인�
 | `app/mcp/server.py` | `/mcp` 경로와 보호 리소스 메타데이터. 인증과 scope를 본 뒤 MCP SDK의 앱에 넘긴다 |
 | `app/mcp/registry.py` | 도구 목록 `TOOLS`. `tools/list`는 이 순서로 낸다 |
 | `app/mcp/common/tool.py` | 도구의 정의(`McpTool`)와 실행(`call_tool`) |
-| `app/mcp/common/dto.py` | OpenAPI 문서의 스키마를 `inputSchema`로 바꾸기, 목록 도구의 인자(`PageArgs`), 함께 쓰는 설명 |
-| `app/mcp/common/page.py` | 목록 도구의 결과 모양 |
-| `app/mcp/common/service.py` | 도구 결과의 공통 모양 (`compact`) |
+| `app/mcp/common/dto.py` | OpenAPI 문서의 스키마를 `inputSchema`로 바꾸기, 조회·목록 도구의 인자(`ReadArgs`, `PageArgs`), 함께 쓰는 설명 |
+| `app/mcp/common/page.py` | 목록 도구의 나눠 주기 (`limit`·`offset`) |
+| `app/mcp/common/service.py` | 도구 결과를 줄이는 공통 규칙 (`compact`) |
 | `app/mcp/<도메인>/tools.py` | 도메인의 도구 |
 | `app/core/auth/mcp.py` | MCP 토큰 검증과 scope 확인 |
 
@@ -53,7 +53,7 @@ sequenceDiagram
     Note over E: Origin, 토큰, scope 확인
     E->>S: 요청과 사용자
     S->>T: 도구 이름과 인자
-    Note over T: 모르는 인자, 경로 인자,<br/>목록 인자 확인
+    Note over T: 모르는 인자, 경로 인자,<br/>local 인자 확인
     T->>R: REST 요청
     R-->>T: 상태 코드와 본문
     T-->>S: 도구 결과
@@ -62,7 +62,7 @@ sequenceDiagram
 ```
 
 - `McpEndpoint`가 거절한 요청은 HTTP `401`·`403`으로 끝나고 SDK 앱에 가지 않습니다.
-- `call_tool`은 모르는 인자, 경로 인자(UUID), 목록 인자(`limit`, `offset`)만 확인합니다. 틀리면 REST 요청 없이 `422` 도구 오류입니다.
+- `call_tool`은 모르는 인자, 경로 인자(UUID), local 인자(`limit`, `offset`, `full`)만 확인합니다. 틀리면 REST 요청 없이 `422` 도구 오류입니다.
 - 그 밖의 입력 검증은 REST 경로가 합니다. REST의 `422`가 그대로 도구 오류가 됩니다.
 - REST 요청은 `httpx`의 `ASGITransport`로 앱에 넘깁니다. 미들웨어부터 다시 지나가므로 요청 한도, 계정 확인, 세션, 예외 처리는 그 REST 경로의 것입니다.
 - REST 요청의 사용자는 `/mcp`에서 검증한 사용자입니다. 토큰은 넘기지 않습니다.
@@ -87,9 +87,8 @@ sequenceDiagram
 | `arguments` | 인자 이름과 설명. 설명이 없는 인자는 `None` |
 | `route` | 부르는 REST 경로의 함수 (`app/api/v1`) |
 | `body` | 요청 본문이 되는 인자의 이름 |
-| `local` | REST 요청에 넣지 않는 인자의 모델 (`PageArgs`) |
 | `body_input` | 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO (`BodyInput`) |
-| `result` | REST 응답을 도구의 결과로 바꾸는 함수. 기본은 `compact` |
+| `shape` | 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙. 없으면 `compact`만 쓴다 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
@@ -98,7 +97,7 @@ sequenceDiagram
 |------|------------------|
 | REST 경로의 `{이름}`과 이름이 같은 인자 | 경로 |
 | `body`에 적은 인자 | 요청 본문 |
-| `local` 모델의 인자 | 넣지 않음 |
+| `limit`, `offset`, `full` (읽기 도구) | 넣지 않음 |
 | 그 밖의 인자 | 쿼리 매개변수 |
 
 `update_schedule`의 인자는 이렇게 나뉩니다.
@@ -141,8 +140,6 @@ TAG_TOOLS: tuple[McpTool, ...] = (
         ),
         arguments={},
         route=tags.read_tag_groups,
-        local=PageArgs,
-        result=page,
     ),
 )
 ```
@@ -186,13 +183,19 @@ DTO의 검증 오류는 본문 인자 이름 아래 위치의 `422`이고, 도�
 
 ### 목록 도구
 
-REST의 목록 경로는 전체를 한 번에 답합니다. 목록 도구는 `local=PageArgs`, `result=page`로 응답을 `limit`·`offset`으로 나눕니다.
+REST의 목록 경로는 전체를 한 번에 답합니다. 목록을 답하는 `GET` 경로의 도구는 `limit`, `offset`을 받고, 응답을 그만큼 나눠 답합니다.
+
+`limit`, `offset`, `full`은 도구를 앱에 맞출 때 경로의 메서드와 응답 스키마로 붙습니다(`ReadArgs`, `PageArgs`). `tools.py`에는 적지 않습니다.
 
 ### 결과 모양
 
-`compact`(`app/mcp/common/service.py`)는 값이 `null`인 키와 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다. 기본 `result`와 `page`의 항목에 씁니다.
+도구의 결과는 `BoundTool.output`(`app/mcp/common/tool.py`) 한 곳에서 만듭니다. 목록을 나누고, 결과(목록이면 항목마다)에 도구의 `shape`와 `compact`를 씁니다.
 
-도메인마다 더 줄일 것은 그 도메인의 `service.py`에 둡니다. 할 일(`app/mcp/todo/service.py`)은 딸린 일정을 `id`, `start_time`, `end_time`으로 줄이고, 할 일과 일정의 목록(`app/mcp/schedule/service.py`)은 `created_at`을 뺍니다.
+`compact`(`app/mcp/common/service.py`)는 안쪽 객체까지 값이 `null`인 키, `DROPPED`의 키(`created_at`, `updated_at`), 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다.
+
+읽기 도구의 `full`이 `true`면 `shape`와 `compact`를 쓰지 않습니다. 목록은 나누기만 합니다.
+
+도메인은 `shape`에 줄이는 규칙만 둡니다. 할 일(`app/mcp/todo/service.py`)은 딸린 일정을 `id`, `start_time`, `end_time`으로 줄입니다.
 
 결과 모양의 테스트는 `tests/mcp/test_results.py`에 있습니다.
 

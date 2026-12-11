@@ -7,10 +7,11 @@ MCP 할 일 도구 (app/api/v1/todos.py)
 테스트: tests/mcp/test_tools.py, tests/mcp/test_group_lists.py
 """
 from app.api.v1 import todos
-from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
-from app.mcp.common.page import page
+from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION
 from app.mcp.common.tool import McpTool
-from app.mcp.todo.service import todo_page, todo_result
+from app.mcp.todo.service import slim_todo
+
+_SCHEDULES_NOTE = "A todo's schedules carry only id, start_time and end_time unless full is true."
 
 TODO_TOOLS: tuple[McpTool, ...] = (
     McpTool(
@@ -20,7 +21,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "List the user's todos, ordered by status, then deadline, then newest first. "
             "parent_id links a todo to its parent todo. With tag_ids, status, deadline_start or deadline_end, "
             "the user's own todos that match come with their ancestors; an ancestor that does not match has "
-            "include_reason ANCESTOR."
+            "include_reason ANCESTOR. " + _SCHEDULES_NOTE
         ),
         arguments={
             "timezone": TIMEZONE_DESCRIPTION,
@@ -40,8 +41,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             ),
         },
         route=todos.read_todos,
-        local=PageArgs,
-        result=todo_page,
+        shape=slim_todo,
     ),
     McpTool(
         name="list_todo_groups",
@@ -52,16 +52,14 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         ),
         arguments={},
         route=todos.read_todo_groups,
-        local=PageArgs,
-        result=page,
     ),
     McpTool(
         name="get_todo",
         title="Get a todo",
-        description="Get one todo with its deadline schedules.",
+        description="Get one todo with its deadline schedules. " + _SCHEDULES_NOTE,
         arguments={"timezone": TIMEZONE_DESCRIPTION, "todo_id": None},
         route=todos.read_todo,
-        result=todo_result,
+        shape=slim_todo,
     ),
     McpTool(
         name="create_todo",
@@ -76,7 +74,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         },
         route=todos.create_todo,
         body="todo",
-        result=todo_result,
+        shape=slim_todo,
     ),
     McpTool(
         name="update_todo",
@@ -93,7 +91,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         },
         route=todos.update_todo,
         body="changes",
-        result=todo_result,
+        shape=slim_todo,
         destructive=True,
         idempotent=True,
     ),

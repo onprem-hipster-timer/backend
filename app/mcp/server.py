@@ -56,7 +56,9 @@ INSTRUCTIONS = (
     "Tools for the signed-in user's schedules and todos. "
     "Times are ISO 8601; results are in UTC unless the timezone argument is given. "
     "Before changing or deleting an item, find its id with a list or get tool. "
-    "Fields without a value are left out of results, so an absent key means no value."
+    "Results leave out fields without a value, created_at and updated_at, and owner_id and is_shared on the user's "
+    "own items; pass full: true to a read tool only when the user needs one of those, for example to tell when an "
+    "item was created or last changed."
 )
 
 

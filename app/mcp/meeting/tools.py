@@ -7,8 +7,7 @@ MCP 미팅 도구 (app/api/v1/meetings.py)
 테스트: tests/mcp/test_meeting.py
 """
 from app.api.v1 import meetings
-from app.mcp.common.dto import TIMEZONE_DESCRIPTION, PageArgs
-from app.mcp.common.page import page
+from app.mcp.common.dto import TIMEZONE_DESCRIPTION
 from app.mcp.common.tool import McpTool
 from app.mcp.meeting.dto import MeetingModeInput
 
@@ -27,8 +26,6 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         description="List the meetings the user created.",
         arguments={"timezone": TIMEZONE_DESCRIPTION},
         route=meetings.read_meetings,
-        local=PageArgs,
-        result=page,
     ),
     McpTool(
         name="get_meeting",
