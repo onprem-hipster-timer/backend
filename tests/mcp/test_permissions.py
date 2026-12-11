@@ -60,6 +60,7 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "update_meeting": {"meeting_id": ids["meeting"], "changes": {"title": "바뀐 회식"}},
         "delete_meeting": {"meeting_id": ids["meeting"]},
         "list_tag_groups": {},
+        "set_visibility": {"resource_type": "meeting", "resource_id": ids["meeting"], "visibility": {"level": "public"}},
     }
 
 

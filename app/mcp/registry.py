@@ -1,5 +1,5 @@
 """
-MCP 도구 목록 (일정·할 일·미팅·태그)
+MCP 도구 목록 (일정·할 일·미팅·태그·공개 범위)
 
 도구는 에이전트에 맞춘 정의(이름, 설명, 인자 설명, 결과 모양)와 그 도구가 부르는 REST 경로의 함수다.
 HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서 읽는다 (app/mcp/common/bind.py).
@@ -15,6 +15,9 @@ from app.mcp.meeting.tools import MEETING_TOOLS
 from app.mcp.schedule.tools import SCHEDULE_TOOLS
 from app.mcp.tag.tools import TAG_TOOLS
 from app.mcp.todo.tools import TODO_TOOLS
+from app.mcp.visibility.tools import VISIBILITY_TOOLS
 
 # 도구 목록. tools/list는 이 순서로 낸다
-TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (*SCHEDULE_TOOLS, *TODO_TOOLS, *MEETING_TOOLS, *TAG_TOOLS)}
+TOOLS: dict[str, McpTool] = {entry.name: entry for entry in (
+    *SCHEDULE_TOOLS, *TODO_TOOLS, *MEETING_TOOLS, *TAG_TOOLS, *VISIBILITY_TOOLS,
+)}

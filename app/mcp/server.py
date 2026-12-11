@@ -60,7 +60,8 @@ INSTRUCTIONS = (
     "Results leave out fields without a value, created_at and updated_at, and owner_id and is_shared on the user's "
     "own items; pass full: true to a read tool only when the user needs one of those, for example to tell when an "
     "item was created or last changed. "
-    "An error about the user's account comes with a hint; pass it on to the user."
+    "An error about the user's account comes with a hint; pass it on to the user. "
+    "Changing an item's visibility requires the user's explicit permission."
 )
 
 

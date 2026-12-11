@@ -6,7 +6,8 @@ MCP 도구를 앱에 맞추기 (bind, BoundTool)
 
 - 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 경로로 만든 OpenAPI 문서의 그 경로에서 가져온다.
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 실패한다
-- 경로 자리의 인자는 UUID여야 한다. 경로 자리가 UUID가 아닌 REST 경로는 도구로 내지 않는다
+- 경로 자리의 인자는 UUID이거나 문자열 enum이어야 한다. 그 밖의 경로 자리가 있는 REST 경로는 도구로 내지 않는다.
+  enum 자리의 값 목록은 BoundTool.path_enums에 둔다 (call.py가 확인한다)
 - inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
 - 읽기 도구(GET 경로)는 full을, 그중 목록을 답하는 경로의 도구는 limit·offset도 받는다 (ReadArgs, PageArgs).
   REST 요청에 넣지 않는 인자이고, REST 경로의 인자와 이름이 겹치면 실패한다
@@ -29,7 +30,7 @@ from app.mcp.common.tool import McpTool
 
 class BoundTool(CustomModel):
     """앱에 맞춘 도구 (bind). 앱의 경로에서 읽은 REST 메서드·경로, REST 요청에 넣지 않는 인자의 모델(local),
-    tools/list에 내는 도구 정의다"""
+    tools/list에 내는 도구 정의다. path_enums는 enum인 경로 자리의 인자와 그 값이고, 그 밖의 경로 자리는 UUID다"""
     model_config = ConfigDict(frozen=True)
 
     tool: McpTool
@@ -37,6 +38,7 @@ class BoundTool(CustomModel):
     path: str
     local: type[ReadArgs] | None
     definition: Tool
+    path_enums: dict[str, tuple[str, ...]] = {}
 
     @property
     def writes(self) -> bool:
@@ -52,7 +54,8 @@ class BoundTool(CustomModel):
 def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool:
     """routes(앱의 경로)에서 tool의 route가 붙은 메서드·경로를 찾고 openapi(앱의 OpenAPI 문서)로 도구 정의를 만든다
 
-    route가 한 번, 메서드 하나로 붙어 있지 않거나 arguments가 그 경로의 인자와 다르면 ValueError
+    route가 한 번, 메서드 하나로 붙어 있지 않거나, 경로 자리가 UUID도 문자열 enum도 아니거나, arguments가 그 경로의
+    인자와 다르면 ValueError
     """
     mounted = [
         (method, context.path_format) for context in iter_route_contexts(routes)
@@ -65,6 +68,7 @@ def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool
     operation = openapi["paths"].get(path, {}).get(method.lower())
     if operation is None:
         raise ValueError(f"{tool.name}: {method} {path} is not in the OpenAPI document")
+    path_enums = _path_enums(tool, openapi, operation, method, path)
     local = _local_args(method, operation)
     writes = method != "GET"
     hints = {"destructive_hint": tool.destructive, "idempotent_hint": tool.idempotent} if writes else {}
@@ -75,7 +79,29 @@ def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool
         input_schema=_input_schema(tool, openapi, operation, method, path, local),
         annotations=ToolAnnotations(title=tool.title, read_only_hint=not writes, open_world_hint=False, **hints),
     )
-    return BoundTool(tool=tool, method=method, path=path, local=local, definition=definition)
+    return BoundTool(
+        tool=tool, method=method, path=path, local=local, definition=definition, path_enums=path_enums,
+    )
+
+
+def _path_enums(tool: McpTool, openapi: dict, operation: dict, method: str, path: str) -> dict[str, tuple[str, ...]]:
+    """openapi의 method·path 경로(operation)에서 enum인 경로 자리의 인자와 그 값. 경로 자리가 UUID도 문자열 enum도
+    아니면 ValueError"""
+    enums, invalid = {}, []
+    for parameter in operation.get("parameters", []):
+        if parameter["in"] != "path":
+            continue
+        schema = openapi_schema(parameter["schema"], openapi)
+        values = schema.get("enum")
+        if (schema.get("type"), schema.get("format")) == ("string", "uuid"):
+            continue
+        if schema.get("type") == "string" and values and all(isinstance(value, str) for value in values):
+            enums[parameter["name"]] = tuple(values)
+        else:
+            invalid.append(parameter["name"])
+    if invalid:
+        raise ValueError(f"{tool.name}: path parameters {invalid} of {method} {path} are not UUIDs or string enums")
+    return enums
 
 
 def _local_args(method: str, operation: dict) -> type[ReadArgs] | None:
@@ -93,12 +119,6 @@ def _input_schema(
     """openapi의 method·path 경로(operation)와 local_args로 만든 inputSchema. tool의 arguments가 그 경로의 인자와
     다르면 ValueError"""
     parameters = {p["name"]: p for p in operation.get("parameters", []) if p["in"] in ("path", "query")}
-    not_uuid = [
-        name for name, p in parameters.items()
-        if p["in"] == "path" and (p["schema"].get("type"), p["schema"].get("format")) != ("string", "uuid")
-    ]
-    if not_uuid:
-        raise ValueError(f"{tool.name}: path parameters {not_uuid} of {method} {path} are not UUIDs")
     request_body = operation.get("requestBody")
     expected = {*parameters, *([tool.body] if tool.body else [])}
     local = local_args.model_fields if local_args else {}

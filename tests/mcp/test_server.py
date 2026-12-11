@@ -39,7 +39,7 @@ def test_2026_07_28_클라이언트는_핸드셰이크_없이_목록과_도구�
         "list_schedules", "get_schedule", "create_schedule", "update_schedule", "delete_schedule",
         "list_todos", "get_todo", "create_todo", "update_todo", "delete_todo", "list_todo_groups",
         "list_meetings", "get_meeting", "create_meeting", "update_meeting", "delete_meeting",
-        "list_tag_groups",
+        "list_tag_groups", "set_visibility",
     }
     assert mcp.ok("list_todos")["items"] == []
 
@@ -53,7 +53,7 @@ def test_그_전_판의_클라이언트는_initialize_뒤에_목록과_도구를
 
     assert client.post("/mcp", headers={**ACCEPT, **legacy.headers, "MCP-Protocol-Version": LEGACY},
                        json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
-    assert len(legacy.post("tools/list").json()["result"]["tools"]) == 17
+    assert len(legacy.post("tools/list").json()["result"]["tools"]) == 18
     created = legacy.ok("create_todo", {"todo": {"title": "그 전 판"}})
     assert [item["id"] for item in legacy.ok("list_todos")["items"]] == [created["id"]]
 

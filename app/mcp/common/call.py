@@ -7,12 +7,12 @@ MCP 도구의 실행 (call_tool)
 - 요청의 사용자는 /mcp에서 검증한 사용자다. 토큰은 넘기지 않고 요청 상태(MCP_TOOL_USER)로 넘긴다 (app/core/auth/mcp.py)
 - 요청은 /mcp 요청을 받은 앱(요청 상태 MCP_APP, app/mcp/server.py가 넣는다)에 넘긴다
 - REST 요청은 httpx의 ASGITransport로 앱에 넘긴다. 바깥 요청의 헤더(인증·본문 헤더 빼고)와 클라이언트 주소를 그대로 쓴다
-- 경로 자리의 인자는 UUID다. UUID가 아닌 값은 REST 요청 없이 REST와 같은 422 오류(loc ["path", 이름])라
-  /나 .. 같은 값이 다른 자리나 다른 경로로 넘어가지 않는다
+- 경로 자리의 인자는 UUID이거나 enum의 값 그대로다 (BoundTool.path_enums). 그렇지 않은 값은 REST 요청 없이 REST와 같은
+  422 오류(loc ["path", 이름])라 /나 .. 같은 값이 다른 자리나 다른 경로로 넘어가지 않는다
 - body_input(BodyInput, app/mcp/common/dto.py)은 본문 인자 중 MCP가 해석하는 부분이다 (예: 종일 일정의 all_day).
   그 DTO로 본문을 검증하고, MCP 전용 필드를 빼고, fill()이 돌려준 필드를 채워 REST에 넘긴다.
   검증 오류는 본문 인자 이름 아래 위치의 422, 도메인 예외는 REST처럼 그 status_code와 detail의 오류다
-- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID가 아니거나 local 인자나 body_input이 틀리면 REST 요청 없이 오류다.
+- 모르는 인자가 있거나 경로 자리의 인자가 없거나 UUID·enum의 값이 아니거나 local 인자나 body_input이 틀리면 REST 요청 없이 오류다.
   그 밖의 입력 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다
 - REST가 오류로 답하면 isError 결과다. 내용은 REST 응답의 status_code와 detail(도메인 오류는 message)이고,
   계정 상태 오류에는 hint가 붙는다 (result.py)
@@ -21,6 +21,8 @@ MCP 도구의 실행 (call_tool)
 """
 import json
 from collections.abc import Mapping
+from enum import Enum
+from functools import cache
 from typing import Any
 from urllib.parse import quote, urlencode
 from uuid import UUID
@@ -42,8 +44,14 @@ from app.mcp.common.result import output, tool_error, tool_result
 # REST 요청에 넘기지 않는 /mcp 요청의 헤더. 사용자는 요청 상태로 넘기고 본문은 새로 만든다
 _DROPPED_HEADERS = frozenset({b"authorization", b"content-type", b"content-length", b"transfer-encoding"})
 
-# 경로 자리의 인자 (bind.py가 UUID인 경로만 받는다)
+# 경로 자리의 인자 (bind.py가 UUID나 문자열 enum인 경로만 받는다)
 _UUID = TypeAdapter(UUID)
+
+
+@cache
+def _enum(values: tuple[str, ...]) -> TypeAdapter:
+    """values 중 하나와 같은 문자열만 받는 검증기. 오류는 REST의 enum 경로 인자와 같다"""
+    return TypeAdapter(Enum("PathEnum", {value: value for value in values}, type=str))
 
 # /mcp 요청을 받은 앱을 담는 요청 상태의 키
 MCP_APP = "mcp_app"
@@ -102,7 +110,7 @@ async def call_tool(
 ) -> CallToolResult:
     """user로 tools의 도구를 실행한다. 모르는 도구는 JSON-RPC 오류(Invalid params)다
 
-    모르는 인자·경로 자리의 인자(UUID)·local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
+    모르는 인자·경로 자리의 인자(UUID·enum)·local 인자 확인 → REST 요청 → 결과 모양. 여기서 틀리면 REST 요청을 만들지 않는다.
     그 밖의 검증(타입, 형식, 쿼리·본문의 필수 인자, 도메인 규칙)은 REST 경로가 한다.
     모르는 인자는 tools/list에 낸 도구 정의의 inputSchema로 가린다
     """
@@ -118,10 +126,11 @@ async def call_tool(
     invalid = []
     for argument in entry.path_arguments:
         if arguments.get(argument) is None:
-            invalid.append({"type": "missing", "loc": [argument], "msg": "Field required"})
+            invalid.append({"type": "missing", "loc": ["path", argument], "msg": "Field required"})
             continue
         try:
-            _UUID.validate_python(arguments[argument])
+            values = entry.path_enums.get(argument)
+            (_enum(values) if values else _UUID).validate_python(arguments[argument])
         except ValidationError as e:
             invalid += [{**error, "loc": ["path", argument]} for error in json.loads(e.json(include_url=False))]
     if invalid:

@@ -1141,7 +1141,7 @@
       "readOnlyHint": true,
       "title": "Get a meeting"
     },
-    "description": "Get one meeting the user can see. The result's url is the meeting's link to share with participants.",
+    "description": "Get one meeting the user can see. The result's url is the meeting's link to share with participants. A new meeting is private, so others can open the link only after set_visibility lets them; allow_guests needs public visibility.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1182,7 +1182,7 @@
       "readOnlyHint": false,
       "title": "Create a meeting"
     },
-    "description": "Create a meeting to find a time with others. The user becomes its owner. The result's url is the meeting's link to share with participants.",
+    "description": "Create a meeting to find a time with others. The user becomes its owner. The result's url is the meeting's link to share with participants. A new meeting is private, so others can open the link only after set_visibility lets them; allow_guests needs public visibility.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1472,5 +1472,102 @@
     },
     "name": "list_tag_groups",
     "title": "List tag groups"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set visibility"
+    },
+    "description": "Set who can see one of the user's schedules, todos or meetings. YOU MUST have the user's explicit permission before calling this tool: ask first, and never change visibility or make an item public on your own.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "resource_type": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "timer",
+            "todo",
+            "meeting"
+          ],
+          "description": "The kind of item: schedule, todo or meeting."
+        },
+        "resource_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The item's id."
+        },
+        "visibility": {
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "private",
+                "friends",
+                "selected",
+                "allowed_emails",
+                "public"
+              ]
+            },
+            "allowed_user_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "allowed_emails": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "allowed_domains": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "type": "object",
+          "required": [
+            "level"
+          ],
+          "additionalProperties": false,
+          "description": "level is the new visibility: private (only the user), friends (all of the user's friends), selected (the friends in allowed_user_ids), allowed_emails (signed-in users whose verified email is in allowed_emails or whose email domain is in allowed_domains) or public (everyone). allowed_user_ids applies only to selected, and allowed_emails and allowed_domains only to allowed_emails."
+        }
+      },
+      "required": [
+        "resource_type",
+        "resource_id",
+        "visibility"
+      ],
+      "additionalProperties": false
+    },
+    "name": "set_visibility",
+    "title": "Set visibility"
   }
 ]
