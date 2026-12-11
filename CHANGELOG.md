@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.11-0a77825] - 2026-12-11
+
 ### Added
 
 - **Todo list status and deadline filters**: `GET /v1/todos` takes `status` (one or more of `UNSCHEDULED`, `SCHEDULED`, `DONE`, `CANCELLED`; another value is 422), `deadline_start` (inclusive) and `deadline_end` (exclusive). Bounds without an offset are UTC. With either bound, todos without a deadline are left out. For the user's own todos these filters are judged together with `tag_ids`, and ancestors of matching todos come with `include_reason` `ANCESTOR`; shared todos are returned only when they match. `list_todos` in MCP takes the same arguments. Docs: `docs/guides/todo.ko.md`, `docs/guides/mcp.ko.md`.
@@ -635,7 +641,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...HEAD
+[v2026.12.11-0a77825]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...v2026.12.11-0a77825
 [v2026.12.11-5a2ad69]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...v2026.12.11-5a2ad69
 [v2026.12.06-f101bd2]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...v2026.12.06-f101bd2
 [v2026.12.04-34ae170]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...v2026.12.04-34ae170
