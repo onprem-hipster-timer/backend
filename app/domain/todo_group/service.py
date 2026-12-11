@@ -50,9 +50,10 @@ class TodoGroupService:
             _raise_group_not_found(group_id)
         return todo_group
 
-    def get_all_todo_groups(self) -> List[TodoGroup]:
-        """모든 할 일 그룹. 기본 그룹을 보장한 뒤 기본 먼저, 나머지는 이름순"""
-        self.get_or_create_default()
+    def get_all_todo_groups(self, create_default: bool = True) -> List[TodoGroup]:
+        """모든 할 일 그룹. 기본 먼저, 나머지는 이름순. create_default면 기본 그룹을 보장한 뒤 읽는다"""
+        if create_default:
+            self.get_or_create_default()
         return crud.get_all_todo_groups(self.session, self.owner_id)
 
     def update_todo_group(self, group_id: UUID, data: TodoGroupUpdate) -> TodoGroup:

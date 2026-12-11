@@ -66,7 +66,7 @@
               "type": "null"
             }
           ],
-          "description": "Only schedules that have all of these tags."
+          "description": "Only schedules that have all of these tags. Tag ids come from list_tag_groups."
         },
         "group_ids": {
           "anyOf": [
@@ -81,14 +81,14 @@
               "type": "null"
             }
           ],
-          "description": "Only schedules that have a tag in one of these tag groups."
+          "description": "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
         }
       },
+      "additionalProperties": false,
       "required": [
         "start_date",
         "end_date"
-      ],
-      "additionalProperties": false
+      ]
     },
     "name": "list_schedules",
     "title": "List schedules"
@@ -259,16 +259,50 @@
                   "type": "null"
                 }
               ]
+            },
+            "all_day": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "start_date": {
+                      "description": "First day (YYYY-MM-DD).",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "end_date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last day (YYYY-MM-DD). The start date when omitted."
+                    }
+                  },
+                  "required": [
+                    "start_date"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
             }
           },
           "type": "object",
           "required": [
-            "title",
-            "start_time",
-            "end_time"
+            "title"
           ],
           "additionalProperties": false,
-          "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
+          "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. start_time and end_time are required unless all_day is given. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
         }
       },
       "required": [
@@ -418,6 +452,42 @@
                 "clear_deadline",
                 "keep_deadline"
               ]
+            },
+            "all_day": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "start_date": {
+                      "description": "First day (YYYY-MM-DD).",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "end_date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last day (YYYY-MM-DD). The start date when omitted."
+                    }
+                  },
+                  "required": [
+                    "start_date"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Make an all-day schedule: the server sets start_time to 00:00 of start_date and end_time to 23:59 of end_date in the timezone argument, which is then required. Do not give start_time or end_time with it."
             }
           },
           "type": "object",
@@ -558,7 +628,7 @@
               "type": "null"
             }
           ],
-          "description": "Only todos that have all of these tags (and their ancestors)."
+          "description": "Only todos that have all of these tags (and their ancestors). Tag ids come from list_tag_groups."
         },
         "todo_group_ids": {
           "anyOf": [
@@ -573,13 +643,42 @@
               "type": "null"
             }
           ],
-          "description": "Only todos in these todo groups."
+          "description": "Only todos in these todo groups. Todo group ids come from list_todo_groups."
         }
       },
       "additionalProperties": false
     },
     "name": "list_todos",
     "title": "List todos"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List todo groups"
+    },
+    "description": "List the user's existing todo groups, the default group first. A group's id goes in todo_group_ids of list_todos and todo_group_id of create_todo; create_todo without todo_group_id uses the default group.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_todo_groups",
+    "title": "List todo groups"
   },
   {
     "annotations": {
@@ -921,5 +1020,373 @@
     },
     "name": "delete_todo",
     "title": "Delete a todo"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List meetings"
+    },
+    "description": "List the meetings the user created.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_meetings",
+    "title": "List meetings"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get a meeting"
+    },
+    "description": "Get one meeting the user can see.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false
+    },
+    "name": "get_meeting",
+    "title": "Get a meeting"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a meeting"
+    },
+    "description": "Create a meeting to find a time with others. The user becomes its owner.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting": {
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "start_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "end_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "excluded_dates": {
+              "items": {
+                "type": "string",
+                "format": "date"
+              },
+              "type": "array",
+              "default": []
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ]
+            },
+            "start_time": {
+              "type": "string",
+              "format": "time"
+            },
+            "end_time": {
+              "type": "string",
+              "format": "time"
+            },
+            "time_slot_minutes": {
+              "type": "integer",
+              "default": 30
+            },
+            "allow_guests": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "type": "object",
+          "required": [
+            "title",
+            "start_date",
+            "timezone",
+            "mode"
+          ],
+          "additionalProperties": false,
+          "description": "The new meeting. mode is how participants answer: hourly picks times between start_time and end_time on each meeting date (at most 7 meeting dates), daily picks whole dates, weekly picks weekdays. For daily the server sets start_time and end_time to 00:00 (the whole day); for weekly it also sets end_date to start_date + 6 days, so give start_date with it. Do not give the fields the mode sets. Dates are YYYY-MM-DD and times HH:MM in the meeting's IANA timezone; end_time 00:00 is the end of the day."
+        }
+      },
+      "required": [
+        "meeting"
+      ],
+      "additionalProperties": false
+    },
+    "name": "create_meeting",
+    "title": "Create a meeting"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Update a meeting"
+    },
+    "description": "Change fields of a meeting the user owns.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "changes": {
+          "properties": {
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "start_date": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_date": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "excluded_dates": {
+              "items": {
+                "type": "string",
+                "format": "date"
+              },
+              "type": "array"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ]
+            },
+            "start_time": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_time": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "time_slot_minutes": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "allow_guests": {
+              "type": "boolean"
+            }
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Only the fields to change. mode is how participants answer: hourly picks times between start_time and end_time on each meeting date (at most 7 meeting dates), daily picks whole dates, weekly picks weekdays. For daily the server sets start_time and end_time to 00:00 (the whole day); for weekly it also sets end_date to start_date + 6 days, so give start_date with it. Do not give the fields the mode sets. Dates are YYYY-MM-DD and times HH:MM in the meeting's IANA timezone; end_time 00:00 is the end of the day."
+        }
+      },
+      "required": [
+        "meeting_id",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "name": "update_meeting",
+    "title": "Update a meeting"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Delete a meeting"
+    },
+    "description": "Delete a meeting the user owns.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false
+    },
+    "name": "delete_meeting",
+    "title": "Delete a meeting"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List tag groups"
+    },
+    "description": "List the user's tag groups with their tags. Every tag belongs to a tag group. A tag's id goes in tag_ids of list_schedules and list_todos, a group's id in group_ids of list_schedules.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_tag_groups",
+    "title": "List tag groups"
   }
 ]

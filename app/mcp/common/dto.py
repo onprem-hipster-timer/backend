@@ -5,10 +5,11 @@ MCP 도구 인자의 공통
 - openapi_schema: 앱의 OpenAPI 문서에 있는 REST 인자·본문의 스키마를 inputSchema의 속성으로 만든다
 - closed, unknown_keys: 속성이 있는 객체 스키마에 모르는 키를 막고(additionalProperties: false), 인자에서 그 키를 찾는다
 - PageArgs: 목록 도구가 받는 인자. REST 요청에 넣지 않는다
+- BodyInput: 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 부분
 """
-from typing import Any
+from typing import Any, ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.base_model import CustomModel
 
@@ -94,6 +95,23 @@ def unknown_keys(value: Any, schema: dict, loc: tuple = ()) -> list[tuple]:
 class PageArgs(CustomModel):
     limit: int = Field(PAGE_LIMIT_DEFAULT, ge=1, le=PAGE_LIMIT_MAX, description="Maximum number of items to return.")
     offset: int = Field(0, ge=0, description="Number of items to skip. Use next_offset from the previous result.")
+
+
+class BodyInput(CustomModel):
+    """본문 인자 중 MCP가 해석하는 부분 (McpTool.body_input)
+
+    본문 전체로 검증한다. 모르는 필드(REST의 필드)는 무시하고, REST의 필드를 읽으려면 그 이름의 필드를 둔다.
+    검증 context의 timezone은 도구의 timezone 인자다.
+    MCP_FIELDS는 REST에 없는 필드라 REST 본문에서 뺀다. fill()은 REST 본문에 채울 필드(JSON 값)를 돌려주고,
+    FILLS는 fill()이 채울 수 있는 필드라 inputSchema에서 필수가 아니다. 그 밖의 필드의 검증은 REST 경로가 한다
+    """
+    model_config = ConfigDict(extra="ignore")
+
+    MCP_FIELDS: ClassVar[tuple[str, ...]] = ()
+    FILLS: ClassVar[tuple[str, ...]] = ()
+
+    def fill(self, timezone: str | None) -> dict[str, Any]:
+        raise NotImplementedError
 
 
 # 여러 도구가 함께 받는 인자의 설명

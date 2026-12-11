@@ -28,14 +28,16 @@ from tests.mcp.conftest import (
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
 RANGE = {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-31T23:59:59Z"}
+MEETING = {"title": "회식", "start_date": "2024-01-08", "end_date": "2024-01-12", "timezone": "Asia/Seoul", "mode": "daily"}
 
 
 @pytest.fixture
 def items(mcp):
-    """member-1의 일정 하나와 할 일 하나"""
+    """member-1의 일정 하나, 할 일 하나, 미팅 하나"""
     schedule = mcp.ok("create_schedule", {"schedule": {"title": "회의", "start_time": START, "end_time": END}})
     todo = mcp.ok("create_todo", {"todo": {"title": "할 일"}})
-    return {"schedule": schedule["id"], "todo": todo["id"]}
+    meeting = mcp.ok("create_meeting", {"meeting": MEETING})
+    return {"schedule": schedule["id"], "todo": todo["id"], "meeting": meeting["id"]}
 
 
 def sample_arguments(ids: dict) -> dict[str, dict]:
@@ -51,6 +53,13 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "create_todo": {"todo": {"title": "새 할 일"}},
         "update_todo": {"todo_id": ids["todo"], "changes": {"status": "DONE"}},
         "delete_todo": {"todo_id": ids["todo"]},
+        "list_todo_groups": {},
+        "list_meetings": {},
+        "get_meeting": {"meeting_id": ids["meeting"]},
+        "create_meeting": {"meeting": {**MEETING, "title": "새 회식"}},
+        "update_meeting": {"meeting_id": ids["meeting"], "changes": {"title": "바뀐 회식"}},
+        "delete_meeting": {"meeting_id": ids["meeting"]},
+        "list_tag_groups": {},
     }
 
 
@@ -60,12 +69,15 @@ WRITE_TOOLS = sorted(name for name, entry in _tools(app).items() if entry.writes
 
 
 def _snapshot(mcp) -> tuple:
-    return (mcp.ok("list_schedules", RANGE)["items"], mcp.ok("list_todos")["items"])
+    return (mcp.ok("list_schedules", RANGE)["items"], mcp.ok("list_todos")["items"], mcp.ok("list_meetings")["items"])
 
 
 def test_모든_도구의_시험_인자가_있다():
-    assert set(sample_arguments({"schedule": "", "todo": ""})) == set(TOOLS)
-    assert READ_TOOLS == ["get_schedule", "get_todo", "list_schedules", "list_todos"]
+    assert set(sample_arguments({"schedule": "", "todo": "", "meeting": ""})) == set(TOOLS)
+    assert READ_TOOLS == [
+        "get_meeting", "get_schedule", "get_todo", "list_meetings", "list_schedules", "list_tag_groups",
+        "list_todo_groups", "list_todos",
+    ]
 
 
 # ============ scope ============
@@ -314,10 +326,13 @@ def _missing_like(mcp, name: str, arguments: dict, missing_arguments: dict):
         ("get_todo", "todo_id", {}),
         ("update_todo", "todo_id", {"changes": {"status": "DONE"}}),
         ("delete_todo", "todo_id", {}),
+        ("get_meeting", "meeting_id", {}),
+        ("update_meeting", "meeting_id", {"changes": {"title": "남의 것"}}),
+        ("delete_meeting", "meeting_id", {}),
     ],
 )
 def test_다른_사람의_일정과_할_일은_없는_것과_같다(mcp, other, items, name, key, extra):
-    target = items["schedule"] if key == "schedule_id" else items["todo"]
+    target = items[key.removesuffix("_id")]
     before = _snapshot(mcp)
     _missing_like(other, name, {key: target, **extra}, {key: MISSING, **extra})
     assert _snapshot(mcp) == before
@@ -337,6 +352,7 @@ def test_다른_사람의_반복_일정_회차도_없는_것과_같다(mcp, othe
 def test_다른_사람의_목록에는_보이지_않는다(other, items):
     assert other.ok("list_schedules", {**RANGE, "scope": "all"})["items"] == []
     assert other.ok("list_todos", {"scope": "all"})["items"] == []
+    assert other.ok("list_meetings")["items"] == []
 
 
 @pytest.mark.parametrize(
@@ -409,7 +425,8 @@ def test_읽기_도구는_쓰기_scope가_있어도_읽기_세션만_열고_DB�
 def test_쓰기_도구는_쓰기_세션_하나만_연다(mcp, items, sessions, name):
     sessions["kinds"].clear()
     mcp.ok(name, sample_arguments(items)[name])
-    assert sessions["kinds"] == [False]
+    # delete_meeting은 삭제를 커밋한 뒤 그 미팅의 게스트를 폐기하는 세션을 하나 더 연다 (REST와 같다)
+    assert sessions["kinds"] == ([False, False] if name == "delete_meeting" else [False])
 
 
 @pytest.mark.parametrize("name", sorted(TOOLS))

@@ -1,6 +1,6 @@
 # MCP 서버
 
-backend는 MCP(Model Context Protocol) 서버로도 동작합니다. MCP 클라이언트(Claude, ChatGPT, VS Code 등)는 로그인한 사용자의 일정과 할 일을 읽고 바꿀 수 있습니다.
+backend는 MCP(Model Context Protocol) 서버로도 동작합니다. MCP 클라이언트(Claude, ChatGPT, VS Code 등)는 로그인한 사용자의 일정, 할 일, 미팅을 읽고 바꿀 수 있습니다.
 
 MCP 서버는 리소스 서버입니다. 토큰은 인증 서버가 발급하고, backend는 요청마다 토큰을 직접 검증합니다.
 
@@ -129,6 +129,13 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `create_todo` | 할 일 만들기 | 읽기·쓰기 | `POST /v1/todos` |
 | `update_todo` | 할 일 바꾸기. 완료는 `status`를 `DONE`으로 바꾼다 | 읽기·쓰기 | `PATCH /v1/todos/{id}` |
 | `delete_todo` | 할 일 지우기 | 읽기·쓰기 | `DELETE /v1/todos/{id}` |
+| `list_todo_groups` | 있는 할 일 그룹 목록. 기본 그룹이 먼저다. 기본 그룹을 만들지 않는다 | 읽기 | `GET /v1/todos/groups` |
+| `list_meetings` | 내가 만든 미팅 목록 | 읽기 | `GET /v1/meetings` |
+| `get_meeting` | 볼 수 있는 미팅 하나 | 읽기 | `GET /v1/meetings/{id}` |
+| `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |
+| `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
+| `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
+| `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답으로 답합니다. 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
@@ -138,7 +145,7 @@ PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ### 도구의 인자
 
-REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `changes` 인자입니다. 굵은 인자는 필수입니다.
+REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `changes` 인자입니다. 굵은 인자는 필수입니다.
 
 | 도구 | 인자 |
 |------|------|
@@ -152,14 +159,51 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | `create_todo` | **`todo`**, `timezone` |
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |
 | `delete_todo` | **`todo_id`**, `linked_schedule_policy`, `linked_timer_policy` |
+| `list_todo_groups` | `limit`, `offset` |
+| `list_meetings` | `timezone`, `limit`, `offset` |
+| `get_meeting` | **`meeting_id`**, `timezone` |
+| `create_meeting` | **`meeting`**, `timezone` |
+| `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
+| `delete_meeting` | **`meeting_id`** |
+| `list_tag_groups` | `limit`, `offset` |
 
-`schedule`, `todo`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
+`schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 
-도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`와 `todo_id`는 UUID입니다.
+`list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. `list_todos`의 `todo_group_ids`는 `list_todo_groups`가 주는 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
+
+도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`는 UUID입니다.
 
 시각은 ISO 8601입니다. 결과의 시각은 UTC이고, `timezone` 인자를 주면 그 시간대로 답합니다.
+
+### 종일 일정
+
+`create_schedule`의 `schedule`과 `update_schedule`의 `changes`는 `all_day`(`start_date`, `end_date`)를 받습니다. 주면 `start_date`의 00:00부터 `end_date`의 23:59까지를 `timezone` 인자의 시각으로 채웁니다. 앱이 종일 일정으로 보여 주는 시각과 같습니다.
+
+`end_date`를 빼면 하루짜리 일정입니다.
+
+`all_day`를 주면 `timezone`이 필수이고, `start_time`과 `end_time`은 함께 보낼 수 없습니다. 어기거나 `end_date`가 `start_date`보다 빠르면 `422`, `timezone`이 틀리면 REST와 같은 `400` 도구 오류로 답합니다.
+
+```json
+{"schedule": {"title": "크리스마스", "all_day": {"start_date": "2026-12-25"}}, "timezone": "Asia/Seoul"}
+```
+
+### 미팅 방식별 기본값
+
+`create_meeting`의 `meeting`과 `update_meeting`의 `changes`는 `mode`가 `daily`나 `weekly`면 그 방식이 정하는 값을 채웁니다.
+
+| `mode` | 채우는 값 |
+|--------|-----------|
+| `daily` | `start_time`, `end_time`을 `00:00`(하루 전체)으로 |
+| `weekly` | `start_time`, `end_time`을 `00:00`으로, `end_date`를 `start_date`의 6일 뒤로 |
+| `hourly` | 채우지 않음 |
+
+채우는 값을 함께 보내거나 `weekly`에 `start_date`가 없으면 `422` 도구 오류로 답합니다. `update_meeting`은 `changes`에 `mode`가 있을 때만 채우므로, `weekly`로 바꿀 때는 `start_date`도 함께 보냅니다. 그 밖의 검증은 REST 경로가 합니다.
+
+```json
+{"meeting": {"title": "주간 회의", "mode": "weekly", "start_date": "2026-12-14", "timezone": "Asia/Seoul"}}
+```
 
 ### 목록 도구의 결과
 
@@ -208,7 +252,7 @@ HTTP/1.1 403 Forbidden
 WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
 
-다른 사람의 일정과 할 일은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있습니다([접근권한](visibility.ko.md)).
+다른 사람의 일정, 할 일, 미팅은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있고, 다른 사람의 미팅은 공개 범위가 허락하면 `get_meeting`으로 볼 수만 있습니다([접근권한](visibility.ko.md)).
 
 계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다.
 

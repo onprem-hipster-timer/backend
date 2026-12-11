@@ -34,6 +34,7 @@ from app.core.auth import (
     security,
 )
 from app.core.config import settings
+from app.core.auth.mcp import mcp_tool_user
 from app.crud import user_profile as user_profile_crud
 from app.db.session import CommittingSession, get_db_transactional
 from app.domain.dateutil.service import parse_timezone
@@ -75,7 +76,11 @@ async def get_meeting_principal(
         request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> CurrentUser | None:
-    """요청 토큰의 주체 (회원·게스트를 가리지 않는다). 토큰이 없으면 None, 검증에 실패하면 401"""
+    """요청 토큰의 주체 (회원·게스트를 가리지 않는다). MCP 도구 호출이면 /mcp에서 검증한 사용자.
+    토큰이 없으면 None, 검증에 실패하면 401"""
+    tool_user = mcp_tool_user(request)
+    if tool_user is not None:
+        return tool_user
     if credentials is None and app_config.settings.OIDC_ENABLED:
         return None
     return await authenticate_request(request, credentials)

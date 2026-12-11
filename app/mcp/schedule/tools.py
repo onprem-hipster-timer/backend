@@ -10,6 +10,7 @@ from app.api.v1 import schedules
 from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
 from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
+from app.mcp.schedule.dto import AllDayInput
 
 _INSTANCE_START_DESCRIPTION = (
     "For one occurrence of a recurring schedule: its instance_start from list_schedules, "
@@ -29,8 +30,10 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "start_date": "Start of the range (ISO 8601).",
             "end_date": "End of the range (ISO 8601).",
             "scope": SCOPE_DESCRIPTION,
-            "tag_ids": "Only schedules that have all of these tags.",
-            "group_ids": "Only schedules that have a tag in one of these tag groups.",
+            "tag_ids": "Only schedules that have all of these tags. Tag ids come from list_tag_groups.",
+            "group_ids": (
+                "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
+            ),
         },
         route=schedules.read_schedules,
         local=PageArgs,
@@ -55,11 +58,13 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "timezone": TIMEZONE_DESCRIPTION,
             "schedule": (
                 "The new schedule. Times are ISO 8601; a time without an offset is UTC. "
+                "start_time and end_time are required unless all_day is given. "
                 "recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
             ),
         },
         route=schedules.create_schedule,
         body="schedule",
+        body_input=AllDayInput,
     ),
     McpTool(
         name="update_schedule",
@@ -76,6 +81,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         },
         route=schedules.update_schedule,
         body="changes",
+        body_input=AllDayInput,
         destructive=True,
         idempotent=True,
     ),
