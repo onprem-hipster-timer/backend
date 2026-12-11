@@ -17,7 +17,9 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         title="List todos",
         description=(
             "List the user's todos, ordered by status, then deadline, then newest first. "
-            "parent_id links a todo to its parent todo."
+            "parent_id links a todo to its parent todo. With tag_ids, status, deadline_start or deadline_end, "
+            "the user's own todos that match come with their ancestors; an ancestor that does not match has "
+            "include_reason ANCESTOR."
         ),
         arguments={
             "timezone": TIMEZONE_DESCRIPTION,
@@ -26,6 +28,15 @@ TODO_TOOLS: tuple[McpTool, ...] = (
                 "Only todos that have all of these tags (and their ancestors). Tag ids come from list_tag_groups."
             ),
             "todo_group_ids": "Only todos in these todo groups. Todo group ids come from list_todo_groups.",
+            "status": "Only todos with one of these statuses.",
+            "deadline_start": (
+                "Only todos with a deadline at or after this time (ISO 8601; UTC without an offset). "
+                "Todos without a deadline are left out."
+            ),
+            "deadline_end": (
+                "Only todos with a deadline before this time (ISO 8601; UTC without an offset). "
+                "Todos without a deadline are left out."
+            ),
         },
         route=todos.read_todos,
         local=PageArgs,

@@ -7,6 +7,7 @@ FastAPI Best Practices:
 - Domain Exception을 발생시켜 비즈니스 규칙 위반 표현
 """
 from dataclasses import dataclass
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.crud import schedule as schedule_crud
 from app.crud import timer as timer_crud
 from app.crud import todo as crud
 from app.crud import visibility as visibility_crud
+from app.domain.dateutil.service import ensure_utc_naive
 from app.domain.schedule.schema.dto import ScheduleRead
 from app.domain.tag.model import Tag
 from app.domain.tag.schema.dto import TagRead
@@ -274,7 +276,14 @@ class TodoService:
 
         return todo, True
 
-    def get_shared_todos(self) -> list[Todo]:
+    def get_shared_todos(
+            self,
+            todo_group_ids: Optional[List[UUID]] = None,
+            tag_ids: Optional[List[UUID]] = None,
+            statuses: Optional[List[TodoStatus]] = None,
+            deadline_start: Optional[datetime] = None,
+            deadline_end: Optional[datetime] = None,
+    ) -> list[Todo]:
         """
         공유된 Todo 조회 (타인 소유, 접근 권한 있는 것만)
         
@@ -282,7 +291,11 @@ class TodoService:
         1. visibility 후보 목록 조회
         2. 리소스 배치 조회
         3. 배치 권한 필터링
-        
+        4. 필터에 맞는 것만 (조상은 넣지 않는다). 필터를 주지 않으면 모두
+
+        :param todo_group_ids: 이 할 일 그룹 중 하나에 속한 Todo
+        :param tag_ids: 이 태그를 모두 가진 Todo (AND 방식)
+        :param statuses, deadline_start, deadline_end: _matches_filters
         :return: 공유된 Todo 리스트
         """
         # 1. 후보 목록 조회 (visibility != PRIVATE, owner != me)
@@ -304,44 +317,61 @@ class TodoService:
 
         # 3. 배치 권한 필터링
         visibility_service = VisibilityService(self.session, self.current_user)
-        return visibility_service.filter_accessible_resources(
+        accessible = visibility_service.filter_accessible_resources(
             resource_type=ResourceType.TODO,
             visibilities=visibilities,
             resources=todos,
             get_resource_id=lambda t: t.id,
         )
 
-    def get_all_todos(
+        # 4. 필터 적용
+        return [
+            t for t in accessible
+            if (not todo_group_ids or t.todo_group_id in todo_group_ids)
+            and (not tag_ids or set(tag_ids) <= {tag.id for tag in t.tags})
+            and self._matches_filters(t, statuses, deadline_start, deadline_end)
+        ]
+
+    def list_todos(
             self,
             tag_ids: Optional[List[UUID]] = None,
             todo_group_ids: Optional[List[UUID]] = None,
             parent_id: Optional[UUID] = None,
+            statuses: Optional[List[TodoStatus]] = None,
+            deadline_start: Optional[datetime] = None,
+            deadline_end: Optional[datetime] = None,
     ) -> TodoListResult:
         """
-        모든 Todo 조회 + include_reason 맵 반환
+        내 Todo 목록 조회 (그룹·태그·상태·마감 필터) + include_reason 맵 반환
         
         비즈니스 로직:
         - tag_ids: AND 방식 (모든 지정 태그 포함해야 함)
         - todo_group_ids: 해당 할 일 그룹에 속한 Todo 반환
         - parent_id: 부모 Todo로 필터링
+        - statuses, deadline_start, deadline_end: _matches_filters
         - 정렬: STATUS_ORDER → deadline(오름차순, null은 뒤) → created_at(내림차순)
-        - 태그 필터 시 조상도 포함, include_reason으로 MATCH/ANCESTOR 구분
+        - 태그·상태·마감 필터 시 조상도 포함, include_reason으로 MATCH/ANCESTOR 구분
         
         :param tag_ids: 필터링할 태그 ID 리스트 (AND 방식)
         :param todo_group_ids: 필터링할 할 일 그룹 ID 리스트
         :param parent_id: 부모 Todo ID (선택)
+        :param statuses: 이 상태 중 하나인 Todo
+        :param deadline_start: 마감이 이 시각 이후(포함)인 Todo
+        :param deadline_end: 마감이 이 시각 이전(미포함)인 Todo
         :return: TodoListResult (todos + include_reason_by_id)
         """
         # 1. DB 조회 (정렬 적용)
         all_todos = crud.get_todos_sorted(self.session, self.owner_id, todo_group_ids, parent_id)
 
-        # 2. 태그 필터가 없으면 전부 MATCH
-        if not tag_ids:
+        # 2. 태그·상태·마감 필터가 없으면 전부 MATCH
+        if not (tag_ids or statuses or deadline_start or deadline_end):
             reason_map = {t.id: TodoIncludeReason.MATCH for t in all_todos}
             return TodoListResult(todos=all_todos, include_reason_by_id=reason_map)
 
-        # 3. 태그 필터 적용 → matched_ids
-        matched_ids = self._apply_tag_filter(all_todos, tag_ids)
+        # 3. 태그·상태·마감 필터 적용 → matched_ids
+        matched_ids = self._apply_tag_filter(all_todos, tag_ids) & {
+            t.id for t in all_todos if self._matches_filters(t, statuses, deadline_start, deadline_end)
+        }
 
         # 4. parent_by_id 맵 구성 (session.get 최소화)
         parent_by_id = {t.id: t.parent_id for t in all_todos}
@@ -357,6 +387,30 @@ class TodoService:
         visible_todos = [t for t in all_todos if t.id in visible_ids]
 
         return TodoListResult(todos=visible_todos, include_reason_by_id=reason_map)
+
+    @staticmethod
+    def _matches_filters(
+            todo: Todo,
+            statuses: Optional[List[TodoStatus]] = None,
+            deadline_start: Optional[datetime] = None,
+            deadline_end: Optional[datetime] = None,
+    ) -> bool:
+        """
+        상태·마감 필터에 맞는지 (내 목록의 MATCH 판정, 공유된 Todo의 필터)
+
+        - statuses: 이 상태 중 하나
+        - 마감 구간은 반열린 구간 [deadline_start, deadline_end). 시간대가 없는 값은 UTC로 읽는다
+        - 마감 경계를 하나라도 주면 마감이 없는 Todo는 맞지 않는다
+        """
+        if statuses and todo.status not in statuses:
+            return False
+        if deadline_start is None and deadline_end is None:
+            return True
+        if todo.deadline is None:
+            return False
+        if deadline_start is not None and todo.deadline < ensure_utc_naive(deadline_start):
+            return False
+        return deadline_end is None or todo.deadline < ensure_utc_naive(deadline_end)
 
     def _apply_tag_filter(
             self,
@@ -642,7 +696,7 @@ class TodoService:
         :return: Todo 통계
         """
         # Todo 조회
-        result = self.get_all_todos(todo_group_ids=[todo_group_id] if todo_group_id else None)
+        result = self.list_todos(todo_group_ids=[todo_group_id] if todo_group_id else None)
         todos = result.todos
 
         # Todo별 태그 조회

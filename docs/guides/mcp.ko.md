@@ -154,7 +154,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | `create_schedule` | **`schedule`**, `timezone` |
 | `update_schedule` | **`schedule_id`**, **`changes`**, `instance_start`, `timezone` |
 | `delete_schedule` | **`schedule_id`**, `instance_start`, `source_todo_policy`, `linked_timer_policy` |
-| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `timezone`, `limit`, `offset` |
+| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `status`, `deadline_start`, `deadline_end`, `timezone`, `limit`, `offset` |
 | `get_todo` | **`todo_id`**, `timezone` |
 | `create_todo` | **`todo`**, `timezone` |
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |

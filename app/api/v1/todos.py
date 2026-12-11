@@ -13,6 +13,7 @@ FastAPI Best Practices:
   - ScheduleService.try_get_schedule_read(): Schedule 권한 검증 후 DTO 반환
   - TodoService.to_read_dto(): 검증된 DTO를 주입받아 최종 DTO 생성
 """
+from datetime import datetime
 from typing import Optional, List
 from uuid import UUID
 
@@ -29,7 +30,7 @@ from app.domain.schedule.service import ScheduleService
 from app.domain.timer.schema.dto import TimerRead
 from app.domain.timer.enums import LinkedTimerPolicy
 from app.domain.timer.service import TimerService
-from app.domain.todo.enums import LinkedSchedulePolicy
+from app.domain.todo.enums import LinkedSchedulePolicy, TodoStatus
 from app.domain.todo.schema.dto import (
     TodoCreate,
     TodoRead,
@@ -120,6 +121,19 @@ async def read_todos(
             None,
             description="할 일 그룹 ID 리스트 (해당 할 일 그룹에 속한 Todo만 반환)"
         ),
+        statuses: Optional[List[TodoStatus]] = Query(
+            None,
+            alias="status",
+            description="상태 리스트 (이 상태 중 하나인 Todo만 반환)"
+        ),
+        deadline_start: Optional[datetime] = Query(
+            None,
+            description="마감 시작 (ISO 8601, 포함). 주면 마감이 없는 Todo는 빠진다"
+        ),
+        deadline_end: Optional[datetime] = Query(
+            None,
+            description="마감 끝 (ISO 8601, 미포함). 주면 마감이 없는 Todo는 빠진다"
+        ),
         tz: Optional[str] = Query(
             None,
             alias="timezone",
@@ -129,7 +143,7 @@ async def read_todos(
         current_user: CurrentUser = Depends(get_current_user),
 ):
     """
-    Todo 목록 조회 (태그/그룹 필터링 지원)
+    Todo 목록 조회 (태그/그룹/상태/마감 필터링 지원)
     
     조회 범위 (scope):
     - mine: 내 Todo만 (기본값)
@@ -142,6 +156,12 @@ async def read_todos(
     태그 필터링:
     - tag_ids: AND 방식 (모든 지정 태그를 포함한 Todo만 반환)
     - 태그 필터 시 조상 노드도 포함 (orphan 방지)
+
+    상태·마감 필터링:
+    - status: 이 상태 중 하나인 Todo
+    - deadline_start, deadline_end: 마감이 [deadline_start, deadline_end)에 드는 Todo. 시간대가 없는 값은 UTC
+    - 경계를 하나라도 주면 마감이 없는 Todo는 빠진다
+    - 태그 필터와 함께 판정하고, 조상 노드도 포함한다
     
     응답의 include_reason 필드:
     - MATCH: 필터 조건에 직접 매칭된 Todo
@@ -156,7 +176,13 @@ async def read_todos(
 
     # 내 Todo 조회 (scope=mine 또는 scope=all)
     if scope in (ResourceScope.MINE, ResourceScope.ALL):
-        result = todo_service.get_all_todos(tag_ids=tag_ids, todo_group_ids=todo_group_ids)
+        result = todo_service.list_todos(
+            tag_ids=tag_ids,
+            todo_group_ids=todo_group_ids,
+            statuses=statuses,
+            deadline_start=deadline_start,
+            deadline_end=deadline_end,
+        )
         for todo in result.todos:
             # 연관 Schedule 조회 (라우터에서 orchestration)
             schedule_reads = _get_related_schedule_reads(todo, schedule_service, is_shared=False)
@@ -170,18 +196,14 @@ async def read_todos(
 
     # 공유된 Todo 조회 (scope=shared 또는 scope=all)
     if scope in (ResourceScope.SHARED, ResourceScope.ALL):
-        shared_todos = todo_service.get_shared_todos()
+        shared_todos = todo_service.get_shared_todos(
+            todo_group_ids=todo_group_ids,
+            tag_ids=tag_ids,
+            statuses=statuses,
+            deadline_start=deadline_start,
+            deadline_end=deadline_end,
+        )
         for todo in shared_todos:
-            # todo_group_ids 필터 적용 (shared에도)
-            if todo_group_ids and todo.todo_group_id not in todo_group_ids:
-                continue
-
-            # tag_ids 필터 적용 (AND 방식)
-            if tag_ids:
-                todo_tag_ids = {tag.id for tag in todo.tags}
-                if not all(tid in todo_tag_ids for tid in tag_ids):
-                    continue
-
             # 연관 Schedule 조회 (라우터에서 orchestration)
             schedule_reads = _get_related_schedule_reads(todo, schedule_service, is_shared=True)
             todo_read = todo_service.to_read_dto(todo, is_shared=True, schedules=schedule_reads)
