@@ -30,8 +30,10 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "start_date": "Start of the range (ISO 8601).",
             "end_date": "End of the range (ISO 8601).",
             "scope": SCOPE_DESCRIPTION,
-            "tag_ids": "Only schedules that have all of these tags.",
-            "group_ids": "Only schedules that have a tag in one of these tag groups.",
+            "tag_ids": "Only schedules that have all of these tags. Tag ids come from list_tag_groups.",
+            "group_ids": (
+                "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
+            ),
         },
         route=schedules.read_schedules,
         local=PageArgs,

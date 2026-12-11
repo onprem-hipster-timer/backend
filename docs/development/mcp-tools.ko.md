@@ -125,7 +125,7 @@ REST 경로의 메서드가 `GET`인 도구가 읽기 도구입니다. 그 밖�
 
 ## 5. 도구 추가
 
-태그 그룹 목록 도구를 더하는 예입니다.
+태그 그룹 목록 도구(`list_tag_groups`)를 예로 듭니다.
 
 **1. 도구** (`app/mcp/tag/tools.py`)
 
@@ -134,7 +134,10 @@ TAG_TOOLS: tuple[McpTool, ...] = (
     McpTool(
         name="list_tag_groups",
         title="List tag groups",
-        description="List the user's tag groups with their tags.",
+        description=(
+            "List the user's tag groups with their tags. Every tag belongs to a tag group. "
+            "A tag's id goes in tag_ids of list_schedules and list_todos, a group's id in group_ids of list_schedules."
+        ),
         arguments={},
         route=tags.read_tag_groups,
         local=PageArgs,

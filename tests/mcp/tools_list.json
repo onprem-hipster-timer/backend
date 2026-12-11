@@ -66,7 +66,7 @@
               "type": "null"
             }
           ],
-          "description": "Only schedules that have all of these tags."
+          "description": "Only schedules that have all of these tags. Tag ids come from list_tag_groups."
         },
         "group_ids": {
           "anyOf": [
@@ -81,7 +81,7 @@
               "type": "null"
             }
           ],
-          "description": "Only schedules that have a tag in one of these tag groups."
+          "description": "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
         }
       },
       "additionalProperties": false,
@@ -628,7 +628,7 @@
               "type": "null"
             }
           ],
-          "description": "Only todos that have all of these tags (and their ancestors)."
+          "description": "Only todos that have all of these tags (and their ancestors). Tag ids come from list_tag_groups."
         },
         "todo_group_ids": {
           "anyOf": [
@@ -643,13 +643,42 @@
               "type": "null"
             }
           ],
-          "description": "Only todos in these todo groups."
+          "description": "Only todos in these todo groups. Todo group ids come from list_todo_groups."
         }
       },
       "additionalProperties": false
     },
     "name": "list_todos",
     "title": "List todos"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List todo groups"
+    },
+    "description": "List the user's existing todo groups, the default group first. A group's id goes in todo_group_ids of list_todos and todo_group_id of create_todo; create_todo without todo_group_id uses the default group.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_todo_groups",
+    "title": "List todo groups"
   },
   {
     "annotations": {
@@ -1330,5 +1359,34 @@
     },
     "name": "delete_meeting",
     "title": "Delete a meeting"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List tag groups"
+    },
+    "description": "List the user's tag groups with their tags. Every tag belongs to a tag group. A tag's id goes in tag_ids of list_schedules and list_todos, a group's id in group_ids of list_schedules.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "list_tag_groups",
+    "title": "List tag groups"
   }
 ]
