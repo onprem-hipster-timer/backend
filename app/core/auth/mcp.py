@@ -80,10 +80,10 @@ def _challenge(**params: str) -> dict[str, str]:
     return {"WWW-Authenticate": "Bearer " + ", ".join(f'{name}="{value}"' for name, value in params.items())}
 
 
-def _default_scopes() -> str:
-    """401에 알리는 scope. 읽기·쓰기 scope이고, 공개 범위 scope는 그 도구를 부를 때 403으로 요구한다"""
+def _all_scopes() -> str:
+    """401에 알리는 scope. 읽기·쓰기·공개 범위 scope다"""
     settings = app_config.settings
-    return f"{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE}"
+    return f"{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE} {settings.MCP_VISIBILITY_SCOPE}"
 
 
 def _insufficient_scope(*required: str) -> HTTPException:
@@ -97,7 +97,7 @@ def _insufficient_scope(*required: str) -> HTTPException:
 def _invalid_token(e: HTTPException) -> HTTPException:
     """검증하지 못한 토큰의 401에 error="invalid_token" 요구를 붙인다. 401이 아니면 그대로 둔다"""
     if e.status_code == status.HTTP_401_UNAUTHORIZED:
-        e.headers = _challenge(error="invalid_token", scope=_default_scopes())
+        e.headers = _challenge(error="invalid_token", scope=_all_scopes())
     return e
 
 
@@ -109,7 +109,7 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
     - 검증(서명·iss·exp·aud에 MCP_RESOURCE)에 실패하거나 schema_id 클레임이 없으면 401 error="invalid_token".
       JWKS를 받지 못하면 503
     - 게스트 토큰은 403 (ensure_member)
-    401의 WWW-Authenticate의 scope는 읽기·쓰기 scope다.
+    401의 WWW-Authenticate의 scope는 읽기·쓰기·공개 범위 scope다.
     AuthMiddleware가 검증해 둔 사용자는 aud에 MCP_RESOURCE가 있을 때만 쓰고, 아니면 토큰을 다시 검증한다
     """
     settings = app_config.settings
@@ -125,7 +125,7 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authorization header missing",
-                headers=_challenge(scope=_default_scopes()),
+                headers=_challenge(scope=_all_scopes()),
             )
         try:
             user = await verify_access_token(credentials.credentials, mcp_audience_policy(settings))

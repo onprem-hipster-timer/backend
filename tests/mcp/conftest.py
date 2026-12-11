@@ -22,8 +22,10 @@ VISIBILITY_CHALLENGE = (
     f'Bearer error="insufficient_scope", scope="mcp:read mcp:visibility", resource_metadata="{METADATA}"'
 )
 READ_CHALLENGE = f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{METADATA}"'
-MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
-INVALID_CHALLENGE = f'Bearer error="invalid_token", scope="mcp:read mcp:write", resource_metadata="{METADATA}"'
+MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write mcp:visibility", resource_metadata="{METADATA}"'
+INVALID_CHALLENGE = (
+    f'Bearer error="invalid_token", scope="mcp:read mcp:write mcp:visibility", resource_metadata="{METADATA}"'
+)
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"

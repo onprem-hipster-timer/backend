@@ -97,7 +97,7 @@ sequenceDiagram
 
 ```http
 HTTP/1.1 401 Unauthorized
-WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
 
 검증하지 못한 토큰에는 같은 헤더에 `error="invalid_token"`을 더해 답합니다.
@@ -301,7 +301,7 @@ HTTP/1.1 403 Forbidden
 WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
 
-공개 범위 scope가 없는 토큰으로 `set_visibility`를 부르면 같은 `403`에 `scope="mcp:read mcp:visibility"`를 담아 답합니다. 토큰 없는 요청의 `401`은 읽기·쓰기 scope만 알립니다.
+공개 범위 scope가 없는 토큰으로 `set_visibility`를 부르면 같은 `403`에 `scope="mcp:read mcp:visibility"`를 담아 답합니다.
 
 도구 목록(`tools/list`)에는 토큰의 scope와 상관없이 모든 도구가 있습니다.
 

@@ -270,7 +270,7 @@ def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
 def test_401과_403의_resource_metadata는_MCP_resource에서_만들고_요청의_Host를_따르지_않는다(client, tokens, mcp_resource, url):
     host = {"Host": "internal.example.net"}
     assert _raw(client, "{}", host).headers["WWW-Authenticate"] == (
-        f'Bearer scope="mcp:read mcp:write", resource_metadata="{url}"'
+        f'Bearer scope="mcp:read mcp:write mcp:visibility", resource_metadata="{url}"'
     )
     assert _raw(client, "{}", host | mcp_token(tokens, aud=[mcp_resource])).headers["WWW-Authenticate"] == (
         f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{url}"'
@@ -282,6 +282,7 @@ def test_401과_403의_resource_metadata는_MCP_resource에서_만들고_요청�
 def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, tokens):
     mcp_on("MCP_READ_SCOPE", "calendar.read")
     mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
     r = Mcp(client, mcp_token(tokens, READ, WRITE)).post("tools/list")
     assert r.status_code == 403
     assert r.headers["WWW-Authenticate"] == (
@@ -292,7 +293,7 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
         f'Bearer error="insufficient_scope", scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
     )
     assert _raw(client, "{}", {}).headers["WWW-Authenticate"] == (
-        f'Bearer scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
+        f'Bearer scope="calendar.read calendar.write calendar.share", resource_metadata="{METADATA}"'
     )
     assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
 
