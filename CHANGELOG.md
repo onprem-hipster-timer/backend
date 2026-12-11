@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **Share link in MCP meeting results**: when `MCP_APP_URL` is set, every meeting in an MCP tool result (`create_meeting`, `get_meeting`, `update_meeting`, each item of `list_meetings`) carries `url` = `<MCP_APP_URL>/meetings/<meeting id>`, the app's meeting page that the share button copies; a trailing slash in the setting is not doubled. `url` is also present with `full: true`. When `MCP_APP_URL` is empty there is no `url`. The `create_meeting` and `get_meeting` descriptions say `url` is the link to share with participants. REST responses and `delete_meeting` are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
 
 ---
 

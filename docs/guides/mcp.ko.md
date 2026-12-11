@@ -26,7 +26,7 @@ flowchart LR
 | `MCP_RESOURCE` | - | MCP 서버의 공개 주소(resource). 비우면 MCP 서버를 쓰지 않는다 |
 | `MCP_READ_SCOPE` | `mcp:read` | 모든 MCP 요청에 필요한 scope |
 | `MCP_WRITE_SCOPE` | `mcp:write` | 데이터를 바꾸는 도구에 더 필요한 scope |
-| `MCP_APP_URL` | - | 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 `hint`에 넣는다([권한](#4-권한)) |
+| `MCP_APP_URL` | - | 앱의 주소. 미팅 도구 결과의 공유 링크(`url`)와 계정 상태 도구 오류의 `hint`에 넣는다([미팅의 공유 링크](#미팅의-공유-링크), [권한](#4-권한)) |
 
 `MCP_RESOURCE`는 MCP 클라이언트가 접속하는 주소 그대로입니다. 클라이언트는 이 값을 토큰 요청의 `resource`로 보내고, 인증 서버는 그 값을 토큰의 `aud`에 넣습니다.
 
@@ -222,6 +222,18 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 조회·목록 도구에 `full: true`를 주면 REST 응답을 그대로 받습니다. 사용자가 항목을 언제 만들었거나 마지막으로 바꿨는지처럼 기본 결과에서 빠진 것을 물을 때만 씁니다. 목록 도구는 겉(`items`, `total`, `next_offset`)과 `limit`·`offset`이 같고, 항목만 그대로입니다.
 
 쓰기 도구는 `full`을 받지 않습니다. 보내면 모르는 인자의 `422`입니다.
+
+### 미팅의 공유 링크
+
+`MCP_APP_URL`이 있으면 미팅 도구(`create_meeting`, `get_meeting`, `update_meeting`, `list_meetings`의 항목마다)의 결과에 `url`이 더해집니다. 에이전트가 참여자에게 전할 링크입니다.
+
+`url`은 `<MCP_APP_URL>/meetings/<미팅 id>`이고, 앱의 공유 버튼이 복사하는 링크와 같습니다. `MCP_APP_URL` 끝의 `/`는 겹치지 않습니다.
+
+`full: true`여도 `url`은 있습니다. `MCP_APP_URL`이 비어 있으면 `url`이 없습니다. REST 응답과 `delete_meeting`의 결과에는 없습니다.
+
+```json
+{"id": "8f0c2d4e-5b1a-4c3e-9a7f-2e6d1b0c9a84", "title": "주간 회의", "mode": "weekly", "url": "https://app.example.com/meetings/8f0c2d4e-5b1a-4c3e-9a7f-2e6d1b0c9a84"}
+```
 
 ### 목록 도구의 결과
 

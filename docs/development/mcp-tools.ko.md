@@ -90,6 +90,7 @@ sequenceDiagram
 | `body` | 요청 본문이 되는 인자의 이름 |
 | `body_input` | 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO (`BodyInput`) |
 | `shape` | 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙. 없으면 `compact`만 쓴다 |
+| `extend` | 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙. `full`이어도 쓴다 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
@@ -190,13 +191,15 @@ REST의 목록 경로는 전체를 한 번에 답합니다. 목록을 답하는 
 
 ### 결과 모양
 
-도구의 결과는 `output`(`app/mcp/common/result.py`) 한 곳에서 만듭니다. 목록을 나누고, 결과(목록이면 항목마다)에 도구의 `shape`와 `compact`를 씁니다.
+도구의 결과는 `output`(`app/mcp/common/result.py`) 한 곳에서 만듭니다. 목록을 나누고, 결과(목록이면 항목마다)에 도구의 `extend`, `shape`, `compact`를 이 순서로 씁니다.
 
 같은 파일의 `compact`는 안쪽 객체까지 값이 `null`인 키, `DROPPED`의 키(`created_at`, `updated_at`), 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다.
 
-읽기 도구의 `full`이 `true`면 `shape`와 `compact`를 쓰지 않습니다. 목록은 나누기만 합니다.
+읽기 도구의 `full`이 `true`면 `shape`와 `compact`를 쓰지 않습니다. 목록은 나누고 `extend`만 씁니다.
 
 도메인은 `shape`에 줄이는 규칙만 둡니다. 할 일(`app/mcp/todo/service.py`)은 딸린 일정을 `id`, `start_time`, `end_time`으로 줄입니다.
+
+`extend`에는 REST 응답에 없는 값을 더하는 규칙만 둡니다. 미팅(`app/mcp/meeting/service.py`)은 `MCP_APP_URL`이 있으면 공유 링크 `url`을 더합니다. 테스트는 `tests/mcp/test_meeting.py`에 있습니다.
 
 결과 모양의 테스트는 `tests/mcp/test_results.py`에 있습니다.
 

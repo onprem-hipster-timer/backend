@@ -21,6 +21,7 @@ class McpTool(CustomModel):
     body 인자를 빠짐없이 담는다. 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 가져온다.
     path의 {이름} 자리에는 같은 이름의 인자가, body 인자는 요청 본문에, 그 밖의 인자는 쿼리에 들어간다.
     shape는 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙이다 (result.py가 쓴다).
+    extend는 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙이다. full이어도 쓴다 (result.py가 쓴다).
     body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput)
     """
     model_config = ConfigDict(frozen=True)
@@ -32,6 +33,7 @@ class McpTool(CustomModel):
     route: Callable[..., Any]
     body: str | None = None
     shape: Callable[[dict], dict] | None = None
+    extend: Callable[[dict], dict] | None = None
     body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False
