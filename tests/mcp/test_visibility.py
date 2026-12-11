@@ -3,7 +3,8 @@
 - set_visibility는 PUT /v1/visibility/{resource_type}/{resource_id}를 부른다. 결과는 REST 응답을 도구의 결과 모양으로 줄인 것이다
 - 미팅을 public으로 바꾸면 allow_guests를 켤 수 있고 다른 회원이 볼 수 있다. private으로 되돌리면 다시 없는 것과 같다
 - 다른 회원의 것, 없는 것, 공유받은 것, 종류가 다른 것은 모두 같은 오류이고 아무것도 바뀌지 않는다
-- resource_type은 enum의 값 그대로, resource_id는 UUID만 받는다. 그 밖의 값은 REST 요청 없이 422(loc ["path", 이름])다
+- resource_type은 schedule, todo, meeting 중 하나 그대로, resource_id는 UUID만 받는다. 그 밖의 값(timer 포함)은
+  REST 요청 없이 422(loc ["path", 이름])다
 - 본문 검증은 REST가 한다
 """
 import json
@@ -234,13 +235,13 @@ def sent(monkeypatch):
 
 
 RESOURCE_TYPES = [
-    "MEETING", "Meeting", "meetings", "", " meeting", "meeting ", "meeting\n", "meeting/", "meeting/../todo", "..",
+    "timer", "MEETING", "Meeting", "meetings", "", " meeting", "meeting ", "meeting\n", "meeting/", "meeting/../todo", "..",
     "%2F", "meeting%2F", "meeting?level=public", "meeting#x", "../visibility/todo", ["meeting"], 1, True, {"a": 1},
 ]
 
 
 @pytest.mark.parametrize("resource_type", RESOURCE_TYPES, ids=[repr(value) for value in RESOURCE_TYPES])
-def test_종류가_enum의_값_그대로가_아니면_요청_없이_422다(mcp, items, sent, resource_type):
+def test_종류가_일정_할_일_미팅_중_하나_그대로가_아니면_요청_없이_422다(mcp, items, sent, resource_type):
     error = mcp.error("set_visibility", {"resource_type": resource_type, "resource_id": items["meeting"],
                                          "visibility": {"level": "public"}})
     assert error["status_code"] == 422
@@ -249,12 +250,23 @@ def test_종류가_enum의_값_그대로가_아니면_요청_없이_422다(mcp, 
 
 
 @pytest.mark.parametrize("resource_type", ["MEETING", "meetings", "timers"])
-def test_종류가_틀리면_REST와_같은_오류_내용이다(mcp, items, owner_rest, resource_type):
+def test_종류가_틀리면_REST와_같은_모양의_오류이고_받는_값은_일정_할_일_미팅이다(mcp, items, owner_rest, resource_type):
     error = mcp.error("set_visibility", {"resource_type": resource_type, "resource_id": items["meeting"],
                                          "visibility": {"level": "public"}})
     r = owner_rest.put(f"/v1/visibility/{resource_type}/{items['meeting']}", {"level": "public"})
     assert r.status_code == 422
-    assert error == {"status_code": 422, "detail": r.json()["detail"]}
+
+    def without_values(detail: list) -> list:
+        return [{k: v for k, v in item.items() if k not in ("msg", "ctx")} for item in detail]
+
+    assert error["status_code"] == 422
+    assert without_values(error["detail"]) == without_values(r.json()["detail"])
+    assert error["detail"][0]["msg"] == "Input should be 'schedule', 'todo' or 'meeting'"
+
+
+def test_REST는_타이머의_공개_범위를_그대로_받는다(owner_rest):
+    r = owner_rest.put(f"/v1/visibility/timer/{MISSING}", {"level": "public"})
+    assert r.status_code == 404
 
 
 @pytest.mark.parametrize("arguments", [{"resource_type": None}, {}], ids=["null", "없음"])
@@ -314,13 +326,31 @@ def test_경로_자리가_UUID도_문자열_enum도_아니면_도구_정의를_�
         bind(TOOLS["set_visibility"], app.routes, _openapi_with(_with_path_schema(schema)))
 
 
-def test_경로_자리의_enum_값은_OpenAPI_문서에서_읽는다():
+def test_경로_자리의_enum_값은_OpenAPI_문서에서_읽고_도구가_정한_값으로_줄인다():
     from app.main import app
     from app.mcp.server import _tools
 
     entry = _tools(app)["set_visibility"]
-    assert entry.path_enums == {"resource_type": ("schedule", "timer", "todo", "meeting")}
+    assert entry.path_enums == {"resource_type": ("schedule", "todo", "meeting")}
+    assert entry.definition.input_schema["properties"]["resource_type"]["enum"] == ["schedule", "todo", "meeting"]
     assert _tools(app)["get_meeting"].path_enums == {}
+
+
+@pytest.mark.parametrize(
+    "path_enums",
+    [{"resource_type": ("meeting", "calendar")}, {"resource_type": ()}, {"resource_id": ("meeting",)},
+     {"visibility": ("meeting",)}],
+    ids=["enum에_없는_값", "빈_값", "UUID_자리", "본문_인자"],
+)
+def test_도구가_정한_경로_enum_값이_비었거나_그_enum에_없으면_도구_정의를_만들_때_실패한다(path_enums):
+    from app.main import app
+    from app.mcp.common.bind import bind
+    from app.mcp.registry import TOOLS
+    from tests.mcp.test_server import _openapi_with
+
+    tool = TOOLS["set_visibility"].model_copy(update={"path_enums": path_enums})
+    with pytest.raises(ValueError, match="set_visibility.*path_enums"):
+        bind(tool, app.routes, _openapi_with(lambda openapi: None))
 
 
 # ============ 에이전트에 알리는 문구 ============
@@ -336,5 +366,5 @@ def test_도구_설명과_서버_안내는_공개_범위를_바꾸기_전에_사
         assert "set_visibility" in tools[name]["description"]
     assert tools["set_visibility"]["annotations"]["destructiveHint"] is True
     assert json.dumps(tools["set_visibility"]["inputSchema"]["properties"]["resource_type"]["enum"]) == json.dumps(
-        ["schedule", "timer", "todo", "meeting"],
+        ["schedule", "todo", "meeting"],
     )

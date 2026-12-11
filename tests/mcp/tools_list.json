@@ -1489,7 +1489,6 @@
           "type": "string",
           "enum": [
             "schedule",
-            "timer",
             "todo",
             "meeting"
           ],

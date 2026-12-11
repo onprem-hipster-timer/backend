@@ -4,7 +4,7 @@ MCP 공개 범위 도구 (app/api/v1/visibility.py)
 도구마다 REST 경로의 함수(route)와 인자 이름·설명만 둔다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서,
 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 읽는다.
 주인 확인과 본문 검증은 REST 경로가 한다.
-set_visibility는 쓰기 scope 대신 공개 범위 scope(MCP_VISIBILITY_SCOPE)를 요구한다
+set_visibility는 쓰기 scope 대신 공개 범위 scope(MCP_VISIBILITY_SCOPE)를 요구하고, resource_type은 일정·할 일·미팅만 받는다
 
 테스트: tests/mcp/test_visibility.py
 """
@@ -36,5 +36,6 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         destructive=True,
         idempotent=True,
         scope="MCP_VISIBILITY_SCOPE",
+        path_enums={"resource_type": ("schedule", "todo", "meeting")},
     ),
 )

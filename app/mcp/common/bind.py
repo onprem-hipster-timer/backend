@@ -7,7 +7,8 @@ MCP 도구를 앱에 맞추기 (bind, BoundTool)
 - 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 경로로 만든 OpenAPI 문서의 그 경로에서 가져온다.
   tools.py에 적은 인자 이름이 그 경로의 인자와 다르면 실패한다
 - 경로 자리의 인자는 UUID이거나 문자열 enum이어야 한다. 그 밖의 경로 자리가 있는 REST 경로는 도구로 내지 않는다.
-  enum 자리의 값 목록은 BoundTool.path_enums에 둔다 (call.py가 확인한다)
+  enum 자리의 값 목록은 BoundTool.path_enums에 두고 inputSchema의 enum도 그 값이다 (call.py가 확인한다).
+  McpTool.path_enums에 적은 인자는 그 값만 받는다. 적은 값이 비었거나 그 enum에 없으면 실패한다
 - inputSchema는 모르는 인자를 받지 않는다(맨 위와 본문 인자 안의 속성이 있는 객체에 additionalProperties: false)
 - 읽기 도구(GET 경로)는 full을, 그중 목록을 답하는 경로의 도구는 limit·offset도 받는다 (ReadArgs, PageArgs).
   REST 요청에 넣지 않는 인자이고, REST 경로의 인자와 이름이 겹치면 실패한다
@@ -86,7 +87,7 @@ def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool
         name=tool.name,
         title=tool.title,
         description=tool.description,
-        input_schema=_input_schema(tool, openapi, operation, method, path, local),
+        input_schema=_input_schema(tool, openapi, operation, method, path, local, path_enums),
         annotations=ToolAnnotations(title=tool.title, read_only_hint=not writes, open_world_hint=False, **hints),
     )
     return BoundTool(
@@ -111,6 +112,10 @@ def _path_enums(tool: McpTool, openapi: dict, operation: dict, method: str, path
             invalid.append(parameter["name"])
     if invalid:
         raise ValueError(f"{tool.name}: path parameters {invalid} of {method} {path} are not UUIDs or string enums")
+    for name, allowed in tool.path_enums.items():
+        if not allowed or not set(allowed) <= set(enums.get(name, ())):
+            raise ValueError(f"{tool.name}: path_enums {name} {allowed} are not values of the enum of {method} {path}")
+        enums[name] = tuple(value for value in enums[name] if value in allowed)
     return enums
 
 
@@ -125,9 +130,10 @@ def _local_args(method: str, operation: dict) -> type[ReadArgs] | None:
 
 def _input_schema(
         tool: McpTool, openapi: dict, operation: dict, method: str, path: str, local_args: type[ReadArgs] | None,
+        path_enums: dict[str, tuple[str, ...]],
 ) -> dict:
-    """openapi의 method·path 경로(operation)와 local_args로 만든 inputSchema. tool의 arguments가 그 경로의 인자와
-    다르면 ValueError"""
+    """openapi의 method·path 경로(operation)와 local_args로 만든 inputSchema. enum인 경로 자리의 값은 path_enums다.
+    tool의 arguments가 그 경로의 인자와 다르면 ValueError"""
     parameters = {p["name"]: p for p in operation.get("parameters", []) if p["in"] in ("path", "query")}
     request_body = operation.get("requestBody")
     expected = {*parameters, *([tool.body] if tool.body else [])}
@@ -147,6 +153,8 @@ def _input_schema(
         else:
             source, is_required = parameters[name], parameters[name].get("required", False)
         schema["properties"][name] = openapi_schema(source["schema"], openapi)
+        if name in path_enums:
+            schema["properties"][name]["enum"] = list(path_enums[name])
         if name == tool.body:
             closed(schema["properties"][name])
             body_schema = schema["properties"][name]

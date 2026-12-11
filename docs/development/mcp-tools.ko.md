@@ -93,6 +93,7 @@ sequenceDiagram
 | `extend` | 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙. `full`이어도 쓴다 |
 | `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
 | `scope` | 쓰기 scope 대신 요구하는 scope의 설정 이름 (예: `"MCP_VISIBILITY_SCOPE"`). 값은 부를 때 설정에서 읽는다 |
+| `path_enums` | enum인 경로 인자가 받는 값을 그 enum 값의 일부로 줄인다 (예: `{"resource_type": ("schedule", "todo", "meeting")}`). `inputSchema`의 `enum`도 이 값이다. 비었거나 그 enum에 없는 값이면 도구 정의를 만들 때 실패한다 |
 
 인자는 REST 요청의 다음 자리에 들어갑니다.
 

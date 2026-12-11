@@ -177,7 +177,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 
 `list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. `list_todos`의 `todo_group_ids`는 `list_todo_groups`가 주는 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
 
-도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`, `resource_id`는 UUID이고, `resource_type`은 `schedule`, `timer`, `todo`, `meeting` 중 하나 그대로입니다.
+도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`, `resource_id`는 UUID이고, `resource_type`은 `schedule`, `todo`, `meeting` 중 하나 그대로입니다.
 
 시각은 ISO 8601입니다. 결과의 시각은 UTC이고, `timezone` 인자를 주면 그 시간대로 답합니다.
 
