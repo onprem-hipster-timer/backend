@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.11-5a2ad69] - 2026-12-11
+
 ### Added
 
 - **All-day schedules in MCP tools**: the `schedule` body of `create_schedule` and the `changes` body of `update_schedule` take `all_day` (`start_date`, optional `end_date`, `YYYY-MM-DD`), which fills `start_time` with 00:00 of `start_date` and `end_time` with 23:59 of `end_date` (`start_date` when omitted) in the `timezone` argument; `all_day` is not sent to the REST route. With `all_day`, `timezone` is required and `start_time`/`end_time` must not be given, and `end_date` must not be before `start_date` (422 tool error); an invalid `timezone` gives the REST route's 400. In these cases the REST route is not called. `create_schedule` no longer lists `start_time` and `end_time` as required in its `inputSchema`; without `all_day` the REST route still requires them. Docs: `docs/guides/mcp.ko.md`.
@@ -627,7 +633,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...HEAD
+[v2026.12.11-5a2ad69]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...v2026.12.11-5a2ad69
 [v2026.12.06-f101bd2]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.04-34ae170...v2026.12.06-f101bd2
 [v2026.12.04-34ae170]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.03-4150f0f...v2026.12.04-34ae170
 [v2026.12.03-4150f0f]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.02-109fe82...v2026.12.03-4150f0f
