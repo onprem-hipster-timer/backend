@@ -226,17 +226,17 @@ def test_get_todo_not_found(test_session, test_user):
         service.get_todo(fake_id)
 
 
-def test_get_all_todos_empty(test_session, test_user):
+def test_list_todos_empty(test_session, test_user):
     """Todo 목록 조회 (빈 목록) 테스트"""
     service = TodoService(test_session, test_user)
-    result = service.get_all_todos()
+    result = service.list_todos()
 
     assert isinstance(result.todos, list)
     # 다른 테스트에서 생성된 Todo가 있을 수 있으므로 >= 0
     assert len(result.todos) >= 0
 
 
-def test_get_all_todos_multiple(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_multiple(test_session, sample_tag_group, test_user, sample_todo_group):
     """여러 Todo 목록 조회 테스트"""
     service = TodoService(test_session, test_user)
 
@@ -246,7 +246,7 @@ def test_get_all_todos_multiple(test_session, sample_tag_group, test_user, sampl
     todo3 = service.create_todo(TodoCreate(title="Todo 3", todo_group_id=sample_todo_group.id))
     test_session.flush()
 
-    result = service.get_all_todos()
+    result = service.list_todos()
     todo_ids = [t.id for t in result.todos]
 
     assert todo1.id in todo_ids
@@ -254,7 +254,7 @@ def test_get_all_todos_multiple(test_session, sample_tag_group, test_user, sampl
     assert todo3.id in todo_ids
 
 
-def test_get_all_todos_filtered_by_tag_ids(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_filtered_by_tag_ids(test_session, sample_tag_group, test_user, sample_todo_group):
     """태그 ID로 필터링된 Todo 목록 조회 테스트"""
     service = TodoService(test_session, test_user)
     tag_service = TagService(test_session, test_user)
@@ -280,7 +280,7 @@ def test_get_all_todos_filtered_by_tag_ids(test_session, sample_tag_group, test_
     test_session.flush()
 
     # tag1만 가진 Todo 조회
-    result = service.get_all_todos(tag_ids=[tag1.id])
+    result = service.list_todos(tag_ids=[tag1.id])
     todo_ids = [t.id for t in result.todos]
 
     assert todo1.id in todo_ids
@@ -289,7 +289,7 @@ def test_get_all_todos_filtered_by_tag_ids(test_session, sample_tag_group, test_
     assert todo4.id not in todo_ids
 
     # tag1과 tag2 둘 다 가진 Todo 조회 (AND 방식)
-    result = service.get_all_todos(tag_ids=[tag1.id, tag2.id])
+    result = service.list_todos(tag_ids=[tag1.id, tag2.id])
     todo_ids = [t.id for t in result.todos]
 
     assert todo3.id in todo_ids
@@ -297,7 +297,7 @@ def test_get_all_todos_filtered_by_tag_ids(test_session, sample_tag_group, test_
     assert todo2.id not in todo_ids
 
 
-def test_get_all_todos_filtered_by_group_ids(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_filtered_by_group_ids(test_session, sample_tag_group, test_user, sample_todo_group):
     """그룹 ID로 필터링된 Todo 목록 조회 테스트"""
     service = TodoService(test_session, test_user)
     tag_service = TagService(test_session, test_user)
@@ -330,7 +330,7 @@ def test_get_all_todos_filtered_by_group_ids(test_session, sample_tag_group, tes
     test_session.flush()
 
     # sample_todo_group에 속한 Todo 조회
-    result = service.get_all_todos(todo_group_ids=[sample_todo_group.id])
+    result = service.list_todos(todo_group_ids=[sample_todo_group.id])
     todo_ids = [t.id for t in result.todos]
 
     assert todo1.id in todo_ids  # sample_todo_group에 속함
@@ -338,7 +338,7 @@ def test_get_all_todos_filtered_by_group_ids(test_session, sample_tag_group, tes
     assert todo2.id not in todo_ids  # todo_group2에 속함
 
 
-def test_get_all_todos_filtered_by_tag_and_group_ids(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_filtered_by_tag_and_group_ids(test_session, sample_tag_group, test_user, sample_todo_group):
     """태그 ID와 그룹 ID로 필터링된 Todo 목록 조회 테스트"""
     service = TodoService(test_session, test_user)
     tag_service = TagService(test_session, test_user)
@@ -363,7 +363,7 @@ def test_get_all_todos_filtered_by_tag_and_group_ids(test_session, sample_tag_gr
     test_session.flush()
 
     # 그룹 필터링 후 태그 필터링
-    result = service.get_all_todos(
+    result = service.list_todos(
         tag_ids=[tag1.id],
         todo_group_ids=[sample_todo_group.id],
     )
@@ -1049,7 +1049,7 @@ def test_update_todo_creates_deep_cycle(test_session, sample_tag_group, test_use
 # Todo 정렬 테스트
 # ============================================================
 
-def test_get_all_todos_sorted_by_status(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_sorted_by_status(test_session, sample_tag_group, test_user, sample_todo_group):
     """Todo 목록이 상태 순으로 정렬되는지 테스트"""
 
     service = TodoService(test_session, test_user)
@@ -1086,7 +1086,7 @@ def test_get_all_todos_sorted_by_status(test_session, sample_tag_group, test_use
     ))
     test_session.flush()
 
-    result = service.get_all_todos(todo_group_ids=[sample_todo_group.id])
+    result = service.list_todos(todo_group_ids=[sample_todo_group.id])
 
     # 상태 순서대로 정렬되어야 함: UNSCHEDULED → SCHEDULED → DONE → CANCELLED
     statuses = [t.status for t in result.todos]
@@ -1105,7 +1105,7 @@ def test_get_all_todos_sorted_by_status(test_session, sample_tag_group, test_use
         last_order = current_order
 
 
-def test_get_all_todos_sorted_by_deadline(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_sorted_by_deadline(test_session, sample_tag_group, test_user, sample_todo_group):
     """Todo 목록이 deadline 순으로 정렬되는지 테스트 (null은 뒤)"""
     service = TodoService(test_session, test_user)
 
@@ -1131,7 +1131,7 @@ def test_get_all_todos_sorted_by_deadline(test_session, sample_tag_group, test_u
     ))
     test_session.flush()
 
-    result = service.get_all_todos(todo_group_ids=[sample_todo_group.id])
+    result = service.list_todos(todo_group_ids=[sample_todo_group.id])
 
     # 같은 상태에서 deadline 순 (null은 뒤): 빠른 마감 → 늦은 마감 → 마감 없음
     titles = [t.title for t in result.todos]
@@ -1154,7 +1154,7 @@ def test_get_all_todos_sorted_by_deadline(test_session, sample_tag_group, test_u
 # Todo 조상 포함 테스트 (태그 필터 시)
 # ============================================================
 
-def test_get_all_todos_includes_ancestors_with_tag_filter(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_includes_ancestors_with_tag_filter(test_session, sample_tag_group, test_user, sample_todo_group):
     """태그 필터 시 조상 노드도 포함되는지 테스트"""
     service = TodoService(test_session, test_user)
     tag_service = TagService(test_session, test_user)
@@ -1184,7 +1184,7 @@ def test_get_all_todos_includes_ancestors_with_tag_filter(test_session, sample_t
     test_session.flush()
 
     # 태그로 필터링
-    result = service.get_all_todos(tag_ids=[tag.id])
+    result = service.list_todos(tag_ids=[tag.id])
     todo_ids = [t.id for t in result.todos]
 
     # 자식은 태그 매칭으로 포함
@@ -1197,7 +1197,7 @@ def test_get_all_todos_includes_ancestors_with_tag_filter(test_session, sample_t
     assert result.include_reason_by_id[parent.id] == TodoIncludeReason.ANCESTOR
 
 
-def test_get_all_todos_includes_deep_ancestors_with_tag_filter(test_session, sample_tag_group, test_user, sample_todo_group):
+def test_list_todos_includes_deep_ancestors_with_tag_filter(test_session, sample_tag_group, test_user, sample_todo_group):
     """태그 필터 시 깊은 조상 노드들도 포함되는지 테스트"""
     service = TodoService(test_session, test_user)
     tag_service = TagService(test_session, test_user)
@@ -1233,7 +1233,7 @@ def test_get_all_todos_includes_deep_ancestors_with_tag_filter(test_session, sam
     test_session.flush()
 
     # 태그로 필터링
-    result = service.get_all_todos(tag_ids=[tag.id])
+    result = service.list_todos(tag_ids=[tag.id])
     todo_ids = [t.id for t in result.todos]
 
     # 모든 조상이 포함되어야 함

@@ -176,7 +176,7 @@ async def read_todos(
 
     # 내 Todo 조회 (scope=mine 또는 scope=all)
     if scope in (ResourceScope.MINE, ResourceScope.ALL):
-        result = todo_service.get_all_todos(
+        result = todo_service.list_todos(
             tag_ids=tag_ids,
             todo_group_ids=todo_group_ids,
             statuses=statuses,
@@ -196,21 +196,14 @@ async def read_todos(
 
     # 공유된 Todo 조회 (scope=shared 또는 scope=all)
     if scope in (ResourceScope.SHARED, ResourceScope.ALL):
-        shared_todos = todo_service.get_shared_todos()
+        shared_todos = todo_service.get_shared_todos(
+            todo_group_ids=todo_group_ids,
+            tag_ids=tag_ids,
+            statuses=statuses,
+            deadline_start=deadline_start,
+            deadline_end=deadline_end,
+        )
         for todo in shared_todos:
-            # todo_group_ids 필터 적용 (shared에도)
-            if todo_group_ids and todo.todo_group_id not in todo_group_ids:
-                continue
-
-            # tag_ids 필터 적용 (AND 방식)
-            if tag_ids:
-                todo_tag_ids = {tag.id for tag in todo.tags}
-                if not all(tid in todo_tag_ids for tid in tag_ids):
-                    continue
-
-            if not todo_service.matches_filters(todo, statuses, deadline_start, deadline_end):
-                continue
-
             # 연관 Schedule 조회 (라우터에서 orchestration)
             schedule_reads = _get_related_schedule_reads(todo, schedule_service, is_shared=True)
             todo_read = todo_service.to_read_dto(todo, is_shared=True, schedules=schedule_reads)
