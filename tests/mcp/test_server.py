@@ -408,10 +408,11 @@ def _text_todo_id(openapi: dict) -> None:
 )
 def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패한다(change):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].bind(app.routes, _openapi_with(change))
+        bind(TOOLS["get_todo"], app.routes, _openapi_with(change))
 
 
 @pytest.mark.parametrize(
@@ -425,14 +426,16 @@ def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패�
 )
 def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를_만들_때_실패한다(update):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].model_copy(update=update).bind(app.routes, app.openapi())
+        bind(TOOLS["get_todo"].model_copy(update=update), app.routes, app.openapi())
 
 
 def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실패한다():
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     def add_full(openapi: dict) -> None:
@@ -442,7 +445,7 @@ def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실
 
     tool = TOOLS["get_todo"].model_copy(update={"arguments": {**TOOLS["get_todo"].arguments, "full": None}})
     with pytest.raises(ValueError, match="local"):
-        tool.bind(app.routes, _openapi_with(add_full))
+        bind(tool, app.routes, _openapi_with(add_full))
 
 
 def _not_mounted():
@@ -474,8 +477,9 @@ def _route_of(name: str):
 )
 def test_도구의_REST_경로_함수가_앱에_한_번_메서드_하나로_붙어_있지_않으면_도구_정의를_만들_때_실패한다(route, routes):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     entry = TOOLS["get_todo"] if route is None else TOOLS["get_todo"].model_copy(update={"route": route})
     with pytest.raises(ValueError, match="get_todo: .* must be mounted once with one method"):
-        entry.bind(routes(list(app.routes)), app.openapi())
+        bind(entry, routes(list(app.routes)), app.openapi())

@@ -1,4 +1,4 @@
-"""도구가 부르는 REST 요청 (app/mcp/common/tool.py)
+"""도구가 부르는 REST 요청 (app/mcp/common/call.py)
 
 - 도구의 사용자는 /mcp에서 검증한 사용자이고, 요청 상태로만 넘어간다. 바깥 요청의 헤더나 쿼리로는 그 사용자가 되지 않는다
 - 도구 하나의 호출에서 토큰은 /mcp에서만 검증한다
@@ -164,7 +164,7 @@ def test_REST가_처리하지_못한_예외는_REST와_같은_500_오류_결과�
 
 
 def test_쓰기_scope가_없으면_쓰기_도구는_REST에_닿기_전에_403이다(client, tokens, monkeypatch):
-    import app.mcp.common.tool as tool
+    import app.mcp.common.call as call
 
     sent = []
 
@@ -172,7 +172,7 @@ def test_쓰기_scope가_없으면_쓰기_도구는_REST에_닿기_전에_403이
         sent.append(entry.name)
         raise AssertionError("REST 요청을 보냈다")
 
-    monkeypatch.setattr(tool, "_send", recording)
+    monkeypatch.setattr(call, "_send", recording)
     r = Mcp(client, mcp_token(tokens, READ)).call("create_todo", {"todo": {"title": "x"}})
     assert r.status_code == 403
     assert 'error="insufficient_scope"' in r.headers["WWW-Authenticate"]

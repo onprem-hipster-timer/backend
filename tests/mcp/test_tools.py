@@ -8,7 +8,7 @@
 import pytest
 
 from app.mcp.common.dto import PAGE_LIMIT_MAX
-from app.mcp.common.service import compact
+from app.mcp.common.result import compact
 from app.mcp.todo.service import slim_todo
 
 START = "2024-01-01T10:00:00Z"

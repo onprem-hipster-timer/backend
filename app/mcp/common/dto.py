@@ -93,7 +93,7 @@ def unknown_keys(value: Any, schema: dict, loc: tuple = ()) -> list[tuple]:
 
 
 class ReadArgs(CustomModel):
-    """읽기 도구가 받는 인자. full이면 결과를 줄이지 않고 REST 응답 그대로 낸다 (BoundTool.output)"""
+    """읽기 도구가 받는 인자. full이면 결과를 줄이지 않고 REST 응답 그대로 낸다 (app/mcp/common/result.py)"""
     full: StrictBool = Field(
         False,
         description=(

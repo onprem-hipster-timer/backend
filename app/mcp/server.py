@@ -48,7 +48,8 @@ from app.core.auth.mcp import (
     require_mcp_scopes,
 )
 from app.core.auth.model import CurrentUser
-from app.mcp.common.tool import MCP_APP, BoundTool, call_tool
+from app.mcp.common.bind import BoundTool, bind
+from app.mcp.common.call import MCP_APP, call_tool
 from app.mcp.registry import TOOLS
 
 
@@ -73,7 +74,7 @@ def _tools(app: FastAPI) -> dict[str, BoundTool]:
     경로에서 만든다
     """
     openapi = get_openapi(title=app.title, version=app.version or "", routes=app.routes)
-    return {name: entry.bind(app.routes, openapi) for name, entry in TOOLS.items()}
+    return {name: bind(entry, app.routes, openapi) for name, entry in TOOLS.items()}
 
 
 async def _list_tools(ctx, params: PaginatedRequestParams | None) -> ListToolsResult:

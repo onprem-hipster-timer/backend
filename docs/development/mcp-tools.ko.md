@@ -8,10 +8,11 @@ MCP 서버의 코드 구조와 도구를 더하는 방법입니다. 주소, 인�
 |------|------|
 | `app/mcp/server.py` | `/mcp` 경로와 보호 리소스 메타데이터. 인증과 scope를 본 뒤 MCP SDK의 앱에 넘긴다 |
 | `app/mcp/registry.py` | 도구 목록 `TOOLS`. `tools/list`는 이 순서로 낸다 |
-| `app/mcp/common/tool.py` | 도구의 정의(`McpTool`)와 실행(`call_tool`) |
+| `app/mcp/common/tool.py` | 도구의 정의 (`McpTool`) |
+| `app/mcp/common/bind.py` | 도구를 앱에 맞추기 (`bind`, `BoundTool`) |
+| `app/mcp/common/call.py` | 도구의 실행 (`call_tool`) |
+| `app/mcp/common/result.py` | 도구의 결과 모양 (목록 나누기, `compact`, `full`, 오류) |
 | `app/mcp/common/dto.py` | OpenAPI 문서의 스키마를 `inputSchema`로 바꾸기, 조회·목록 도구의 인자(`ReadArgs`, `PageArgs`), 함께 쓰는 설명 |
-| `app/mcp/common/page.py` | 목록 도구의 나눠 주기 (`limit`·`offset`) |
-| `app/mcp/common/service.py` | 도구 결과를 줄이는 공통 규칙 (`compact`) |
 | `app/mcp/<도메인>/tools.py` | 도메인의 도구 |
 | `app/core/auth/mcp.py` | MCP 토큰 검증과 scope 확인 |
 
@@ -189,9 +190,9 @@ REST의 목록 경로는 전체를 한 번에 답합니다. 목록을 답하는 
 
 ### 결과 모양
 
-도구의 결과는 `BoundTool.output`(`app/mcp/common/tool.py`) 한 곳에서 만듭니다. 목록을 나누고, 결과(목록이면 항목마다)에 도구의 `shape`와 `compact`를 씁니다.
+도구의 결과는 `output`(`app/mcp/common/result.py`) 한 곳에서 만듭니다. 목록을 나누고, 결과(목록이면 항목마다)에 도구의 `shape`와 `compact`를 씁니다.
 
-`compact`(`app/mcp/common/service.py`)는 안쪽 객체까지 값이 `null`인 키, `DROPPED`의 키(`created_at`, `updated_at`), 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다.
+같은 파일의 `compact`는 안쪽 객체까지 값이 `null`인 키, `DROPPED`의 키(`created_at`, `updated_at`), 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared`를 뺍니다.
 
 읽기 도구의 `full`이 `true`면 `shape`와 `compact`를 쓰지 않습니다. 목록은 나누기만 합니다.
 

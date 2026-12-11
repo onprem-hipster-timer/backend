@@ -4,7 +4,7 @@
 - daily는 start_time·end_time을 00:00으로, weekly는 그에 더해 end_date를 start_date + 6일로 채운다
 - 방식이 채우는 필드를 함께 주면 422다. hourly는 채우지 않고, 그 밖의 검증은 REST가 한다
 """
-from app.mcp.common.service import compact
+from app.mcp.common.result import compact
 from tests.mcp.test_tools import rest  # noqa: F401 (픽스처)
 
 BASE = {"title": "팀 회식", "timezone": "Asia/Seoul"}

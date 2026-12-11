@@ -1,4 +1,4 @@
-"""MCP 도구의 결과 모양 (app/mcp/common/tool.py BoundTool.output, app/mcp/common/service.py, app/mcp/todo/service.py)
+"""MCP 도구의 결과 모양 (app/mcp/common/result.py, app/mcp/todo/service.py)
 
 - 값이 null인 키는 안쪽 객체까지 빠진다. 목록의 겉(items, total, next_offset)은 그대로다
 - 자기 것에는 owner_id·is_shared가 없고, 다른 사람이 공유한 것에는 있다. visibility_level은 값이 있으면 남는다
@@ -9,7 +9,7 @@
 """
 import pytest
 
-from app.mcp.common.service import compact
+from app.mcp.common.result import compact
 from tests.mcp.conftest import LEGACY, READ, Mcp, mcp_token
 
 DEADLINE = "2024-02-01T09:00:00Z"

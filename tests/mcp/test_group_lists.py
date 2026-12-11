@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from app.models.todo_group import TodoGroup
 
-from app.mcp.common.service import compact
+from app.mcp.common.result import compact
 
 
 @pytest.fixture
