@@ -7,8 +7,7 @@ MCP 일정 도구 (app/api/v1/schedules.py)
 테스트: tests/mcp/test_tools.py
 """
 from app.api.v1 import schedules
-from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION, PageArgs
-from app.mcp.common.page import page
+from app.mcp.common.dto import SCOPE_DESCRIPTION, TIMEZONE_DESCRIPTION
 from app.mcp.common.tool import McpTool
 from app.mcp.schedule.dto import AllDayInput
 
@@ -36,8 +35,6 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             ),
         },
         route=schedules.read_schedules,
-        local=PageArgs,
-        result=page,
     ),
     McpTool(
         name="get_schedule",

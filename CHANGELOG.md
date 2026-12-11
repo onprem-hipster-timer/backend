@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **Account hints in MCP tool errors**: the tool errors for an account the REST route refuses (428 `consent_required`, 423 `account_deletion_pending`, 401 `account_deleted`) carry a `hint` next to `status_code` and `detail`, telling the agent what to ask the user: agree to the terms in the app (reconnecting does not help), cancel the deletion in the app, or that the account cannot be used. New setting `MCP_APP_URL` (empty by default) puts the app's URL into the consent and deletion hints; startup fails unless it is an http(s) URL without spaces or control characters. The server instructions tell the agent to pass the hint on. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/getting-started/configuration.ko.md`.
+
+### Changed
+
+- **Smaller MCP tool results**: tool results leave out keys whose value is null, also in nested objects; the list envelope (`items`, `total`, `next_offset`) is unchanged, so the last part still has `"next_offset": null`. `owner_id` and `is_shared` appear only on items another user shared (`is_shared` true); `visibility_level` stays when it has a value. `created_at` and `updated_at` are left out of every tool result, also in nested objects. The `schedules` of a todo hold only `id`, `start_time` and `end_time`. The read tools (`list_*`, `get_*`) take `full` (boolean, default false); with `full: true` they return the REST response as it is, `created_at` and `updated_at` included (list tools keep the envelope and `limit`/`offset`, only the items are not reduced). Write tools do not take `full` (422 unknown argument), and a non-boolean `full` is a 422. The server instructions name the keys left out and `full`. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
 
 ---
 

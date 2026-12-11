@@ -7,7 +7,7 @@ OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 - authenticate_mcp: /mcp 요청의 사용자. MCP 토큰을 검증하고 회원(ensure_member)만 통과시킨다
 - require_mcp_scopes: /mcp 요청의 scope 확인. 읽기 scope, 쓰기 도구를 부르면 읽기·쓰기 scope
 - require_mcp_write_scope: get_db_transactional이 쓰기 세션을 내주기 전에 부른다. GET이 아닌 MCP 도구 호출이면 쓰기 scope를 확인한다
-- mcp_tool_user: MCP 도구 호출(app/mcp/common/tool.py가 앱에 넘긴 REST 요청)의 사용자. 요청 상태(ASGI scope의 state)에서만 읽는다.
+- mcp_tool_user: MCP 도구 호출(app/mcp/common/call.py가 앱에 넘긴 REST 요청)의 사용자. 요청 상태(ASGI scope의 state)에서만 읽는다.
   AuthMiddleware는 이 사용자를 그 요청의 사용자로 쓴다
 - OIDC_ENABLED=false면 mock 사용자이고 scope를 보지 않는다
 
@@ -36,7 +36,7 @@ MCP_PATH = "/mcp"
 PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource"
 
 
-# MCP 도구 호출의 사용자를 담는 요청 상태의 키. app/mcp/common/tool.py만 넣는다
+# MCP 도구 호출의 사용자를 담는 요청 상태의 키. app/mcp/common/call.py만 넣는다
 MCP_TOOL_USER = "mcp_tool_user"
 
 

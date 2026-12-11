@@ -4,12 +4,12 @@ MCP 도구 인자의 공통
 - input_schema: 인자 모델에서 tools/list에 내는 inputSchema를 만든다
 - openapi_schema: 앱의 OpenAPI 문서에 있는 REST 인자·본문의 스키마를 inputSchema의 속성으로 만든다
 - closed, unknown_keys: 속성이 있는 객체 스키마에 모르는 키를 막고(additionalProperties: false), 인자에서 그 키를 찾는다
-- PageArgs: 목록 도구가 받는 인자. REST 요청에 넣지 않는다
+- ReadArgs, PageArgs: 조회·목록 도구가 받는 인자. 도구를 앱에 맞출 때 GET 경로의 도구에 붙인다. REST 요청에 넣지 않는다
 - BodyInput: 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 부분
 """
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.core.base_model import CustomModel
 
@@ -92,7 +92,19 @@ def unknown_keys(value: Any, schema: dict, loc: tuple = ()) -> list[tuple]:
     return found
 
 
-class PageArgs(CustomModel):
+class ReadArgs(CustomModel):
+    """읽기 도구가 받는 인자. full이면 결과를 줄이지 않고 REST 응답 그대로 낸다 (app/mcp/common/result.py)"""
+    full: StrictBool = Field(
+        False,
+        description=(
+            "Return every field as the REST API does, including created_at, updated_at and fields without a value. "
+            "Use it only when the user asks for something the default result leaves out, for example when an item "
+            "was created or last changed. Default false."
+        ),
+    )
+
+
+class PageArgs(ReadArgs):
     limit: int = Field(PAGE_LIMIT_DEFAULT, ge=1, le=PAGE_LIMIT_MAX, description="Maximum number of items to return.")
     offset: int = Field(0, ge=0, description="Number of items to skip. Use next_offset from the previous result.")
 

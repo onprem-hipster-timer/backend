@@ -9,6 +9,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum number of items to return.",
@@ -103,6 +108,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "timezone": {
           "anyOf": [
             {
@@ -131,10 +141,10 @@
           "description": "For one occurrence of a recurring schedule: its instance_start from list_schedules, with schedule_id set to the occurrence's parent_id."
         }
       },
+      "additionalProperties": false,
       "required": [
         "schedule_id"
-      ],
-      "additionalProperties": false
+      ]
     },
     "name": "get_schedule",
     "title": "Get a schedule"
@@ -577,10 +587,15 @@
       "readOnlyHint": true,
       "title": "List todos"
     },
-    "description": "List the user's todos, ordered by status, then deadline, then newest first. parent_id links a todo to its parent todo. With tag_ids, status, deadline_start or deadline_end, the user's own todos that match come with their ancestors; an ancestor that does not match has include_reason ANCESTOR.",
+    "description": "List the user's todos, ordered by status, then deadline, then newest first. parent_id links a todo to its parent todo. With tag_ids, status, deadline_start or deadline_end, the user's own todos that match come with their ancestors; an ancestor that does not match has include_reason ANCESTOR. A todo's schedules carry only id, start_time and end_time unless full is true.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum number of items to return.",
@@ -705,6 +720,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum number of items to return.",
@@ -730,10 +750,15 @@
       "readOnlyHint": true,
       "title": "Get a todo"
     },
-    "description": "Get one todo with its deadline schedules.",
+    "description": "Get one todo with its deadline schedules. A todo's schedules carry only id, start_time and end_time unless full is true.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "timezone": {
           "anyOf": [
             {
@@ -750,10 +775,10 @@
           "format": "uuid"
         }
       },
+      "additionalProperties": false,
       "required": [
         "todo_id"
-      ],
-      "additionalProperties": false
+      ]
     },
     "name": "get_todo",
     "title": "Get a todo"
@@ -1075,6 +1100,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum number of items to return.",
@@ -1115,6 +1145,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "timezone": {
           "anyOf": [
             {
@@ -1131,10 +1166,10 @@
           "format": "uuid"
         }
       },
+      "additionalProperties": false,
       "required": [
         "meeting_id"
-      ],
-      "additionalProperties": false
+      ]
     },
     "name": "get_meeting",
     "title": "Get a meeting"
@@ -1414,6 +1449,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum number of items to return.",

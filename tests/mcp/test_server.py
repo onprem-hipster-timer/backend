@@ -7,11 +7,13 @@
 - Origin 헤더 확인, 출처 확인 헤더(ORIGIN_VERIFY_*)를 켠 배포
 """
 import json
+import uuid
 from pathlib import Path
 
 import pytest
+from sqlmodel import Session
 
-from app.mcp.common.dto import PageArgs
+from app.models.todo import Todo
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
     reset_tool_definitions, started,
@@ -294,17 +296,23 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
     assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
 
 
-def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on):
+def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on, db):
     mcp_on("OIDC_ENABLED", False)
     created = Mcp(client, {}).ok("create_todo", {"todo": {"title": "개발"}})
-    assert created["owner_id"] == "test-user-id"
+    assert _owner(db, created["id"]) == "test-user-id"
 
 
-def test_OIDC를_끄면_토큰_없이_mock_사용자로_도구를_부른다(mcp_on, monkeypatch):
+def test_OIDC를_끄면_토큰_없이_mock_사용자로_도구를_부른다(mcp_on, monkeypatch, db):
     mcp_on("OIDC_ENABLED", False)
     with started(monkeypatch) as client:
         created = Mcp(client, {}).ok("create_todo", {"todo": {"title": "개발"}})
-    assert created["owner_id"] == "test-user-id"
+    assert _owner(db, created["id"]) == "test-user-id"
+
+
+def _owner(db, todo_id: str) -> str:
+    """할 일 주인 (도구 결과에는 자기 것의 owner_id가 없다)"""
+    with Session(db) as session:
+        return session.get(Todo, uuid.UUID(todo_id)).owner_id
 
 
 def test_MCP를_끈_채_기동하면_나중에_켜도_404다(mcp_on, monkeypatch, tokens):
@@ -400,10 +408,11 @@ def _text_todo_id(openapi: dict) -> None:
 )
 def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패한다(change):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].bind(app.routes, _openapi_with(change))
+        bind(TOOLS["get_todo"], app.routes, _openapi_with(change))
 
 
 @pytest.mark.parametrize(
@@ -412,16 +421,31 @@ def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패�
         {"arguments": {"todo_id": None}},
         {"arguments": {"todo_id": None, "timezone": None, "priority": None}},
         {"arguments": {"todo_id": None, "timezone": None, "todo": None}, "body": "todo"},
-        {"local": type("Local", (PageArgs,), {"__annotations__": {"timezone": str | None}, "timezone": None})},
     ],
-    ids=["빠진_인자", "REST에_없는_인자", "본문_없는_경로의_body", "REST_인자와_같은_이름의_local"],
+    ids=["빠진_인자", "REST에_없는_인자", "본문_없는_경로의_body"],
 )
 def test_도구의_인자가_REST_경로의_인자와_다르면_도구_정의를_만들_때_실패한다(update):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        TOOLS["get_todo"].model_copy(update=update).bind(app.routes, app.openapi())
+        bind(TOOLS["get_todo"].model_copy(update=update), app.routes, app.openapi())
+
+
+def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실패한다():
+    from app.main import app
+    from app.mcp.common.bind import bind
+    from app.mcp.registry import TOOLS
+
+    def add_full(openapi: dict) -> None:
+        openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"].append(
+            {"name": "full", "in": "query", "required": False, "schema": {"type": "boolean"}},
+        )
+
+    tool = TOOLS["get_todo"].model_copy(update={"arguments": {**TOOLS["get_todo"].arguments, "full": None}})
+    with pytest.raises(ValueError, match="local"):
+        bind(tool, app.routes, _openapi_with(add_full))
 
 
 def _not_mounted():
@@ -453,8 +477,9 @@ def _route_of(name: str):
 )
 def test_도구의_REST_경로_함수가_앱에_한_번_메서드_하나로_붙어_있지_않으면_도구_정의를_만들_때_실패한다(route, routes):
     from app.main import app
+    from app.mcp.common.bind import bind
     from app.mcp.registry import TOOLS
 
     entry = TOOLS["get_todo"] if route is None else TOOLS["get_todo"].model_copy(update={"route": route})
     with pytest.raises(ValueError, match="get_todo: .* must be mounted once with one method"):
-        entry.bind(routes(list(app.routes)), app.openapi())
+        bind(entry, routes(list(app.routes)), app.openapi())

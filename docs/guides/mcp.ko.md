@@ -26,6 +26,7 @@ flowchart LR
 | `MCP_RESOURCE` | - | MCP 서버의 공개 주소(resource). 비우면 MCP 서버를 쓰지 않는다 |
 | `MCP_READ_SCOPE` | `mcp:read` | 모든 MCP 요청에 필요한 scope |
 | `MCP_WRITE_SCOPE` | `mcp:write` | 데이터를 바꾸는 도구에 더 필요한 scope |
+| `MCP_APP_URL` | - | 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 `hint`에 넣는다([권한](#4-권한)) |
 
 `MCP_RESOURCE`는 MCP 클라이언트가 접속하는 주소 그대로입니다. 클라이언트는 이 값을 토큰 요청의 `resource`로 보내고, 인증 서버는 그 값을 토큰의 `aud`에 넣습니다.
 
@@ -137,7 +138,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
 
-도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답으로 답합니다. 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
+도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
 `GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. 바꾸기·지우기 도구는 `destructiveHint`가 `true`입니다.
 
@@ -149,23 +150,23 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 | 도구 | 인자 |
 |------|------|
-| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset` |
-| `get_schedule` | **`schedule_id`**, `instance_start`, `timezone` |
+| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset`, `full` |
+| `get_schedule` | **`schedule_id`**, `instance_start`, `timezone`, `full` |
 | `create_schedule` | **`schedule`**, `timezone` |
 | `update_schedule` | **`schedule_id`**, **`changes`**, `instance_start`, `timezone` |
 | `delete_schedule` | **`schedule_id`**, `instance_start`, `source_todo_policy`, `linked_timer_policy` |
-| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `status`, `deadline_start`, `deadline_end`, `timezone`, `limit`, `offset` |
-| `get_todo` | **`todo_id`**, `timezone` |
+| `list_todos` | `scope`, `tag_ids`, `todo_group_ids`, `status`, `deadline_start`, `deadline_end`, `timezone`, `limit`, `offset`, `full` |
+| `get_todo` | **`todo_id`**, `timezone`, `full` |
 | `create_todo` | **`todo`**, `timezone` |
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |
 | `delete_todo` | **`todo_id`**, `linked_schedule_policy`, `linked_timer_policy` |
-| `list_todo_groups` | `limit`, `offset` |
-| `list_meetings` | `timezone`, `limit`, `offset` |
-| `get_meeting` | **`meeting_id`**, `timezone` |
+| `list_todo_groups` | `limit`, `offset`, `full` |
+| `list_meetings` | `timezone`, `limit`, `offset`, `full` |
+| `get_meeting` | **`meeting_id`**, `timezone`, `full` |
 | `create_meeting` | **`meeting`**, `timezone` |
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
-| `list_tag_groups` | `limit`, `offset` |
+| `list_tag_groups` | `limit`, `offset`, `full` |
 
 `schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
@@ -205,9 +206,26 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 {"meeting": {"title": "주간 회의", "mode": "weekly", "start_date": "2026-12-14", "timezone": "Asia/Seoul"}}
 ```
 
+### 도구의 결과
+
+도구의 결과는 REST 응답에서 다음을 뺀 것입니다. REST 응답은 그대로입니다.
+
+| 빼는 것 | 도구 |
+|---------|------|
+| 값이 `null`인 키 (안쪽 객체까지) | 모든 도구 |
+| 자기 것(`is_shared`가 `false`)의 `owner_id`, `is_shared` | 모든 도구 |
+| 할 일에 딸린 일정(`schedules`)의 `id`, `start_time`, `end_time` 밖의 필드 | 할 일 도구 |
+| `created_at`, `updated_at` (안쪽 객체까지) | 모든 도구 |
+
+다른 사람이 공유한 일정과 할 일에는 `owner_id`와 `is_shared: true`가 있습니다. `visibility_level`은 값이 있으면 남습니다.
+
+조회·목록 도구에 `full: true`를 주면 REST 응답을 그대로 받습니다. 사용자가 항목을 언제 만들었거나 마지막으로 바꿨는지처럼 기본 결과에서 빠진 것을 물을 때만 씁니다. 목록 도구는 겉(`items`, `total`, `next_offset`)과 `limit`·`offset`이 같고, 항목만 그대로입니다.
+
+쓰기 도구는 `full`을 받지 않습니다. 보내면 모르는 인자의 `422`입니다.
+
 ### 목록 도구의 결과
 
-목록 도구는 `limit`(기본 50, 최대 200)과 `offset`으로 나눠 답합니다. 결과의 `next_offset`이 `null`이 아니면 그 값을 `offset`으로 보내 다음 부분을 받습니다.
+목록 도구는 `limit`(기본 50, 최대 200)과 `offset`으로 나눠 답합니다. 결과의 `next_offset`이 `null`이 아니면 그 값을 `offset`으로 보내 다음 부분을 받습니다. 마지막 부분의 `next_offset`은 빠지지 않고 `null`입니다.
 
 ```json
 {"items": [], "total": 0, "next_offset": null}
@@ -254,13 +272,21 @@ WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write",
 
 다른 사람의 일정, 할 일, 미팅은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있고, 다른 사람의 미팅은 공개 범위가 허락하면 `get_meeting`으로 볼 수만 있습니다([접근권한](visibility.ko.md)).
 
-계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다.
+계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다. 이 도구 오류에는 `status_code`, `detail` 옆에 에이전트가 사용자에게 전할 `hint`가 있습니다.
 
-| 계정 | 도구 오류 |
-|------|-----------|
-| 파기한 계정 | `401` `account_deleted` |
-| 탈퇴를 신청한 계정 | `423` `account_deletion_pending` |
-| 현재 약관에 동의하지 않은 계정 (`CONSENT_ENFORCED`) | `428` `consent_required` |
+| 계정 | 도구 오류 | `hint` |
+|------|-----------|--------|
+| 파기한 계정 | `401` `account_deleted` | 계정이 지워져 쓸 수 없다 |
+| 탈퇴를 신청한 계정 | `423` `account_deletion_pending` | 앱을 열어 탈퇴를 취소하도록 안내 |
+| 현재 약관에 동의하지 않은 계정 (`CONSENT_ENFORCED`) | `428` `consent_required` | 앱을 열어 로그인하고 약관에 동의한 뒤 다시 시도하도록 안내. 다시 연결해도 풀리지 않는다 |
+
+`MCP_APP_URL`이 있으면 `423`과 `428`의 `hint`에 그 주소가 들어갑니다.
+
+```json
+{"status_code": 428, "detail": "consent_required", "hint": "The user has not agreed to the current terms. Ask them to open the app at https://app.example.com, sign in and agree to the terms, then try again. Reconnecting does not help."}
+```
+
+약관 동의와 탈퇴 취소는 앱에서만 합니다. 로그인하면 앱이 동의 화면을 보여 줍니다.
 
 MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 쓴 적 없는 회원은 약관에 동의하지 않은 회원이므로, `CONSENT_ENFORCED`이면 앱에서 동의한 뒤에 씁니다.
 
@@ -281,7 +307,7 @@ MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 �
 | `Mcp-Method`·`Mcp-Name` 헤더가 본문과 다름 (2026-07-28) | JSON-RPC 오류 `-32020` (HTTP `400`) |
 | 도구의 입력 검증, REST 경로의 오류 | `isError: true`인 도구 결과 |
 
-도구 결과의 오류는 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다.
+도구 결과의 오류는 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다. 계정 상태 오류에는 `hint`가 더 있습니다([권한](#4-권한)).
 
 ```json
 {"status_code": 404, "detail": "Todo not found"}

@@ -8,8 +8,6 @@ MCP 태그 도구 (app/api/v1/tags.py)
 테스트: tests/mcp/test_group_lists.py
 """
 from app.api.v1 import tags
-from app.mcp.common.dto import PageArgs
-from app.mcp.common.page import page
 from app.mcp.common.tool import McpTool
 
 TAG_TOOLS: tuple[McpTool, ...] = (
@@ -22,7 +20,5 @@ TAG_TOOLS: tuple[McpTool, ...] = (
         ),
         arguments={},
         route=tags.read_tag_groups,
-        local=PageArgs,
-        result=page,
     ),
 )

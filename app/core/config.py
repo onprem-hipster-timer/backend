@@ -22,6 +22,15 @@ OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES51
 _SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5B\x5D-\x7E]+")
 
 
+def _require_http_url(name: str, value: str) -> None:
+    """value가 공백·제어 문자 없는 http(s) 주소가 아니면 ValueError (클라이언트가 그 주소를 링크로 그린다)"""
+    if any(c.isspace() or unicodedata.category(c).startswith("C") for c in value):
+        raise ValueError(f"{name}에는 공백이나 제어 문자를 넣을 수 없습니다")
+    url = urlsplit(value)
+    if url.scheme.lower() not in ("http", "https") or not url.netloc:
+        raise ValueError(f"{name}은 http:// 또는 https:// 주소여야 합니다")
+
+
 class Settings(BaseSettings):
     """애플리케이션 설정"""
 
@@ -98,6 +107,9 @@ class Settings(BaseSettings):
     # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다
     MCP_READ_SCOPE: str = "mcp:read"
     MCP_WRITE_SCOPE: str = "mcp:write"
+    # 사용자가 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 hint에 넣는다(app/mcp/common/hint.py).
+    # 비우면 넣지 않는다. http(s)만 받는다
+    MCP_APP_URL: str = ""
 
     # 인증 서버의 관리 API (/identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
     HIPSTER_TIMER_AUTH_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
@@ -198,12 +210,19 @@ class Settings(BaseSettings):
         if self.CONSENT_NEXT_VERSION == self.CONSENT_VERSION:
             raise ValueError("CONSENT_NEXT_VERSION은 CONSENT_VERSION과 달라야 합니다")
         if self.CONSENT_NEXT_URL is not None:
-            url = urlsplit(self.CONSENT_NEXT_URL)
-            # 클라이언트가 링크로 그리므로 공백·제어 문자가 섞인 주소는 받지 않는다
-            if any(c.isspace() or unicodedata.category(c).startswith("C") for c in self.CONSENT_NEXT_URL):
-                raise ValueError("CONSENT_NEXT_URL에는 공백이나 제어 문자를 넣을 수 없습니다")
-            if url.scheme.lower() not in ("http", "https") or not url.netloc:
-                raise ValueError("CONSENT_NEXT_URL은 http:// 또는 https:// 주소여야 합니다")
+            _require_http_url("CONSENT_NEXT_URL", self.CONSENT_NEXT_URL)
+        return self
+
+    @field_validator("MCP_APP_URL", mode="before")
+    @classmethod
+    def strip_mcp_app_url(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_mcp_app_url(self) -> Self:
+        """MCP_APP_URL이 있는데 http(s) 주소가 아니면 기동 실패"""
+        if self.MCP_APP_URL:
+            _require_http_url("MCP_APP_URL", self.MCP_APP_URL)
         return self
 
     @model_validator(mode="after")

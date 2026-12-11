@@ -1,12 +1,15 @@
 """MCP 도구 (app/mcp/registry.py, app/mcp/<도메인>/tools.py)
 
-- 도구의 결과는 같은 사용자가 REST로 받는 응답과 같다 (같은 서비스, 같은 DTO)
+- 도구의 결과는 같은 사용자가 REST로 받는 응답을 도구의 결과 모양으로 줄인 것이다 (같은 서비스, 같은 DTO).
+  결과 모양 자체는 tests/mcp/test_results.py
 - 입력 검증은 REST와 같다 (날짜 형식, 시각 순서, 모르는 필드, 서비스의 검증)
 - 목록은 limit·offset으로 나눠 준다
 """
 import pytest
 
 from app.mcp.common.dto import PAGE_LIMIT_MAX
+from app.mcp.common.result import compact
+from app.mcp.todo.service import slim_todo
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"
@@ -50,21 +53,21 @@ def test_일정을_만들고_조회한_결과는_REST의_조회와_같다(mcp, r
     assert created["title"] == "회의"
 
     got = mcp.ok("get_schedule", {"schedule_id": created["id"]})
-    assert got == rest.get(f"/v1/schedules/{created['id']}")
+    assert got == compact(rest.get(f"/v1/schedules/{created['id']}"))
 
 
 def test_시간대를_주면_REST와_같은_시간대로_돌려준다(mcp, rest):
     created = _schedule(mcp)
     got = mcp.ok("get_schedule", {"schedule_id": created["id"], "timezone": "Asia/Seoul"})
     assert got["start_time"] == "2024-01-01T19:00:00+0900"
-    assert got == rest.get(f"/v1/schedules/{created['id']}", timezone="Asia/Seoul")
+    assert got == compact(rest.get(f"/v1/schedules/{created['id']}", timezone="Asia/Seoul"))
 
 
 def test_만든_결과는_REST의_만들기_응답과_같은_모양이다(mcp, rest):
     created = _schedule(mcp)
     r = rest.post("/v1/schedules", {"title": "회의", "start_time": START, "end_time": END})
     assert r.status_code == 201
-    expected = r.json()
+    expected = compact(r.json())
     assert set(created) == set(expected)
     assert {k: v for k, v in created.items() if k not in ("id", "created_at")} == {
         k: v for k, v in expected.items() if k not in ("id", "created_at")
@@ -77,7 +80,7 @@ def test_기간으로_찾은_목록은_REST의_목록과_같다(mcp, rest):
     _schedule(mcp, title="범위 밖", start_time="2024-03-01T10:00:00Z", end_time="2024-03-01T11:00:00Z")
 
     page = mcp.ok("list_schedules", {**RANGE, "scope": "all"})
-    assert page["items"] == rest.get("/v1/schedules", **RANGE, scope="all")
+    assert page["items"] == compact(rest.get("/v1/schedules", **RANGE, scope="all"))
     assert sorted(item["title"] for item in page["items"]) == ["둘", "하나"]
     assert (page["total"], page["next_offset"]) == (2, None)
 
@@ -91,7 +94,7 @@ def test_반복_일정의_회차를_조회하고_그_회차만_바꾸고_지운�
 
     ref = {"schedule_id": series["id"], "instance_start": second["instance_start"]}
     got = mcp.ok("get_schedule", ref)
-    expected = rest.get(f"/v1/schedules/{series['id']}", instance_start=second["instance_start"])
+    expected = compact(rest.get(f"/v1/schedules/{series['id']}", instance_start=second["instance_start"]))
     # 회차의 id는 조회할 때마다 새로 만든다
     assert {k: v for k, v in got.items() if k != "id"} == {k: v for k, v in expected.items() if k != "id"}
 
@@ -132,7 +135,7 @@ def test_할_일을_만들고_조회한_결과는_REST의_조회와_같다(mcp, 
     assert len(created["schedules"]) == 1
 
     got = mcp.ok("get_todo", {"todo_id": created["id"], "timezone": "+09:00"})
-    assert got == rest.get(f"/v1/todos/{created['id']}", timezone="+09:00")
+    assert got == compact(slim_todo(rest.get(f"/v1/todos/{created['id']}", timezone="+09:00")))
 
 
 def test_할_일_목록은_REST의_목록과_같다(mcp, rest):
@@ -141,7 +144,7 @@ def test_할_일_목록은_REST의_목록과_같다(mcp, rest):
     mcp.ok("create_todo", {"todo": {"title": "마감", "deadline": "2024-02-01T09:00:00Z"}})
 
     page = mcp.ok("list_todos", {"scope": "all"})
-    assert page["items"] == rest.get("/v1/todos", scope="all")
+    assert page["items"] == [compact(slim_todo(item)) for item in rest.get("/v1/todos", scope="all")]
     assert page["total"] == 3
 
 
@@ -153,7 +156,9 @@ def test_상태와_마감으로_거른_할_일_목록은_REST의_목록과_같�
     week = {"deadline_start": "2024-01-29T00:00:00+09:00", "deadline_end": "2024-02-05T00:00:00+09:00"}
 
     page = mcp.ok("list_todos", {**week, "status": ["SCHEDULED"]})
-    assert page["items"] == rest.get("/v1/todos", **week, status=["SCHEDULED"])
+    assert page["items"] == [
+        compact(slim_todo(item)) for item in rest.get("/v1/todos", **week, status=["SCHEDULED"])
+    ]
     assert [(todo["title"], todo["include_reason"]) for todo in page["items"]] == [
         ("상위", "ANCESTOR"), ("이번 주", "MATCH"),
     ]
@@ -192,7 +197,7 @@ def test_마감을_지우는_변경은_정책이_있어야_한다(mcp):
     cleared = mcp.ok("update_todo", {
         "todo_id": todo["id"], "changes": {"deadline": None, "linked_schedule_policy": "unlink"},
     })
-    assert cleared["deadline"] is None
+    assert "deadline" not in cleared
 
 
 # ============ 나눠 받기 ============
