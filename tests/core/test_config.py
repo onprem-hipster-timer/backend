@@ -409,3 +409,25 @@ class TestMcpSettings:
     @pytest.mark.parametrize("value", ["https://mcp.example.com", "https://example.com/mcp", "http://127.0.0.1:8000/mcp"])
     def test_MCP_resource는_경로가_있거나_없는_http_주소다(self, value):
         assert Settings(MCP_RESOURCE=value).MCP_RESOURCE == value
+
+    def test_앱_주소는_기본이_비어_있다(self, monkeypatch):
+        monkeypatch.delenv("MCP_APP_URL", raising=False)
+        assert Settings(_env_file=None).MCP_APP_URL == ""
+
+    @pytest.mark.parametrize("value", ["https://app.example.com", "http://localhost:3000/app", "https://example.com/a?b=1"])
+    def test_앱_주소는_http_주소를_받는다(self, value):
+        assert Settings(MCP_APP_URL=value).MCP_APP_URL == value
+
+    @pytest.mark.parametrize("value", ["", "  ", " https://app.example.com "])
+    def test_앱_주소의_앞뒤_공백은_뗀다(self, value):
+        assert Settings(MCP_APP_URL=value).MCP_APP_URL == value.strip()
+
+    @pytest.mark.parametrize("value", ["app.example.com", "ftp://app.example.com", "javascript:alert(1)", "https://"])
+    def test_앱_주소가_http_주소가_아니면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="MCP_APP_URL은 http:// 또는 https:// 주소여야"):
+            Settings(MCP_APP_URL=value)
+
+    @pytest.mark.parametrize("value", ["https://app.example.com/a b", "https://app.example.com/\x00", "https://app.\nexample.com"])
+    def test_앱_주소에_공백이나_제어_문자가_있으면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="MCP_APP_URL에는 공백이나 제어 문자"):
+            Settings(MCP_APP_URL=value)

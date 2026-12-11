@@ -26,6 +26,7 @@ flowchart LR
 | `MCP_RESOURCE` | - | MCP 서버의 공개 주소(resource). 비우면 MCP 서버를 쓰지 않는다 |
 | `MCP_READ_SCOPE` | `mcp:read` | 모든 MCP 요청에 필요한 scope |
 | `MCP_WRITE_SCOPE` | `mcp:write` | 데이터를 바꾸는 도구에 더 필요한 scope |
+| `MCP_APP_URL` | - | 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 `hint`에 넣는다([권한](#4-권한)) |
 
 `MCP_RESOURCE`는 MCP 클라이언트가 접속하는 주소 그대로입니다. 클라이언트는 이 값을 토큰 요청의 `resource`로 보내고, 인증 서버는 그 값을 토큰의 `aud`에 넣습니다.
 
@@ -271,13 +272,21 @@ WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write",
 
 다른 사람의 일정, 할 일, 미팅은 없는 것과 같은 오류입니다. 공유받은 일정과 할 일은 목록과 조회 도구로 볼 수만 있고, 다른 사람의 미팅은 공개 범위가 허락하면 `get_meeting`으로 볼 수만 있습니다([접근권한](visibility.ko.md)).
 
-계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다.
+계정 확인은 도구가 부르는 REST 경로의 확인 그대로이고, 거절하면 도구 오류로 답합니다. 이 도구 오류에는 `status_code`, `detail` 옆에 에이전트가 사용자에게 전할 `hint`가 있습니다.
 
-| 계정 | 도구 오류 |
-|------|-----------|
-| 파기한 계정 | `401` `account_deleted` |
-| 탈퇴를 신청한 계정 | `423` `account_deletion_pending` |
-| 현재 약관에 동의하지 않은 계정 (`CONSENT_ENFORCED`) | `428` `consent_required` |
+| 계정 | 도구 오류 | `hint` |
+|------|-----------|--------|
+| 파기한 계정 | `401` `account_deleted` | 계정이 지워져 쓸 수 없다 |
+| 탈퇴를 신청한 계정 | `423` `account_deletion_pending` | 앱을 열어 탈퇴를 취소하도록 안내 |
+| 현재 약관에 동의하지 않은 계정 (`CONSENT_ENFORCED`) | `428` `consent_required` | 앱을 열어 로그인하고 약관에 동의한 뒤 다시 시도하도록 안내. 다시 연결해도 풀리지 않는다 |
+
+`MCP_APP_URL`이 있으면 `423`과 `428`의 `hint`에 그 주소가 들어갑니다.
+
+```json
+{"status_code": 428, "detail": "consent_required", "hint": "The user has not agreed to the current terms. Ask them to open the app at https://app.example.com, sign in and agree to the terms, then try again. Reconnecting does not help."}
+```
+
+약관 동의와 탈퇴 취소는 앱에서만 합니다. 로그인하면 앱이 동의 화면을 보여 줍니다.
 
 MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 쓴 적 없는 회원은 약관에 동의하지 않은 회원이므로, `CONSENT_ENFORCED`이면 앱에서 동의한 뒤에 씁니다.
 
@@ -298,7 +307,7 @@ MCP 요청은 표시 프로필을 만들거나 고치지 않습니다. 앱을 �
 | `Mcp-Method`·`Mcp-Name` 헤더가 본문과 다름 (2026-07-28) | JSON-RPC 오류 `-32020` (HTTP `400`) |
 | 도구의 입력 검증, REST 경로의 오류 | `isError: true`인 도구 결과 |
 
-도구 결과의 오류는 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다.
+도구 결과의 오류는 도구가 부른 REST 경로의 상태 코드와 내용(`detail`, 도메인 오류는 `message`)입니다. 계정 상태 오류에는 `hint`가 더 있습니다([권한](#4-권한)).
 
 ```json
 {"status_code": 404, "detail": "Todo not found"}
