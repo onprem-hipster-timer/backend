@@ -129,7 +129,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `create_todo` | 할 일 만들기 | 읽기·쓰기 | `POST /v1/todos` |
 | `update_todo` | 할 일 바꾸기. 완료는 `status`를 `DONE`으로 바꾼다 | 읽기·쓰기 | `PATCH /v1/todos/{id}` |
 | `delete_todo` | 할 일 지우기 | 읽기·쓰기 | `DELETE /v1/todos/{id}` |
-| `list_todo_groups` | 할 일 그룹 목록. 기본 그룹이 먼저다 | 읽기 | `GET /v1/todos/groups` |
+| `list_todo_groups` | 있는 할 일 그룹 목록. 기본 그룹이 먼저다. 기본 그룹을 만들지 않는다 | 읽기 | `GET /v1/todos/groups` |
 | `list_meetings` | 내가 만든 미팅 목록 | 읽기 | `GET /v1/meetings` |
 | `get_meeting` | 볼 수 있는 미팅 하나 | 읽기 | `GET /v1/meetings/{id}` |
 | `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |

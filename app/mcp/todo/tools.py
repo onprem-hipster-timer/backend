@@ -35,8 +35,8 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         name="list_todo_groups",
         title="List todo groups",
         description=(
-            "List the user's todo groups, the default group first. Every todo is in one todo group; "
-            "a group's id goes in todo_group_ids of list_todos and todo_group_id of create_todo."
+            "List the user's existing todo groups, the default group first. A group's id goes in todo_group_ids of "
+            "list_todos and todo_group_id of create_todo; create_todo without todo_group_id uses the default group."
         ),
         arguments={},
         route=todos.read_todo_groups,
