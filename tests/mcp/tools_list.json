@@ -577,7 +577,7 @@
       "readOnlyHint": true,
       "title": "List todos"
     },
-    "description": "List the user's todos, ordered by status, then deadline, then newest first. parent_id links a todo to its parent todo.",
+    "description": "List the user's todos, ordered by status, then deadline, then newest first. parent_id links a todo to its parent todo. With tag_ids, status, deadline_start or deadline_end, the user's own todos that match come with their ancestors; an ancestor that does not match has include_reason ANCESTOR.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -644,6 +644,50 @@
             }
           ],
           "description": "Only todos in these todo groups. Todo group ids come from list_todo_groups."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "UNSCHEDULED",
+                  "SCHEDULED",
+                  "DONE",
+                  "CANCELLED"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only todos with one of these statuses."
+        },
+        "deadline_start": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only todos with a deadline at or after this time (ISO 8601; UTC without an offset). Todos without a deadline are left out."
+        },
+        "deadline_end": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only todos with a deadline before this time (ISO 8601; UTC without an offset). Todos without a deadline are left out."
         }
       },
       "additionalProperties": false

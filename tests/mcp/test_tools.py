@@ -145,6 +145,26 @@ def test_할_일_목록은_REST의_목록과_같다(mcp, rest):
     assert page["total"] == 3
 
 
+def test_상태와_마감으로_거른_할_일_목록은_REST의_목록과_같다(mcp, rest):
+    parent = mcp.ok("create_todo", {"todo": {"title": "상위"}})
+    mcp.ok("create_todo", {"todo": {"title": "이번 주", "parent_id": parent["id"], "deadline": "2024-02-01T09:00:00Z"}})
+    mcp.ok("create_todo", {"todo": {"title": "다음 주", "deadline": "2024-02-08T09:00:00Z"}})
+    mcp.ok("create_todo", {"todo": {"title": "마감 없음"}})
+    week = {"deadline_start": "2024-01-29T00:00:00+09:00", "deadline_end": "2024-02-05T00:00:00+09:00"}
+
+    page = mcp.ok("list_todos", {**week, "status": ["SCHEDULED"]})
+    assert page["items"] == rest.get("/v1/todos", **week, status=["SCHEDULED"])
+    assert [(todo["title"], todo["include_reason"]) for todo in page["items"]] == [
+        ("상위", "ANCESTOR"), ("이번 주", "MATCH"),
+    ]
+
+
+def test_모르는_상태로_거르면_REST와_같은_입력_오류다(mcp, rest):
+    error = mcp.error("list_todos", {"status": ["FINISHED"]})
+    assert error["status_code"] == 422
+    assert error["detail"][0]["loc"] == ["query", "status", 0]
+
+
 def test_할_일을_완료하고_지운다(mcp, rest):
     todo = mcp.ok("create_todo", {"todo": {"title": "끝낼 일"}})
     done = mcp.ok("update_todo", {"todo_id": todo["id"], "changes": {"status": "DONE"}})

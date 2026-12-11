@@ -217,19 +217,28 @@ Content-Type: application/json
 GET /v1/todos
 GET /v1/todos?todo_group_ids=uuid1&todo_group_ids=uuid2
 GET /v1/todos?tag_ids=uuid1&tag_ids=uuid2
+GET /v1/todos?status=SCHEDULED&deadline_start=2024-01-08T00:00:00Z&deadline_end=2024-01-15T00:00:00Z
 ```
 
 | 파라미터 | 타입 | 설명 |
 |---------|------|------|
 | `todo_group_ids` | UUID[] | `todo_group_id`가 해당 해야 할 일 목록인 Todo만 조회 |
 | `tag_ids` | UUID[] | 지정된 태그를 **모두** 포함한 Todo만 조회 (AND 방식) |
+| `status` | TodoStatus[] | 이 상태 중 하나인 Todo만 조회. 모르는 값은 `422` |
+| `deadline_start` | datetime | 마감이 이 시각 이후(포함)인 Todo만 조회 |
+| `deadline_end` | datetime | 마감이 이 시각 이전(미포함)인 Todo만 조회 |
+
+마감 구간은 반열린 구간 `[deadline_start, deadline_end)`입니다. 시간대가 없는 값은 UTC로 읽습니다.
+
+`deadline_start`나 `deadline_end`를 주면 마감이 없는 Todo는 빠집니다.
 
 !!! note "필터링 시 트리(orphan) 처리"
-    - `tag_ids`로 필터링하면, **매칭된 Todo + 그 Todo의 모든 조상(ancestor)** 을 함께 반환합니다.
+    - `tag_ids`, `status`, `deadline_start`, `deadline_end`로 필터링하면, **매칭된 Todo + 그 Todo의 모든 조상(ancestor)** 을 함께 반환합니다. 매칭은 준 필터를 모두 만족하는 것입니다.
     - 이때 각 Todo에는 `include_reason`이 항상 포함됩니다.
         - 매칭된 Todo: `include_reason = "MATCH"`
         - 조상 Todo: `include_reason = "ANCESTOR"`
-    - `tag_ids`를 사용하지 않으면, 반환되는 모든 Todo는 `include_reason = "MATCH"` 입니다.
+    - 이 필터를 사용하지 않으면, 반환되는 모든 Todo는 `include_reason = "MATCH"` 입니다.
+    - 공유받은 Todo(`scope=shared`)는 매칭된 것만 반환합니다.
 
 !!! note "정렬 규칙 (백엔드 기본 정렬)"
     - status 순서: `UNSCHEDULED` → `SCHEDULED` → `DONE` → `CANCELLED`
