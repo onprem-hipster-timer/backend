@@ -134,6 +134,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |
 | `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
+| `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답으로 답합니다. 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
@@ -162,10 +163,13 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | `create_meeting` | **`meeting`**, `timezone` |
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
+| `list_tag_groups` | `limit`, `offset` |
 
 `schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
+
+`list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
 
 도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`는 UUID입니다.
 

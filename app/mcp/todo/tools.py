@@ -22,7 +22,9 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         arguments={
             "timezone": TIMEZONE_DESCRIPTION,
             "scope": SCOPE_DESCRIPTION,
-            "tag_ids": "Only todos that have all of these tags (and their ancestors).",
+            "tag_ids": (
+                "Only todos that have all of these tags (and their ancestors). Tag ids come from list_tag_groups."
+            ),
             "todo_group_ids": "Only todos in these todo groups.",
         },
         route=todos.read_todos,
