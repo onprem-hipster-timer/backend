@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.11-791f89d] - 2026-12-11
+
 ### Added
 
 - **Share link in MCP meeting results**: when `MCP_APP_URL` is set, every meeting in an MCP tool result (`create_meeting`, `get_meeting`, `update_meeting`, each item of `list_meetings`) carries `url` = `<MCP_APP_URL>/meetings/<meeting id>`, the app's meeting page that the share button copies; a trailing slash in the setting is not doubled. `url` is also present with `full: true`. When `MCP_APP_URL` is empty there is no `url`. The `create_meeting` and `get_meeting` descriptions say `url` is the link to share with participants. REST responses and `delete_meeting` are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
@@ -655,7 +661,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...HEAD
+[v2026.12.11-791f89d]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...v2026.12.11-791f89d
 [v2026.12.11-3a20b58]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...v2026.12.11-3a20b58
 [v2026.12.11-0a77825]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...v2026.12.11-0a77825
 [v2026.12.11-5a2ad69]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.06-f101bd2...v2026.12.11-5a2ad69
