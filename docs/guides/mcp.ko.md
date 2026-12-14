@@ -150,7 +150,7 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 
 | 도구 | 인자 |
 |------|------|
-| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `timezone`, `limit`, `offset`, `full` |
+| `list_schedules` | **`start_date`**, **`end_date`**, `scope`, `tag_ids`, `group_ids`, `title`, `timezone`, `limit`, `offset`, `full` |
 | `get_schedule` | **`schedule_id`**, `instance_start`, `timezone`, `full` |
 | `create_schedule` | **`schedule`**, `timezone` |
 | `update_schedule` | **`schedule_id`**, **`changes`**, `instance_start`, `timezone` |
@@ -173,6 +173,8 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 
 `list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. `list_todos`의 `todo_group_ids`는 `list_todo_groups`가 주는 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
+
+`list_schedules`의 `title`은 제목의 PostgreSQL 정규식입니다([일정 가이드](schedule.ko.md#제목으로-찾기)).
 
 도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`는 UUID입니다.
 

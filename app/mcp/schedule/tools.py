@@ -33,6 +33,11 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
             "group_ids": (
                 "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
             ),
+            "title": (
+                "Only schedules whose title matches this PostgreSQL regular expression anywhere in the title. "
+                "Case-sensitive unless it starts with (?i). Use \\y for a word boundary: \\b is a backspace. "
+                "An occurrence is matched by its own title."
+            ),
         },
         route=schedules.read_schedules,
     ),

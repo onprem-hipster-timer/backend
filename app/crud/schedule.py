@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import literal
 from sqlmodel import Session, select
 
 from app.domain.dateutil.service import get_datetime_range
@@ -363,3 +364,35 @@ def get_schedules_by_source_todo_id(session: Session, todo_id: UUID, owner_id: s
     )
     results = session.exec(statement)
     return list(results.all())
+
+
+def get_matching_titles(
+        session: Session,
+        schedule_ids: list[UUID],
+        parent_ids: list[UUID],
+        pattern: str,
+) -> set[str]:
+    """
+    일정과 반복 일정 예외의 제목 중 정규식(DB 문법)에 맞는 것을 돌려줍니다 (소유자 검증 없음).
+
+    :param schedule_ids: 제목을 볼 일정 ID 목록 (일반 일정과 반복 일정 원본)
+    :param parent_ids: 예외의 제목을 볼 반복 일정 원본 ID 목록
+    :param pattern: 정규식
+    :return: 맞는 제목 집합
+    """
+    # 견줄 행이 없어도 틀린 정규식은 오류가 나도록 한 번 검사한다
+    session.exec(select(literal("").regexp_match(pattern))).one()
+    titles: set[str] = set()
+    if schedule_ids:
+        titles.update(session.exec(
+            select(Schedule.title)
+            .where(Schedule.id.in_(schedule_ids))
+            .where(Schedule.title.regexp_match(pattern))
+        ).all())
+    if parent_ids:
+        titles.update(session.exec(
+            select(ScheduleException.title)
+            .where(ScheduleException.parent_id.in_(parent_ids))
+            .where(ScheduleException.title.regexp_match(pattern))
+        ).all())
+    return titles

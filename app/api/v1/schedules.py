@@ -23,6 +23,7 @@ from app.domain.schedule.schema.dto import (
     ScheduleUpdate,
 )
 from app.domain.schedule.enums import SourceTodoPolicy
+from app.domain.schedule.query_service import TITLE_PATTERN_MAX_LENGTH
 from app.domain.schedule.service import ScheduleService
 from app.domain.timer.enums import LinkedTimerPolicy
 from app.domain.timer.schema.dto import TimerRead
@@ -85,6 +86,15 @@ async def read_schedules(
             None,
             description="태그 그룹 ID 리스트 (해당 그룹의 태그를 가진 일정 반환)"
         ),
+        title: Optional[str] = Query(
+            None,
+            min_length=1,
+            max_length=TITLE_PATTERN_MAX_LENGTH,
+            description=(
+                "제목 정규식 (PostgreSQL 문법, 부분 일치, 대소문자 구분. 앞에 (?i)를 붙이면 무시, 단어 경계는 \\y). "
+                "반복 일정의 회차는 그 회차의 제목으로 견준다. 해석할 수 없거나 너무 오래 걸리면 422"
+            ),
+        ),
         tz: Optional[str] = Query(
             None,
             alias="timezone",
@@ -110,7 +120,10 @@ async def read_schedules(
     - tag_ids: AND 방식 (모든 지정 태그를 포함한 일정만 반환)
     - group_ids: 해당 그룹의 태그 중 하나라도 있는 일정 반환
     - 둘 다 지정 시: 그룹 필터링 후 태그 필터링 적용
-    
+
+    제목 필터링 (title):
+    - 내 일정과 공유된 일정 모두에 적용
+
     FastAPI Best Practices:
     - async 라우트 사용
     """
@@ -125,6 +138,7 @@ async def read_schedules(
             end_date=end_date,
             tag_ids=tag_ids,
             group_ids=group_ids,
+            title=title,
         )
         for schedule in my_schedules:
             schedule_read = service.to_read_dto(schedule, is_shared=False)
@@ -135,6 +149,7 @@ async def read_schedules(
         shared_schedules = service.get_shared_schedules_by_date_range(
             start_date=start_date,
             end_date=end_date,
+            title=title,
         )
         for schedule in shared_schedules:
             schedule_read = service.to_read_dto(schedule, is_shared=True)

@@ -85,6 +85,16 @@ def test_기간으로_찾은_목록은_REST의_목록과_같다(mcp, rest):
     assert (page["total"], page["next_offset"]) == (2, None)
 
 
+def test_제목_정규식으로_찾은_목록은_REST의_목록과_같다(mcp, rest):
+    _schedule(mcp, title="치과 예약")
+    _schedule(mcp, title="보고서 제출", start_time="2024-01-05T10:00:00Z", end_time="2024-01-05T11:00:00Z")
+
+    page = mcp.ok("list_schedules", {**RANGE, "title": "^보고"})
+    assert page["items"] == compact(rest.get("/v1/schedules", **RANGE, title="^보고"))
+    assert [item["title"] for item in page["items"]] == ["보고서 제출"]
+    assert mcp.error("list_schedules", {**RANGE, "title": "("})["status_code"] == 422
+
+
 def test_반복_일정의_회차를_조회하고_그_회차만_바꾸고_지운다(mcp, rest):
     series = _schedule(mcp, title="주간", recurrence_rule="FREQ=WEEKLY;BYDAY=MO")
     occurrences = mcp.ok("list_schedules", RANGE)["items"]

@@ -7,15 +7,24 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session, select
 
 from app.crud import schedule as crud
 from app.domain.dateutil.service import ensure_utc_naive, is_datetime_within_tolerance
+from app.domain.schedule.exceptions import InvalidScheduleTitlePatternError, ScheduleTitlePatternTimeoutError
 from app.domain.schedule.model import Schedule
 from app.domain.schedule.recurring_service import RecurringScheduleService
 from app.models.schedule import ScheduleException
 from app.models.tag import Tag, ScheduleTag
 from app.utils.recurrence import RecurrenceCalculator
+
+TITLE_PATTERN_MAX_LENGTH = 200  # 일정 목록 title 정규식의 최대 길이
+# 제목 정규식 검사 한 번의 최대 실행 시간 (PostgreSQL). 넘으면 ScheduleTitlePatternTimeoutError
+TITLE_PATTERN_TIMEOUT = "1s"
+_QUERY_CANCELED = "57014"  # statement_timeout의 SQLSTATE
+_INVALID_REGULAR_EXPRESSION = "2201B"
 
 
 class ScheduleQueryService:
@@ -57,9 +66,10 @@ class ScheduleQueryService:
             end_date: datetime,
             tag_ids: Optional[List[UUID]] = None,
             group_ids: Optional[List[UUID]] = None,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
         """
-        날짜 범위로 일정 조회 (반복 일정 포함, 태그 필터링 지원)
+        날짜 범위로 일정 조회 (반복 일정 포함, 태그·제목 필터링 지원)
 
         비즈니스 로직:
         - 모든 datetime을 UTC naive로 변환하여 조회
@@ -67,11 +77,13 @@ class ScheduleQueryService:
         - 예외 인스턴스 처리 (삭제/수정된 인스턴스)
         - 태그 필터링: AND 방식 (모든 지정 태그 포함)
         - 그룹 필터링: 해당 그룹의 태그 중 하나라도 있으면 포함
+        - 제목 필터링: filter_schedules_by_title
 
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
         :param tag_ids: 필터링할 태그 ID 리스트 (AND 방식)
         :param group_ids: 필터링할 그룹 ID 리스트
+        :param title: 제목 정규식 (PostgreSQL 문법)
         :return: 해당 날짜 범위와 겹치는 모든 일정 (가상 인스턴스 포함)
         """
         # UTC naive datetime으로 변환하여 조회
@@ -112,6 +124,9 @@ class ScheduleQueryService:
                 all_schedules, tag_ids, group_ids
             )
 
+        if title is not None:
+            all_schedules = self.filter_schedules_by_title(all_schedules, title)
+
         return all_schedules
 
     def get_shared_schedules_by_date_range(
@@ -119,6 +134,7 @@ class ScheduleQueryService:
             shared_schedules: list[Schedule],
             start_date: datetime,
             end_date: datetime,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
         """
         접근 가능한 공유 일정을 날짜 범위로 조회 (반복 일정은 가상 인스턴스로 확장)
@@ -128,6 +144,7 @@ class ScheduleQueryService:
         :param shared_schedules: 접근 권한이 확인된 타인 소유 일정
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
+        :param title: 제목 정규식 (PostgreSQL 문법)
         :return: 해당 날짜 범위와 겹치는 일정 (가상 인스턴스 포함, 시간순)
         """
         start_date_utc = ensure_utc_naive(start_date)
@@ -137,7 +154,41 @@ class ScheduleQueryService:
         exceptions = crud.get_schedule_exceptions_by_parent_ids(
             self.session, recurring_ids, start_date_utc, end_date_utc
         )
-        return self.expand_in_range(shared_schedules, exceptions, start_date_utc, end_date_utc)
+        schedules = self.expand_in_range(shared_schedules, exceptions, start_date_utc, end_date_utc)
+        if title is not None:
+            schedules = self.filter_schedules_by_title(schedules, title)
+        return schedules
+
+    def filter_schedules_by_title(self, schedules: list[Schedule], pattern: str) -> list[Schedule]:
+        """
+        제목이 정규식에 맞는 일정만 남긴다 (검사는 DB가 한다)
+
+        회차의 제목은 예외의 제목이거나 원본의 제목이므로, 두 곳의 제목 중 맞는 것을 받아 회차의 제목과 견준다.
+        PostgreSQL에서는 TITLE_PATTERN_TIMEOUT을 넘기면 멈춘다.
+
+        :raises InvalidScheduleTitlePatternError: DB가 정규식을 해석하지 못한다
+        :raises ScheduleTitlePatternTimeoutError: 검사가 TITLE_PATTERN_TIMEOUT을 넘었다
+        """
+        schedule_ids = [s.id for s in schedules if not s.parent_id]
+        parent_ids = list({s.parent_id for s in schedules if s.parent_id})
+        postgresql = self.session.get_bind().dialect.name == "postgresql"
+        try:
+            if postgresql:
+                self.session.execute(text(f"SET LOCAL statement_timeout = '{TITLE_PATTERN_TIMEOUT}'"))
+            matching = crud.get_matching_titles(self.session, schedule_ids + parent_ids, parent_ids, pattern)
+            if postgresql:
+                self.session.execute(text("SET LOCAL statement_timeout TO DEFAULT"))
+        except DBAPIError as e:
+            sqlstate = getattr(e.orig, "sqlstate", None) or getattr(e.orig, "pgcode", None)
+            if sqlstate == _QUERY_CANCELED:
+                raise ScheduleTitlePatternTimeoutError() from None
+            # SQLite는 SQLAlchemy가 등록한 Python re 함수로 검사하고, 틀린 정규식은 그 함수의 오류다
+            if sqlstate == _INVALID_REGULAR_EXPRESSION or (
+                    not postgresql and "user-defined function raised exception" in str(e.orig)
+            ):
+                raise InvalidScheduleTitlePatternError() from None
+            raise
+        return [s for s in schedules if s.title in matching]
 
     def expand_in_range(
             self,
