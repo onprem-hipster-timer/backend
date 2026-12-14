@@ -5,6 +5,8 @@
 - 방식이 채우는 필드를 함께 주면 422다. hourly는 채우지 않고, 그 밖의 검증은 REST가 한다
 - MCP_APP_URL이 있으면 미팅 결과(목록이면 항목마다)에 url(<MCP_APP_URL>/meetings/<id>)이 있다. full: true여도 있고,
   비어 있으면 없다. REST 응답과 미팅이 아닌 결과에는 없다
+- 참여(join_meeting)는 회원당 참여자 하나를 돌려주고, 그 참여자로 가능 시간 전체를 바꾼다(set_meeting_availability).
+  참여자별 답과 결과는 REST의 응답과 같고, 볼 수 없는 미팅은 참여·답·결과 모두 없는 미팅과 같다
 """
 import json
 
@@ -242,3 +244,136 @@ def test_앱_주소가_있어도_미팅이_아닌_도구의_결과에는_공유_
         mcp.ok("list_todo_groups"), mcp.ok("list_tag_groups"),
     ]
     assert "url" not in json.dumps(results)
+
+
+# ============ 참여·가능 시간·결과 ============
+
+HOURLY = {"mode": "hourly", "start_date": "2026-12-14", "end_date": "2026-12-15", "start_time": "09:00",
+          "end_time": "11:00", "time_slot_minutes": 60}
+
+
+def _slot(start: str, end: str, kind: str = "available") -> dict:
+    return {"start_time": f"2026-12-{start}:00+09:00", "end_time": f"2026-12-{end}:00+09:00", "kind": kind}
+
+
+def _join(mcp, meeting_id: str, name: str = "나") -> dict:
+    return mcp.ok("join_meeting", {"meeting_id": meeting_id, "participant": {"display_name": name}})
+
+
+def _counts(result: dict) -> list[tuple[str, int, int]]:
+    return [(cell["start_time"], cell["count"], cell["unavailable_count"]) for cell in result["availability_grid"]]
+
+
+def _share(rest, meeting_id: str) -> None:
+    r = rest.put(f"/v1/visibility/meeting/{meeting_id}", {"level": "public"})
+    assert r.status_code == 200, r.text
+
+
+def test_참여해_가능_시간을_넣으면_결과에_세고_REST의_결과와_같다(mcp, rest):
+    meeting = _create(mcp, **HOURLY)
+    me = _join(mcp, meeting["id"])
+    slots = mcp.ok("set_meeting_availability", {
+        "meeting_id": meeting["id"], "participant_id": me["id"],
+        "time_slots": [_slot("14T09:00", "14T11:00"), _slot("15T09:00", "15T10:00", "unavailable")],
+    })
+    assert [slot["kind"] for slot in slots] == ["available", "unavailable"]
+
+    result = mcp.ok("get_meeting_result", {"meeting_id": meeting["id"], "timezone": "Asia/Seoul"})
+    assert result == compact(rest.get(f"/v1/meetings/{meeting['id']}/result", timezone="Asia/Seoul"))
+    assert result["participant_count"] == 1
+    assert _counts(result) == [
+        ("2026-12-14T09:00:00+0900", 1, 0), ("2026-12-14T10:00:00+0900", 1, 0),
+        ("2026-12-15T09:00:00+0900", 0, 1), ("2026-12-15T10:00:00+0900", 0, 0),
+    ]
+    availability = mcp.ok("get_meeting_availability", {"meeting_id": meeting["id"]})
+    assert availability["items"] == compact(rest.get(f"/v1/meetings/{meeting['id']}/availability"))
+    assert availability["items"][0]["participant"]["id"] == me["id"]
+
+
+def test_다시_참여하면_같은_참여자이고_이름만_바뀐다(mcp):
+    meeting = _create(mcp, **HOURLY)
+    first = _join(mcp, meeting["id"], "처음 이름")
+    again = _join(mcp, meeting["id"], "바뀐 이름")
+    assert again["id"] == first["id"]
+    assert again["display_name"] == "바뀐 이름"
+
+
+def test_가능_시간은_보낸_목록으로_바뀌고_빈_목록이면_모두_지운다(mcp):
+    meeting = _create(mcp, **HOURLY)
+    me = _join(mcp, meeting["id"])
+    args = {"meeting_id": meeting["id"], "participant_id": me["id"]}
+    mcp.ok("set_meeting_availability", {**args, "time_slots": [_slot("14T09:00", "14T11:00")]})
+    mcp.ok("set_meeting_availability", {**args, "time_slots": [_slot("15T09:00", "15T10:00")]})
+    result = mcp.ok("get_meeting_result", {"meeting_id": meeting["id"], "timezone": "Asia/Seoul"})
+    assert [cell for cell in _counts(result) if cell[1]] == [("2026-12-15T09:00:00+0900", 1, 0)]
+
+    assert mcp.ok("set_meeting_availability", {**args, "time_slots": []}) == []
+    assert mcp.ok("get_meeting_availability", {"meeting_id": meeting["id"]})["items"][0]["time_slots"] == []
+
+
+def test_가능과_불가능이_겹치면_422이고_넣어_둔_답은_그대로다(mcp):
+    meeting = _create(mcp, **HOURLY)
+    me = _join(mcp, meeting["id"])
+    args = {"meeting_id": meeting["id"], "participant_id": me["id"]}
+    mcp.ok("set_meeting_availability", {**args, "time_slots": [_slot("14T09:00", "14T10:00")]})
+
+    error = mcp.error("set_meeting_availability", {**args, "time_slots": [
+        _slot("14T09:00", "14T11:00"), _slot("14T10:00", "14T11:00", "unavailable")]})
+    assert error["status_code"] == 422
+    [answer] = mcp.ok("get_meeting_availability", {"meeting_id": meeting["id"]})["items"]
+    assert len(answer["time_slots"]) == 1
+
+
+def test_공개된_미팅에는_다른_회원도_참여해_답하고_결과를_본다(mcp, other, rest):
+    meeting = _create(mcp, **HOURLY)
+    _share(rest, meeting["id"])
+    for caller in (mcp, other):
+        participant = _join(caller, meeting["id"])
+        caller.ok("set_meeting_availability", {"meeting_id": meeting["id"], "participant_id": participant["id"],
+                                               "time_slots": [_slot("14T09:00", "14T10:00")]})
+
+    result = other.ok("get_meeting_result", {"meeting_id": meeting["id"], "timezone": "Asia/Seoul"})
+    assert result["participant_count"] == 2
+    assert _counts(result)[0] == ("2026-12-14T09:00:00+0900", 2, 0)
+    assert len(other.ok("get_meeting_availability", {"meeting_id": meeting["id"]})["items"]) == 2
+
+
+def test_다른_회원의_참여자로는_답을_넣지_못하고_그_답은_그대로다(mcp, other, rest):
+    meeting = _create(mcp, **HOURLY)
+    _share(rest, meeting["id"])
+    me = _join(mcp, meeting["id"])
+    mcp.ok("set_meeting_availability", {"meeting_id": meeting["id"], "participant_id": me["id"],
+                                        "time_slots": [_slot("14T09:00", "14T10:00")]})
+    _join(other, meeting["id"], "남")
+
+    error = other.error("set_meeting_availability", {"meeting_id": meeting["id"], "participant_id": me["id"],
+                                                     "time_slots": []})
+    assert error["status_code"] == 404
+    answers = {a["participant"]["id"]: a["time_slots"] for a in
+               mcp.ok("get_meeting_availability", {"meeting_id": meeting["id"]})["items"]}
+    assert len(answers[me["id"]]) == 1
+
+
+def test_다른_회원의_비공개_미팅에는_참여도_답도_결과도_없는_것과_같다(mcp, other):
+    meeting = _create(mcp, **HOURLY)
+    me = _join(mcp, meeting["id"])
+    missing = other.error("get_meeting_result", {"meeting_id": "00000000-0000-0000-0000-000000000000"})
+    assert missing["status_code"] == 404
+
+    assert other.error("get_meeting_result", {"meeting_id": meeting["id"]}) == missing
+    assert other.error("get_meeting_availability", {"meeting_id": meeting["id"]})["status_code"] == 404
+    assert other.error("join_meeting", {"meeting_id": meeting["id"],
+                                        "participant": {"display_name": "남"}})["status_code"] == 404
+    assert other.error("set_meeting_availability", {"meeting_id": meeting["id"], "participant_id": me["id"],
+                                                    "time_slots": []})["status_code"] == 404
+    assert mcp.ok("get_meeting_result", {"meeting_id": meeting["id"]})["participant_count"] == 1
+
+
+def test_읽기_scope만_있으면_결과는_보고_답은_넣지_못한다(mcp, reader):
+    meeting = _create(mcp, **HOURLY)
+    me = _join(mcp, meeting["id"])
+    assert reader.ok("get_meeting_result", {"meeting_id": meeting["id"]})["participant_count"] == 1
+    assert reader.call("join_meeting", {"meeting_id": meeting["id"],
+                                        "participant": {"display_name": "나"}}).status_code == 403
+    assert reader.call("set_meeting_availability", {"meeting_id": meeting["id"], "participant_id": me["id"],
+                                                    "time_slots": []}).status_code == 403
