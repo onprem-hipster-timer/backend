@@ -485,6 +485,34 @@ class ScheduleService:
     # Todo 연동
     # ========================================
 
+    def get_linkable_schedule(self, schedule_id: UUID, todo_id: Optional[UUID] = None) -> Schedule:
+        """
+        Todo와 연결할 수 있는 내 일정을 잠가서 반환
+
+        Todo에서 일정을 만들 때와 Todo를 기존 일정에 연결할 때 같은 규칙을 쓴다.
+        동시 요청은 이 잠금에서 줄을 서고, 뒤에 온 요청은 앞 요청이 연결한 상태를 읽는다.
+        Todo 쪽에서 부를 때는 Todo 행을 먼저 잠근 뒤 부른다 (_get_schedule_for_write와 같은 순서).
+
+        :param schedule_id: Schedule ID
+        :param todo_id: 연결할 Todo ID. 이 Todo에 이미 연결된 일정이면 통과한다
+        :return: 잠근 일정
+        :raises ScheduleNotFoundError: 일정이 없거나 내 것이 아닌 경우 (공유받은 일정 포함)
+        :raises ScheduleAlreadyLinkedToTodoError: 다른 Todo와 연결된 일정인 경우
+        :raises RecurringScheduleCannotLinkTodoError: 반복 일정인 경우
+        """
+        schedule = crud.get_schedule(self.session, schedule_id, self.owner_id, for_update=True)
+        if not schedule:
+            raise ScheduleNotFoundError()
+
+        if schedule.source_todo_id is not None and schedule.source_todo_id != todo_id:
+            raise ScheduleAlreadyLinkedToTodoError()
+
+        # 반복 일정은 시점 마감의 투영이 될 수 없음
+        if schedule.recurrence_rule:
+            raise RecurringScheduleCannotLinkTodoError()
+
+        return schedule
+
     def create_todo_from_schedule(self, schedule_id: UUID, todo_group_id: Optional[UUID] = None) -> "Todo":
         """
         기존 Schedule에서 연관된 Todo 생성
@@ -500,20 +528,9 @@ class ScheduleService:
         :return: 생성된 Todo
         :raises ScheduleNotFoundError: Schedule을 찾을 수 없는 경우
         :raises ScheduleAlreadyLinkedToTodoError: 이미 Todo와 연결된 Schedule인 경우
+        :raises RecurringScheduleCannotLinkTodoError: 반복 일정인 경우
         """
-
-        # 동시 요청은 이 잠금에서 줄을 서고, 뒤에 온 요청은 앞 요청이 연결한 상태를 읽는다
-        schedule = crud.get_schedule(self.session, schedule_id, self.owner_id, for_update=True)
-        if not schedule:
-            raise ScheduleNotFoundError()
-
-        # 이미 Todo와 연결된 경우 에러
-        if schedule.source_todo_id is not None:
-            raise ScheduleAlreadyLinkedToTodoError()
-
-        # 반복 일정은 시점 마감의 투영이 될 수 없음
-        if schedule.recurrence_rule:
-            raise RecurringScheduleCannotLinkTodoError()
+        schedule = self.get_linkable_schedule(schedule_id)
 
         from app.domain.todo_group.service import TodoGroupService
         resolved_group_id = TodoGroupService(self.session, self.current_user).resolve_group_id(todo_group_id)

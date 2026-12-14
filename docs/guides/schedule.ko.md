@@ -406,8 +406,8 @@ function renderScheduleDetails(schedule: Schedule) {
 
 !!! warning "`source_todo_id`는 쓰기 불가"
     `POST/PATCH /v1/schedules` payload에 `source_todo_id`를 실으면 `422`입니다.
-    연결 생성은 전용 흐름만 사용하세요: Todo의 deadline 설정, `create_todo_options`,
-    `POST /v1/schedules/{id}/todo`. (상세: [Todo 가이드](todo.md)의 프론트엔드 마이그레이션 가이드)
+    연결 생성은 전용 흐름만 사용하세요: Todo의 deadline 설정, 기존 일정에 Todo 연결(Todo의 `schedule_id`),
+    `create_todo_options`, `POST /v1/schedules/{id}/todo`. (상세: [Todo 가이드](todo.md)의 프론트엔드 마이그레이션 가이드)
 
 ## 주의사항
 

@@ -26,6 +26,7 @@ from app.domain.todo.events import (
     TodoDeadlineRemoved,
     TodoDeadlineSet,
     TodoDeleted,
+    TodoLinkedToSchedule,
     TodoTagsChanged,
 )
 from app.domain.visibility.enums import ResourceType
@@ -172,6 +173,36 @@ def remove_projection_schedule(event: TodoDeadlineRemoved, session: Session) -> 
             _unlink_schedule(session, schedule)
         else:
             _delete_schedule_with_cleanup(session, schedule)
+
+
+@register(TodoLinkedToSchedule)
+def link_existing_schedule(event: TodoLinkedToSchedule, session: Session) -> None:
+    """
+    기존 일정 연결 → 그 일정을 투영으로 삼는다. 일정의 제목·설명·태그·시간·공개 범위는 바꾸지 않는다
+
+    이 Todo에 연결돼 있던 다른 일정은 정책에 따라 지우거나 연결만 해제한다.
+    '할일당 투영 1개' unique 제약 때문에 새 연결보다 먼저 flush한다.
+    """
+    previous = [
+        schedule
+        for schedule in schedule_crud.get_schedules_by_source_todo_id(session, event.todo_id, event.owner_id)
+        if schedule.id != event.schedule_id
+    ]
+    for schedule in previous:
+        if event.policy == LinkedSchedulePolicy.UNLINK:
+            _unlink_schedule(session, schedule)
+        else:
+            _delete_schedule_with_cleanup(session, schedule)
+    session.flush()
+
+    schedule = schedule_crud.get_schedule(session, event.schedule_id, event.owner_id)
+    if schedule is None:  # owner 불변조건
+        logger.warning(
+            "Schedule %s not found for TodoLinkedToSchedule (owner=%s) — skipping", event.schedule_id, event.owner_id
+        )
+        return
+    schedule.source_todo_id = event.todo_id
+    session.flush()
 
 
 @register(TodoContentChanged)

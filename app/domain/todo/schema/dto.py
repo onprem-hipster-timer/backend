@@ -22,6 +22,12 @@ from app.domain.todo.enums import LinkedSchedulePolicy, TodoStatus
 from app.models.visibility import VisibilityLevel
 
 
+_SCHEDULE_ID_WITH_DEADLINE = (
+    "deadline cannot be sent together with schedule_id: "
+    "the deadline follows the start_time of the linked schedule."
+)
+
+
 class TodoIncludeReason(str, Enum):
     """Todo가 응답에 포함된 사유"""
     MATCH = "MATCH"  # 필터 조건에 직접 매칭됨
@@ -35,6 +41,7 @@ class TodoCreate(CustomModel):
     todo_group_id: Optional[UUID] = None  # 할 일 그룹. 없으면 기본 그룹
     tag_ids: Optional[List[UUID]] = None  # 태그는 선택
     deadline: Optional[datetime] = None  # 마감기간 (선택)
+    schedule_id: Optional[UUID] = None  # 연결할 기존 내 일정. deadline은 그 일정의 시작 시각을 따른다
     parent_id: Optional[UUID] = None  # 부모 Todo ID (트리 구조)
     # 미지정 시 서버가 연동 상태(deadline 유무)로 파생 — 스키마에 정적 기본값을 두지 않는다
     status: Optional[TodoStatus] = None
@@ -49,6 +56,13 @@ class TodoCreate(CustomModel):
         aware datetime은 UTC로 변환 후 naive로 저장한다.
         """
         return ensure_utc_naive(v) if v is not None else None
+
+    @model_validator(mode="after")
+    def validate_schedule_id_without_deadline(self):
+        """schedule_id를 주면 deadline은 그 일정에서 오므로 함께 보낼 수 없다"""
+        if self.schedule_id is not None and self.deadline is not None:
+            raise ValueError(_SCHEDULE_ID_WITH_DEADLINE)
+        return self
 
 
 class TodoRead(CustomModel):
@@ -123,7 +137,9 @@ class TodoUpdate(CustomModel):
     deadline: datetime | None = MISSING  # 마감기간 변경
     parent_id: UUID | None = MISSING  # 부모 Todo 변경
     status: TodoStatus | None = MISSING  # 상태 변경
-    # 마감 취소(deadline: null) 시 연결 투영 처리 정책 — 명시 필수, 서버 기본값 없음
+    # 연결할 기존 내 일정 (null 불가 — 연결 해제는 deadline: null). deadline은 그 일정의 시작 시각을 따른다
+    schedule_id: UUID = MISSING
+    # 마감 취소(deadline: null)·다른 일정 연결 시 기존 연결 투영 처리 정책 — 명시 필수, 서버 기본값 없음
     linked_schedule_policy: LinkedSchedulePolicy = MISSING
 
     @field_validator("deadline")
@@ -135,20 +151,24 @@ class TodoUpdate(CustomModel):
     @model_validator(mode="after")
     def validate_linked_schedule_policy(self):
         """
-        linked_schedule_policy는 deadline 명시적 null과 함께만 유효
+        linked_schedule_policy는 deadline 명시적 null 또는 schedule_id와 함께만 유효
 
         필수 여부는 연결 투영 존재에 달려 있어 서비스에서 검증한다
         (연결이 있는데 누락 → 422). 여기서는 무의미한 조합만 차단한다.
+        schedule_id를 주면 deadline은 그 일정에서 오므로 deadline은 null이든 값이든 함께 보낼 수 없다.
 
         MISSING sentinel: `is None` 검사는 명시적 null만 참 (MISSING은 None이 아님)
         """
         deadline_cleared = self.deadline is None
+        linking = self.schedule_id is not MISSING
         policy_given = self.linked_schedule_policy is not MISSING
 
-        if policy_given and not deadline_cleared:
+        if linking and self.deadline is not MISSING:
+            raise ValueError(_SCHEDULE_ID_WITH_DEADLINE)
+        if policy_given and not (deadline_cleared or linking):
             raise ValueError(
                 "linked_schedule_policy is only allowed together with an "
-                "explicit 'deadline': null."
+                "explicit 'deadline': null or with schedule_id."
             )
         return self
 

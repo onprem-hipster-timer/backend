@@ -59,7 +59,7 @@ class SourceTodoPolicyRequiredError(DomainException):
 class ScheduleAlreadyLinkedToTodoError(DomainException):
     """이미 Todo와 연결된 Schedule"""
     status_code = 400
-    detail = "This schedule is already linked to a Todo. Cannot create another Todo from it."
+    detail = "This schedule is already linked to a Todo."
 
 
 class InvalidScheduleTitlePatternError(DomainException):
