@@ -16,7 +16,7 @@ from sqlmodel import Session
 from app.models.todo import Todo
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
-    reset_tool_definitions, started,
+    openapi_with, reset_tool_definitions, started,
 )
 
 
@@ -388,17 +388,6 @@ def test_버전을_숨기고_문서를_끈_앱도_같은_도구_목록을_낸다
     assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
 
 
-def _openapi_with(change) -> dict:
-    """앱의 OpenAPI 문서를 복사해 change로 바꾼 것"""
-    import copy
-
-    from app.main import app
-
-    openapi = copy.deepcopy(app.openapi())
-    change(openapi)
-    return openapi
-
-
 def _rename_timezone(openapi: dict) -> None:
     for parameter in openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"]:
         if parameter["name"] == "timezone":
@@ -426,7 +415,7 @@ def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패�
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        bind(TOOLS["get_todo"], app.routes, _openapi_with(change))
+        bind(TOOLS["get_todo"], app.routes, openapi_with(change))
 
 
 @pytest.mark.parametrize(
@@ -459,7 +448,7 @@ def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실
 
     tool = TOOLS["get_todo"].model_copy(update={"arguments": {**TOOLS["get_todo"].arguments, "full": None}})
     with pytest.raises(ValueError, match="local"):
-        bind(tool, app.routes, _openapi_with(add_full))
+        bind(tool, app.routes, openapi_with(add_full))
 
 
 def _not_mounted():

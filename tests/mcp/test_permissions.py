@@ -24,23 +24,9 @@ from app.mcp.server import _tools
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import (
-    INVALID_CHALLENGE, LEGACY, MODERN, READ, READ_CHALLENGE, VISIBILITY, VISIBILITY_CHALLENGE, WRITE, WRITE_CHALLENGE,
-    Mcp, mcp_token, reset_tool_definitions,
+    END, INVALID_CHALLENGE, LEGACY, MEETING, MISSING, MODERN, RANGE, READ, READ_CHALLENGE, START, VISIBILITY,
+    VISIBILITY_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token, reset_tool_definitions,
 )
-
-START = "2024-01-01T10:00:00Z"
-END = "2024-01-01T12:00:00Z"
-RANGE = {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-31T23:59:59Z"}
-MEETING = {"title": "회식", "start_date": "2024-01-08", "end_date": "2024-01-12", "timezone": "Asia/Seoul", "mode": "daily"}
-
-
-@pytest.fixture
-def items(mcp):
-    """member-1의 일정 하나, 할 일 하나, 미팅 하나"""
-    schedule = mcp.ok("create_schedule", {"schedule": {"title": "회의", "start_time": START, "end_time": END}})
-    todo = mcp.ok("create_todo", {"todo": {"title": "할 일"}})
-    meeting = mcp.ok("create_meeting", {"meeting": MEETING})
-    return {"schedule": schedule["id"], "todo": todo["id"], "meeting": meeting["id"]}
 
 
 def sample_arguments(ids: dict) -> dict[str, dict]:
@@ -377,8 +363,6 @@ def test_도구_목록은_계정_상태와_상관없이_DB에_닿지_않는다(m
 
 
 # ============ 다른 사람의 리소스 ============
-
-MISSING = str(uuid.UUID(int=1))
 
 
 def _missing_like(mcp, name: str, arguments: dict, missing_arguments: dict):

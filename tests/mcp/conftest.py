@@ -2,7 +2,9 @@
 
 실제 앱(app.main)에 ES256 토큰으로 요청한다. MCP 토큰은 인증 서버가 MCP 클라이언트에 주는 모양(aud 목록, scp 목록)이다.
 """
+import copy
 import itertools
+import uuid
 from contextlib import contextmanager
 
 import pytest
@@ -26,6 +28,12 @@ MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write mcp:visibility", resource
 INVALID_CHALLENGE = (
     f'Bearer error="invalid_token", scope="mcp:read mcp:write mcp:visibility", resource_metadata="{METADATA}"'
 )
+
+START = "2024-01-01T10:00:00Z"
+END = "2024-01-01T12:00:00Z"
+RANGE = {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-31T23:59:59Z"}
+MEETING = {"title": "회식", "start_date": "2024-01-08", "end_date": "2024-01-12", "timezone": "Asia/Seoul", "mode": "daily"}
+MISSING = str(uuid.UUID(int=1))
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -157,6 +165,15 @@ def reset_tool_definitions() -> None:
     server._tools.cache_clear()
 
 
+def openapi_with(change) -> dict:
+    """앱의 OpenAPI 문서를 복사해 change로 바꾼 것"""
+    from app.main import app
+
+    openapi = copy.deepcopy(app.openapi())
+    change(openapi)
+    return openapi
+
+
 @contextmanager
 def started(monkeypatch):
     """MCP 서버를 돌린 앱의 시험 클라이언트. 앱의 lifespan 가운데 MCP 서버(app/mcp/server.py run)만 돌린다
@@ -193,3 +210,41 @@ def reader(client, tokens):
 def other(client, tokens):
     """읽기·쓰기·공개 범위 scope가 있는 다른 회원 member-2"""
     return Mcp(client, mcp_token(tokens, READ, WRITE, VISIBILITY, sub="member-2"))
+
+
+@pytest.fixture
+def items(mcp):
+    """member-1의 일정 하나, 할 일 하나, 미팅 하나"""
+    schedule = mcp.ok("create_schedule", {"schedule": {"title": "회의", "start_time": START, "end_time": END}})
+    todo = mcp.ok("create_todo", {"todo": {"title": "할 일"}})
+    meeting = mcp.ok("create_meeting", {"meeting": MEETING})
+    return {"schedule": schedule["id"], "todo": todo["id"], "meeting": meeting["id"]}
+
+
+@pytest.fixture
+def rest(client, tokens):
+    """같은 사용자(member-1)의 앱 토큰으로 REST를 부른다. get은 200을 확인한 본문, get_response는 응답 그대로다"""
+    headers = tokens.member("member-1")
+
+    class Rest:
+        def get_response(self, path, **params):
+            return client.get(path, params=params, headers=headers)
+
+        def get(self, path, **params):
+            r = self.get_response(path, **params)
+            assert r.status_code == 200, r.text
+            return r.json()
+
+        def post(self, path, body, **params):
+            return client.post(path, json=body, params=params, headers=headers)
+
+        def patch(self, path, body, **params):
+            return client.patch(path, json=body, params=params, headers=headers)
+
+        def delete(self, path, **params):
+            return client.delete(path, params=params, headers=headers)
+
+        def put(self, path, body):
+            return client.put(path, json=body, headers=headers)
+
+    return Rest()
