@@ -18,8 +18,10 @@ logger = logging.getLogger(__name__)
 # OIDC_JWT_ALGORITHMS에 넣을 수 있는 서명 알고리즘
 OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
 
-# scope 이름 하나의 문법 (RFC 6749 3.3 scope-token)
-_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5B\x5D-\x7E]+")
+# scope 이름 하나의 문법 (RFC 6749 3.3 scope-token에서 쉼표를 뺀 것. 인증 서버는 쉼표로 scope 목록을 나눈다)
+_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]+")
+# 인증 서버가 따로 다루어 MCP scope 이름으로 쓸 수 없는 scope
+_RESERVED_SCOPES = ("openid", "offline", "offline_access")
 
 
 def _require_http_url(name: str, value: str) -> None:
@@ -284,14 +286,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_mcp(self) -> Self:
-        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP resource가 다른 audience 설정과 같거나
+        """MCP scope 이름이 scope 문법(RFC 6749 3.3, 쉼표 제외)에 맞지 않거나 인증 서버가 따로 다루는 scope이거나 같으면, MCP resource가 다른 audience 설정과 같거나
         http(s) 절대 주소(쿼리·fragment·끝 슬래시·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
         (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP resource로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
         names = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
         for name in names:
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
-                raise ValueError(f"{name}은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
+                raise ValueError(f"{name}은 공백·쉼표·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
+            if getattr(self, name) in _RESERVED_SCOPES:
+                raise ValueError(f"{name}에는 {', '.join(_RESERVED_SCOPES)}를 쓸 수 없습니다")
         if len({getattr(self, name) for name in names}) < len(names):
             raise ValueError("MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_VISIBILITY_SCOPE는 서로 달라야 합니다")
         if not self.MCP_RESOURCE:

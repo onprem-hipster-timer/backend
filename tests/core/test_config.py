@@ -388,10 +388,22 @@ class TestMcpSettings:
         assert Settings(MCP_RESOURCE="", OIDC_AUDIENCE="").MCP_RESOURCE == ""
 
     @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE"])
-    @pytest.mark.parametrize("value", ["", "mcp read", 'mcp"read', "mcp\\read", "mcp:읽기", "mcp\tread"])
+    @pytest.mark.parametrize(
+        "value", ["", "mcp read", 'mcp"read', "mcp\\read", "mcp:읽기", "mcp\tread", "mcp:read,mcp:write", ","],
+    )
     def test_scope_문법에_맞지_않는_scope_이름은_기동하지_않는다(self, name, value):
-        with pytest.raises(ValidationError, match=name):
+        with pytest.raises(ValidationError, match=f"{name}은"):
             Settings(**{name: value})
+
+    @pytest.mark.parametrize("name", ["MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE"])
+    @pytest.mark.parametrize("value", ["openid", "offline", "offline_access"])
+    def test_인증_서버가_따로_다루는_scope를_scope_이름으로_쓰면_기동하지_않는다(self, name, value):
+        with pytest.raises(ValidationError, match=f"{name}에는 openid, offline, offline_access를"):
+            Settings(**{name: value})
+
+    @pytest.mark.parametrize("value", ["mcp:read.v2", "https://mcp.example.com/read", "OpenID", "offline:read"])
+    def test_쉼표_없는_scope_문법의_이름은_기동한다(self, value):
+        assert Settings(MCP_VISIBILITY_SCOPE=value).MCP_VISIBILITY_SCOPE == value
 
     @pytest.mark.parametrize(
         "names",
