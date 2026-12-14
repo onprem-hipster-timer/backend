@@ -173,8 +173,9 @@ Content-Type: application/json
 | `todo_group_id` | UUID | ❌ | 소속 해야 할 일 목록 ID. 없으면 기본 목록에 들어갑니다. 내 해야 할 일 목록이 아니면 `404` |
 | `tag_ids` | UUID[] | ❌ | 연결할 태그 ID 목록 |
 | `deadline` | datetime | ❌ | 마감일시 (있으면 Schedule 자동 생성) |
+| `schedule_id` | UUID | ❌ | 연결할 기존 내 Schedule ID. 새 Schedule을 만들지 않고 이 Schedule을 연결하며, `deadline`은 그 Schedule의 `start_time`이 됩니다. `deadline`과 함께 보내면 `422` ([기존 Schedule 연결](#기존-schedule-연결)) |
 | `parent_id` | UUID | ❌ | 부모 Todo ID (트리 구조) |
-| `status` | string | ❌ | 미지정 시 자동 계산 (`deadline` 있으면 `SCHEDULED`, 없으면 `UNSCHEDULED`). 명시 시 실제 연동 상태와 불일치하면 `422` |
+| `status` | string | ❌ | 미지정 시 자동 계산 (`deadline`이나 `schedule_id`가 있으면 `SCHEDULED`, 없으면 `UNSCHEDULED`). 명시 시 실제 연동 상태와 불일치하면 `422` |
 
 **응답 (201 Created):**
 
@@ -294,6 +295,39 @@ Content-Type: application/json
     |----|------|
     | `delete` | 연결 Schedule 삭제 (접근권한 설정도 함께 정리). 그 일정에 걸린 타이머는 `schedule_id`만 해제됩니다 |
     | `unlink` | 연결만 해제 (`source_todo_id` → NULL). Schedule은 일반 일정으로 유지되어 메모·태그·공유 설정이 보존됩니다 |
+
+#### 기존 Schedule 연결
+
+이미 있는 Schedule을 Todo의 마감 일정으로 쓰려면 `deadline` 대신 `schedule_id`를 보냅니다. `deadline`을 보내면 Schedule이 하나 더 생깁니다.
+
+```http
+PATCH /v1/todos/{todo_id}
+Content-Type: application/json
+
+{ "schedule_id": "880e8400-e29b-41d4-a716-446655440003" }
+```
+
+- Todo의 `deadline`은 그 Schedule의 `start_time`이 되고, `status`는 `SCHEDULED`가 됩니다. `DONE`·`CANCELLED`면 그대로입니다.
+- 연결할 때 Schedule의 제목·설명·태그·시간·공개 범위는 바뀌지 않습니다.
+- 연결한 뒤에는 `deadline`으로 만든 Schedule과 똑같이 동작합니다. Todo의 제목·설명·태그가 Schedule에 반영되고, 시간과 `deadline`은 서로 따라 움직입니다.
+- `schedule_id`와 `deadline`은 함께 보낼 수 없습니다. 수정에서는 `deadline: null`도 마찬가지이고 둘 다 `422`입니다.
+- `schedule_id: null`은 `422`입니다. 연결 해제는 `deadline: null`과 `linked_schedule_policy`로 합니다.
+
+| 상황 | 응답 |
+|------|------|
+| Schedule이 없거나 내 것이 아님 (공유받은 Schedule 포함) | `404` `ScheduleNotFoundError` |
+| 반복 일정 | `422` `RecurringScheduleCannotLinkTodoError` |
+| 다른 Todo와 연결된 Schedule | `400` `ScheduleAlreadyLinkedToTodoError` |
+| 이 Todo에 다른 Schedule이 연결돼 있는데 `linked_schedule_policy`가 없음 | `422` `LinkedSchedulePolicyRequiredError` |
+| 이 Todo에 이미 연결된 Schedule | `200`, 바뀌는 것 없음 |
+
+오류이면 Todo와 Schedule 모두 바뀌지 않습니다.
+
+이 Todo에 다른 Schedule이 연결돼 있으면 `linked_schedule_policy`로 그 Schedule을 처리합니다. 값은 마감 제거 때와 같습니다(`delete`는 삭제, `unlink`는 일반 일정으로 유지). 연결된 Schedule이 없으면 정책은 무시됩니다.
+
+```json
+{ "schedule_id": "880e8400-e29b-41d4-a716-446655440003", "linked_schedule_policy": "unlink" }
+```
 
 !!! warning "주의"
     **tag_ids 변경 시 동작:**
@@ -899,6 +933,7 @@ export interface TodoCreate {
   todo_group_id?: string; // 없으면 기본 목록
   tag_ids?: string[];
   deadline?: string;
+  schedule_id?: string; // 기존 Schedule 연결. deadline과 함께 보낼 수 없음
   parent_id?: string;
   status?: TodoStatus;
 }
@@ -909,6 +944,7 @@ export interface TodoUpdate {
   todo_group_id?: string; // 바꾸면 하위 Todo도 함께 옮겨짐
   tag_ids?: string[];
   deadline?: string;
+  schedule_id?: string; // 기존 Schedule 연결. deadline과 함께 보낼 수 없고 null 불가
   parent_id?: string;
   status?: TodoStatus;
 }
@@ -1224,7 +1260,7 @@ DELETE /v1/schedules/{id}?source_todo_policy=keep_deadline   // 또는 clear_dea
 
 `POST/PATCH /v1/schedules` payload에서 제거하세요 — 전송 시 `422`입니다
 (이전 버전은 조용히 무시해서 연결됐다고 착각하기 쉬웠습니다). 연결 생성은 전용 흐름만:
-deadline 설정, `create_todo_options`, `POST /v1/schedules/{id}/todo`.
+deadline 설정, Todo의 `schedule_id`, `create_todo_options`, `POST /v1/schedules/{id}/todo`.
 
 ### 7. 항상 서버 응답으로 화면 갱신
 
@@ -1265,6 +1301,7 @@ await fetch('/v1/todos', {
 - Schedule의 `start_time`은 Todo의 `deadline`과 동일
 - Schedule의 `end_time`은 `deadline + 1시간`으로 자동 설정
 - Todo의 태그가 Schedule에 자동으로 복사됨
+- 이미 있는 Schedule을 쓰려면 `deadline` 대신 `schedule_id`를 보냄 ([기존 Schedule 연결](#기존-schedule-연결))
 
 ### 3. 태그 동기화
 

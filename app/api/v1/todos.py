@@ -92,6 +92,7 @@ async def create_todo(
 
     Todo는 독립적인 엔티티입니다.
     deadline이 있으면 별도의 Schedule이 자동으로 생성됩니다.
+    schedule_id가 있으면 새 Schedule 대신 그 기존 내 Schedule을 연결합니다 (deadline과 함께 보낼 수 없음).
     """
     todo_service = TodoService(session, current_user)
     schedule_service = ScheduleService(session, current_user)
@@ -339,13 +340,16 @@ async def update_todo(
     """
     Todo 업데이트
 
-    title, description, tag_ids, deadline, parent_id, status를 업데이트할 수 있습니다.
+    title, description, tag_ids, deadline, schedule_id, parent_id, status를 업데이트할 수 있습니다.
 
     deadline 변경 시:
     - deadline 추가: 새 Schedule 생성
     - deadline 변경: 기존 Schedule 시작 시간 이동 (길이 보존, 없으면 재생성)
     - deadline 제거(null): 연결 Schedule이 있으면 linked_schedule_policy 필수
       (delete: 삭제 / unlink: 연결만 해제)
+
+    schedule_id: 새 Schedule을 만들지 않고 기존 내 Schedule을 연결 (deadline = 그 Schedule의 start_time).
+    deadline과 함께 보낼 수 없고, 다른 Schedule이 연결돼 있으면 linked_schedule_policy 필수
     """
     todo_service = TodoService(session, current_user)
     schedule_service = ScheduleService(session, current_user)

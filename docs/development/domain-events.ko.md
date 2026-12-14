@@ -287,7 +287,7 @@ def handle(events, session):
 
 | 이벤트 | 상태 |
 |--------|------|
-| `TodoDeadlineSet/Changed/Removed`, `TodoContentChanged`, `TodoTagsChanged`, `TodoDeleted` | ✅ 구현 (`app/domain/todo/events.py` → 핸들러 `app/domain/schedule/event_handlers.py`) |
+| `TodoDeadlineSet/Changed/Removed`, `TodoLinkedToSchedule`, `TodoContentChanged`, `TodoTagsChanged`, `TodoDeleted` | ✅ 구현 (`app/domain/todo/events.py` → 핸들러 `app/domain/schedule/event_handlers.py`) |
 | `ScheduleTimeChanged`, `ScheduleDeleted`, `ScheduleUnlinkedFromTodo`, `ScheduleCreatedWithTodoOption` | ✅ 구현 (`app/domain/schedule/events.py` → 핸들러 `app/domain/todo/event_handlers.py`) |
 | `TodoDeleted`, `ScheduleDeleted` (연결 타이머) | ✅ 구현 (→ 핸들러 `app/domain/timer/event_handlers.py`) |
 | `TodoStatusChanged` | ✅ 구현 (`app/domain/todo/events.py` → 핸들러 `app/domain/timer/event_handlers.py`) |
@@ -307,6 +307,7 @@ def handle(events, session):
 - `TodoContentChanged`: 제목·설명 변경의 투영 반영 (기존에는 전파 자체가 없던 공백)
 - `TodoDeadlineRemoved`/`TodoDeleted`는 클라이언트가 지정한 `linked_schedule_policy`(`delete`|`unlink`)를 payload로 운반 ([#61](https://github.com/onprem-hipster-timer/backend/issues/61))
 - `ScheduleDeleted`/`ScheduleUnlinkedFromTodo`는 클라이언트가 지정한 `source_todo_policy`(`clear_deadline`|`keep_deadline`)를 운반
+- `TodoLinkedToSchedule`은 Todo를 기존 일정에 연결할 때(`schedule_id`) 발행 — 연결 가능 여부(내 일정, 다른 Todo와 연결 안 됨, 반복 아님)와 잠금은 발행 전에 `ScheduleService.get_linkable_schedule`이 끝내고, schedule 핸들러는 그 Todo의 다른 연결 일정에 `linked_schedule_policy`를 적용한 뒤 `source_todo_id`만 씁니다. 일정의 다른 필드는 바꾸지 않습니다
 - `ScheduleCreatedWithTodoOption`은 발행 전에 소유 확인과 기본 목록 결정을 마친 `todo_group_id`를 운반 — todo 핸들러는 그 값으로 Todo를 만들 뿐 목록을 다시 검사하지 않습니다
 - `TodoDeleted`는 삭제 전 스냅샷한 `linked_schedule_ids`를 운반 (`source_todo_id`가 `ondelete=SET NULL`이라 삭제 flush 후에는 조회 불가)
 - `TodoDeleted`/`ScheduleDeleted`는 삭제 전 스냅샷한 `linked_timer_ids`(`TimerSession.todo_id`·`schedule_id`도 `ondelete=SET NULL`)와 클라이언트가 지정한 `linked_timer_policy`(`delete`|`unlink`)를 운반. `TodoDeleted`는 연결 투영이 없어도 항상 발행
