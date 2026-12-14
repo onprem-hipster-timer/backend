@@ -1497,7 +1497,7 @@
         "resource_id": {
           "type": "string",
           "format": "uuid",
-          "description": "The item's id."
+          "description": "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); the visibility applies to the whole series, and one occurrence cannot have its own."
         },
         "visibility": {
           "properties": {

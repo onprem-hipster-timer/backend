@@ -96,6 +96,27 @@ def test_할_일과_일정을_공개로_바꾸면_다른_회원의_공유_목록
     assert shared_ids() == []
 
 
+def test_반복_일정은_회차의_id로는_없는_것과_같고_parent_id로_바꾸면_모든_회차가_공유된다(mcp, other):
+    series = mcp.ok("create_schedule", {"schedule": {
+        "title": "주간", "start_time": START, "end_time": END, "recurrence_rule": "FREQ=WEEKLY;BYDAY=MO",
+    }})
+    occurrences = mcp.ok("list_schedules", RANGE)["items"]
+    assert len(occurrences) == 5
+    assert {item["parent_id"] for item in occurrences} == {series["id"]}
+
+    def attempt(resource_id):
+        return mcp.error("set_visibility", {"resource_type": "schedule", "resource_id": resource_id,
+                                            "visibility": {"level": "public"}})
+
+    assert attempt(occurrences[1]["id"]) == attempt(MISSING)
+    assert other.ok("list_schedules", {**RANGE, "scope": "shared"})["items"] == []
+
+    _set(mcp, "schedule", occurrences[1]["parent_id"], "public")
+    shared = other.ok("list_schedules", {**RANGE, "scope": "shared"})["items"]
+    assert [item["instance_start"] for item in shared] == [item["instance_start"] for item in occurrences]
+    assert {item["parent_id"] for item in shared} == {series["id"]}
+
+
 def test_결과는_REST의_공개_범위를_줄인_것이다(mcp, items, owner_rest):
     result = _set(mcp, "todo", items["todo"], "allowed_emails", allowed_emails=["Friend@Example.com"],
                   allowed_domains=["example.org"])

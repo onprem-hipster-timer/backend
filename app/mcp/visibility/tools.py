@@ -22,7 +22,10 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         ),
         arguments={
             "resource_type": "The kind of item: schedule, todo or meeting.",
-            "resource_id": "The item's id.",
+            "resource_id": (
+                "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); "
+                "the visibility applies to the whole series, and one occurrence cannot have its own."
+            ),
             "visibility": (
                 "level is the new visibility: private (only the user), friends (all of the user's friends), "
                 "selected (the friends in allowed_user_ids), allowed_emails (signed-in users whose verified email is "
