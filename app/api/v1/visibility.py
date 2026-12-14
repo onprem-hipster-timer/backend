@@ -17,7 +17,7 @@ from app.crud import todo as todo_crud
 from app.db.session import get_db_transactional
 from app.domain.visibility.enums import ResourceType
 from app.domain.visibility.exceptions import VisibilityNotFoundError
-from app.domain.visibility.schema.dto import VisibilityUpdate, VisibilityRead
+from app.domain.visibility.schema.dto import VisibilityPatch, VisibilityUpdate, VisibilityRead
 from app.domain.visibility.service import VisibilityService
 
 router = APIRouter(prefix="/visibility", tags=["Visibility"])
@@ -71,6 +71,32 @@ async def set_visibility(
         allowed_emails=data.allowed_emails,
         allowed_domains=data.allowed_domains,
     )
+
+    return service.get_visibility(resource_type, resource_id)
+
+
+@router.patch(
+    "/{resource_type}/{resource_id}",
+    response_model=VisibilityRead,
+    status_code=status.HTTP_200_OK,
+)
+async def patch_visibility(
+        resource_type: ResourceType,
+        resource_id: UUID,
+        data: VisibilityPatch,
+        session: Session = Depends(get_db_transactional),
+        current_user: CurrentUser = Depends(get_current_user),
+):
+    """
+    리소스 접근권한 부분 변경
+
+    소유자만 바꿀 수 있습니다. 준 필드만 바꾸고, add_*·remove_*는 지금 허용 목록에 더하고 뺍니다.
+    레벨을 다른 레벨로 바꾸면 이전 레벨의 허용 목록은 지워집니다.
+    """
+    _require_resource_owner(session, resource_type, resource_id, current_user)
+
+    service = VisibilityService(session, current_user)
+    service.patch_visibility(resource_type, resource_id, data)
 
     return service.get_visibility(resource_type, resource_id)
 

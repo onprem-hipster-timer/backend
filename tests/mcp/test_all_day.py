@@ -4,7 +4,7 @@
 - timezone이 없거나 시각을 함께 주거나 종료일이 시작일보다 빠르면 422, 틀린 timezone은 REST와 같은 400이다.
   어느 경우든 일정을 만들거나 바꾸지 않는다
 """
-from tests.mcp.test_tools import END, RANGE, START, rest  # noqa: F401 (rest는 픽스처)
+from tests.mcp.conftest import END, RANGE, START
 
 DECEMBER = {"start_date": "2026-12-01T00:00:00Z", "end_date": "2027-01-01T00:00:00Z"}
 

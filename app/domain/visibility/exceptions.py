@@ -22,3 +22,9 @@ class CannotShareWithNonFriendError(DomainException):
     """친구가 아닌 사용자와 공유 불가"""
     status_code = 400
     detail = "Cannot share with non-friend users in SELECTED_FRIENDS mode"
+
+
+class VisibilityListNotForLevelError(DomainException):
+    """변경 후 레벨이 쓰지 않는 허용 목록을 바꾸려 함"""
+    status_code = 422
+    detail = "This allow list is not used by the visibility level"

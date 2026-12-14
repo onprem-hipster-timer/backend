@@ -67,6 +67,7 @@ sequenceDiagram
 | `MCP_RESOURCE` | X | - | MCP 서버의 공개 주소(resource). MCP 클라이언트가 받는 토큰의 `aud`에 이 값이 있어야 한다 (예: `https://mcp.example.com`). 비우면 MCP 서버를 쓰지 않는다 ([MCP 서버](mcp.ko.md)) |
 | `MCP_READ_SCOPE` | X | `mcp:read` | MCP 경로에 필요한 scope |
 | `MCP_WRITE_SCOPE` | X | `mcp:write` | MCP 경로에서 데이터를 바꾸는 요청에 더 필요한 scope |
+| `MCP_VISIBILITY_SCOPE` | X | `mcp:visibility` | 공개 범위 도구(`set_visibility`)에 쓰기 scope 대신 필요한 scope |
 | `HIPSTER_TIMER_AUTH_ADMIN_URL` | X | - | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 비우면 admin API를 부르지 않는다 |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | X | - | admin API 토큰을 받는 클라이언트의 id |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
@@ -183,9 +184,9 @@ scope는 토큰에서만 읽습니다. `scp` 클레임이 문자열 배열이면
 
 MCP 경로는 `MCP_READ_SCOPE`가 있어야 합니다.
 
-데이터를 바꾸는 요청은 `MCP_WRITE_SCOPE`도 있어야 합니다. backend는 쓰기 트랜잭션을 열기 전에 이것을 확인하고, 없으면 아무것도 바꾸지 않고 답합니다.
+데이터를 바꾸는 요청은 `MCP_WRITE_SCOPE`도 있어야 합니다. 공개 범위 도구(`set_visibility`)는 그 대신 `MCP_VISIBILITY_SCOPE`가 있어야 합니다. backend는 쓰기 트랜잭션을 열기 전에 이것을 확인하고, 없으면 아무것도 바꾸지 않고 답합니다.
 
-쓰기 도구를 부르는 요청은 도구를 실행하기 전에 읽기와 쓰기 scope를 함께 확인합니다. 둘 중 하나라도 없으면 두 scope를 한 번에 요구합니다.
+쓰기 도구를 부르는 요청은 도구를 실행하기 전에 읽기 scope와 그 도구의 scope를 함께 확인합니다. 둘 중 하나라도 없으면 두 scope를 한 번에 요구합니다.
 
 scope가 모자라면 `403`과 함께 필요한 scope를 모두 `WWW-Authenticate` 헤더에 담아 답합니다(RFC 6750 3.1). 클라이언트는 이 scope로 토큰을 다시 받습니다.
 
@@ -222,7 +223,7 @@ scope 이름은 공백, 큰따옴표, 역슬래시가 없는 출력 가능한 AS
 | `dependencies.py` | `get_optional_current_user` | 선택적 인증(미인증 허용 엔드포인트용). 토큰이 없으면 `None` 반환. |
 | `dependencies.py` | `get_current_user_synced` | 인증 게이트 + 최소 표시 프로필 JIT 동기화. 인증 REST 라우터 dependency 전용(아래 「인증 라우터 구성」 참고). |
 | `middleware.py` | `AuthMiddleware` | 라우팅 이전 단계에서 토큰을 **best-effort로 검증**해 `request.state.current_user`를 사전 설정(거부하지 않음). 실패/무토큰이면 `None`. |
-| `mcp.py` | `authenticate_mcp`, `require_mcp_scopes`, `require_mcp_write_scope` | [MCP 토큰](#mcp-토큰)의 인증. `/mcp`에서는 `authenticate_mcp`가 `AuthMiddleware`가 검증한 사용자 가운데 aud에 `MCP_RESOURCE`가 있는 사용자만 `ensure_member`로 넘기고(그 밖에는 MCP 토큰으로 다시 검증해 `401`의 종류를 가린다), `require_mcp_scopes`가 읽기 scope와 쓰기 도구의 scope를 확인한다. MCP SDK는 인증에 관여하지 않는다. `get_db_transactional`은 세션을 열기 전에 `require_mcp_write_scope`를 거쳐 MCP 도구 호출의 쓰기 scope를 확인한다. 테스트는 `tests/core/test_auth_mcp.py`, `tests/mcp/`. |
+| `mcp.py` | `authenticate_mcp`, `require_mcp_scopes`, `require_mcp_write_scope` | [MCP 토큰](#mcp-토큰)의 인증. `/mcp`에서는 `authenticate_mcp`가 `AuthMiddleware`가 검증한 사용자 가운데 aud에 `MCP_RESOURCE`가 있는 사용자만 `ensure_member`로 넘기고(그 밖에는 MCP 토큰으로 다시 검증해 `401`의 종류를 가린다), `require_mcp_scopes`가 읽기 scope와 쓰기 도구의 scope를 확인한다. MCP SDK는 인증에 관여하지 않는다. `get_db_transactional`은 세션을 열기 전에 `require_mcp_write_scope`를 거쳐 MCP 도구 호출의 scope를 확인한다. 테스트는 `tests/core/test_auth_mcp.py`, `tests/mcp/`. |
 
 ??? info "CurrentUser와 UserProfile의 차이"
 
