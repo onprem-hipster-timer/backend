@@ -126,6 +126,19 @@ def test_공유된_일정에도_제목_정규식을_적용한다(multi_user_e2e)
 
 
 @pytest.mark.e2e
+def test_공유된_반복_일정도_제목을_바꾼_회차는_바꾼_제목으로_견준다(multi_user_e2e):
+    owner = multi_user_e2e.as_user("user-a")
+    viewer = multi_user_e2e.as_user("user-c")
+    parent_id = owner.post("/v1/schedules", json=WEEKLY_MONDAY).json()["id"]
+    response = owner.put(f"/v1/visibility/schedule/{parent_id}", json={"level": "public"})
+    assert response.status_code == 200, response.text
+    _rename_occurrence(owner, parent_id, "2024-01-15T10:00:00Z", "이번 주 발표")
+
+    assert _titles(viewer, "회의", scope="shared") == ["주간 회의"] * 4
+    assert _titles(viewer, "발표", scope="shared") == ["이번 주 발표"]
+
+
+@pytest.mark.e2e
 @pytest.mark.parametrize("pattern", ["(", "[a-", "a{2,1}"])
 def test_해석할_수_없는_정규식이면_422다(e2e_client, pattern):
     _create(e2e_client, "회의")

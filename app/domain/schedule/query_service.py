@@ -3,8 +3,9 @@ Schedule Query Service
 
 날짜 범위 조회 및 태그 필터링을 담당합니다.
 """
+from contextlib import contextmanager
 from datetime import datetime
-from typing import List, Optional
+from typing import Iterator, List, Optional
 from uuid import UUID
 
 from sqlalchemy import text
@@ -77,7 +78,7 @@ class ScheduleQueryService:
         - 예외 인스턴스 처리 (삭제/수정된 인스턴스)
         - 태그 필터링: AND 방식 (모든 지정 태그 포함)
         - 그룹 필터링: 해당 그룹의 태그 중 하나라도 있으면 포함
-        - 제목 필터링: filter_schedules_by_title
+        - 제목 필터링: 쿼리에서 먼저 거르고, 반복 일정의 회차는 그 회차의 제목으로 다시 견준다
 
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
@@ -90,42 +91,42 @@ class ScheduleQueryService:
         start_date_utc = ensure_utc_naive(start_date)
         end_date_utc = ensure_utc_naive(end_date)
 
-        # 1. 일반 일정 조회 (반복 일정 제외)
-        regular_schedules = crud.get_schedules_by_date_range(
-            self.session, start_date_utc, end_date_utc, self.owner_id
-        )
-        # 반복 일정이 아닌 것만 필터링
-        regular_schedules = [
-            s for s in regular_schedules
-            if not s.recurrence_rule
-        ]
+        with self.title_pattern_guard(title):
+            # 1. 일반 일정 조회 (반복 일정 제외)
+            regular_schedules = crud.get_schedules_by_date_range(
+                self.session, start_date_utc, end_date_utc, self.owner_id, title
+            )
+            # 반복 일정이 아닌 것만 필터링
+            regular_schedules = [
+                s for s in regular_schedules
+                if not s.recurrence_rule
+            ]
 
-        # 2. 반복 일정 조회 (원본만)
-        recurring_schedules = crud.get_recurring_schedules(
-            self.session, start_date_utc, end_date_utc, self.owner_id
-        )
+            # 2. 반복 일정 조회 (원본만)
+            recurring_schedules = crud.get_recurring_schedules(
+                self.session, start_date_utc, end_date_utc, self.owner_id, title
+            )
 
-        # 3. 예외 인스턴스 조회
-        exceptions = crud.get_schedule_exceptions(
-            self.session, start_date_utc, end_date_utc, self.owner_id
-        )
+            # 3. 예외 인스턴스 조회
+            exceptions = crud.get_schedule_exceptions(
+                self.session, start_date_utc, end_date_utc, self.owner_id
+            )
 
-        # 4. 반복 일정 확장 + 일반 일정 합치기 (시간순 정렬)
-        all_schedules = self.expand_in_range(
-            list(regular_schedules) + list(recurring_schedules),
-            exceptions,
-            start_date_utc,
-            end_date_utc,
-        )
+            # 4. 반복 일정 확장 + 일반 일정 합치기 (시간순 정렬)
+            all_schedules = self.expand_in_range(
+                list(regular_schedules) + list(recurring_schedules),
+                exceptions,
+                start_date_utc,
+                end_date_utc,
+            )
+            if title is not None:
+                all_schedules = self._keep_matching_instances(all_schedules, title)
 
         # 5. 태그 필터링 적용
         if tag_ids or group_ids:
             all_schedules = self.filter_schedules_by_tags(
                 all_schedules, tag_ids, group_ids
             )
-
-        if title is not None:
-            all_schedules = self.filter_schedules_by_title(all_schedules, title)
 
         return all_schedules
 
@@ -141,7 +142,7 @@ class ScheduleQueryService:
 
         예외 인스턴스는 넘겨받은 반복 일정의 것만 배치로 조회한다.
 
-        :param shared_schedules: 접근 권한이 확인된 타인 소유 일정
+        :param shared_schedules: 접근 권한이 확인된 타인 소유 일정 (title을 주면 crud가 그 정규식으로 거른 것)
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
         :param title: 제목 정규식 (PostgreSQL 문법)
@@ -156,26 +157,30 @@ class ScheduleQueryService:
         )
         schedules = self.expand_in_range(shared_schedules, exceptions, start_date_utc, end_date_utc)
         if title is not None:
-            schedules = self.filter_schedules_by_title(schedules, title)
+            with self.title_pattern_guard(title):
+                schedules = self._keep_matching_instances(schedules, title)
         return schedules
 
-    def filter_schedules_by_title(self, schedules: list[Schedule], pattern: str) -> list[Schedule]:
+    @contextmanager
+    def title_pattern_guard(self, pattern: Optional[str]) -> Iterator[None]:
         """
-        제목이 정규식에 맞는 일정만 남긴다 (검사는 DB가 한다)
+        제목 정규식을 쓰는 쿼리를 감싼다 (pattern이 None이면 아무것도 하지 않는다)
 
-        회차의 제목은 예외의 제목이거나 원본의 제목이므로, 두 곳의 제목 중 맞는 것을 받아 회차의 제목과 견준다.
-        PostgreSQL에서는 TITLE_PATTERN_TIMEOUT을 넘기면 멈춘다.
+        들어갈 때 정규식을 먼저 검사해 견줄 행이 없어도 틀린 정규식은 오류가 나게 하고,
+        PostgreSQL에서는 안의 쿼리마다 TITLE_PATTERN_TIMEOUT을 넘기면 멈춘다.
 
         :raises InvalidScheduleTitlePatternError: DB가 정규식을 해석하지 못한다
-        :raises ScheduleTitlePatternTimeoutError: 검사가 TITLE_PATTERN_TIMEOUT을 넘었다
+        :raises ScheduleTitlePatternTimeoutError: 쿼리가 TITLE_PATTERN_TIMEOUT을 넘었다
         """
-        schedule_ids = [s.id for s in schedules if not s.parent_id]
-        parent_ids = list({s.parent_id for s in schedules if s.parent_id})
+        if pattern is None:
+            yield
+            return
         postgresql = self.session.get_bind().dialect.name == "postgresql"
         try:
             if postgresql:
                 self.session.execute(text(f"SET LOCAL statement_timeout = '{TITLE_PATTERN_TIMEOUT}'"))
-            matching = crud.get_matching_titles(self.session, schedule_ids + parent_ids, parent_ids, pattern)
+            crud.validate_title_pattern(self.session, pattern)
+            yield
             if postgresql:
                 self.session.execute(text("SET LOCAL statement_timeout TO DEFAULT"))
         except DBAPIError as e:
@@ -188,7 +193,17 @@ class ScheduleQueryService:
             ):
                 raise InvalidScheduleTitlePatternError() from None
             raise
-        return [s for s in schedules if s.title in matching]
+
+    def _keep_matching_instances(self, schedules: list[Schedule], pattern: str) -> list[Schedule]:
+        """
+        반복 일정의 회차 중 제목이 정규식에 맞는 것만 남긴다 (일반 일정은 쿼리에서 이미 걸렀다)
+
+        쿼리는 원본 제목이나 수정된 회차 제목 중 하나라도 맞는 반복 일정을 가져오므로,
+        회차마다 그 회차의 제목(수정된 제목 또는 원본 제목)으로 다시 견준다. title_pattern_guard 안에서 부른다.
+        """
+        parent_ids = list({s.parent_id for s in schedules if s.parent_id})
+        matching = crud.get_matching_titles(self.session, parent_ids, pattern)
+        return [s for s in schedules if not s.parent_id or s.title in matching]
 
     def expand_in_range(
             self,

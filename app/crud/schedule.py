@@ -1,12 +1,20 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import literal
+from sqlalchemy import exists, literal
 from sqlmodel import Session, select
 
 from app.domain.dateutil.service import get_datetime_range
 from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleUpdate
 from app.models.schedule import Schedule, ScheduleException
+
+
+def _title_matches(pattern: str):
+    """일정 제목이나 그 일정의 수정된 회차 제목 중 하나라도 정규식(DB 문법)에 맞는 조건"""
+    return Schedule.title.regexp_match(pattern) | exists().where(
+        ScheduleException.parent_id == Schedule.id,
+        ScheduleException.title.regexp_match(pattern),
+    )
 
 
 def create_schedule(session: Session, data: ScheduleCreate, owner_id: str) -> Schedule:
@@ -45,6 +53,7 @@ def get_schedules_by_date_range(
         start_date: datetime,
         end_date: datetime,
         owner_id: str,
+        title_pattern: str | None = None,
 ) -> list[Schedule]:
     """
     날짜 범위로 Schedule 객체를 조회합니다.
@@ -53,6 +62,7 @@ def get_schedules_by_date_range(
     :param start_date: 시작 날짜 (이 날짜 이후에 시작하는 일정 포함)
     :param end_date: 종료 날짜 (이 날짜 이전에 종료하는 일정 포함)
     :param owner_id: 소유자 ID
+    :param title_pattern: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
     :return: 해당 날짜 범위와 겹치는 모든 일정
     """
     # 일정이 주어진 날짜 범위와 겹치는 경우를 조회
@@ -64,6 +74,8 @@ def get_schedules_by_date_range(
         .where(Schedule.end_time >= start_date)
         .order_by(Schedule.start_time)
     )
+    if title_pattern is not None:
+        statement = statement.where(_title_matches(title_pattern))
     results = session.exec(statement)
     return results.all()
 
@@ -101,7 +113,11 @@ def get_schedule_by_id(session: Session, schedule_id: UUID) -> Schedule | None:
     return session.get(Schedule, schedule_id)
 
 
-def get_schedules_by_ids(session: Session, schedule_ids: list[UUID]) -> list[Schedule]:
+def get_schedules_by_ids(
+        session: Session,
+        schedule_ids: list[UUID],
+        title_pattern: str | None = None,
+) -> list[Schedule]:
     """
     여러 ID로 Schedule 배치 조회 (소유자 검증 없음)
     
@@ -109,11 +125,14 @@ def get_schedules_by_ids(session: Session, schedule_ids: list[UUID]) -> list[Sch
     
     :param session: DB 세션
     :param schedule_ids: 조회할 Schedule ID 목록
+    :param title_pattern: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
     :return: Schedule 리스트
     """
     if not schedule_ids:
         return []
     statement = select(Schedule).where(Schedule.id.in_(schedule_ids))
+    if title_pattern is not None:
+        statement = statement.where(_title_matches(title_pattern))
     return list(session.exec(statement).all())
 
 
@@ -165,6 +184,7 @@ def get_recurring_schedules(
         start_date: datetime,
         end_date: datetime,
         owner_id: str,
+        title_pattern: str | None = None,
 ) -> list[Schedule]:
     """
     반복 일정을 조회합니다 (원본만, 가상 인스턴스 제외).
@@ -175,6 +195,7 @@ def get_recurring_schedules(
     :param start_date: 조회 시작 날짜
     :param end_date: 조회 종료 날짜
     :param owner_id: 소유자 ID
+    :param title_pattern: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
     :return: 반복 일정 리스트 (recurrence_rule이 있는 일정)
     """
     # 반복 일정은 원본의 start_time이 조회 범위 이전이거나 겹치면 포함
@@ -194,6 +215,8 @@ def get_recurring_schedules(
         )
         .order_by(Schedule.start_time)
     )
+    if title_pattern is not None:
+        statement = statement.where(_title_matches(title_pattern))
     results = session.exec(statement)
     return results.all()
 
@@ -366,33 +389,33 @@ def get_schedules_by_source_todo_id(session: Session, todo_id: UUID, owner_id: s
     return list(results.all())
 
 
+def validate_title_pattern(session: Session, pattern: str) -> None:
+    """정규식을 DB에 한 번 견주어 본다. 견줄 행이 없어도 틀린 정규식은 여기서 오류가 난다"""
+    session.exec(select(literal("").regexp_match(pattern))).one()
+
+
 def get_matching_titles(
         session: Session,
-        schedule_ids: list[UUID],
         parent_ids: list[UUID],
         pattern: str,
 ) -> set[str]:
     """
-    일정과 반복 일정 예외의 제목 중 정규식(DB 문법)에 맞는 것을 돌려줍니다 (소유자 검증 없음).
+    반복 일정 원본과 그 예외의 제목 중 정규식(DB 문법)에 맞는 것을 돌려줍니다 (소유자 검증 없음).
 
-    :param schedule_ids: 제목을 볼 일정 ID 목록 (일반 일정과 반복 일정 원본)
-    :param parent_ids: 예외의 제목을 볼 반복 일정 원본 ID 목록
+    :param parent_ids: 반복 일정 원본 ID 목록
     :param pattern: 정규식
     :return: 맞는 제목 집합
     """
-    # 견줄 행이 없어도 틀린 정규식은 오류가 나도록 한 번 검사한다
-    session.exec(select(literal("").regexp_match(pattern))).one()
-    titles: set[str] = set()
-    if schedule_ids:
-        titles.update(session.exec(
-            select(Schedule.title)
-            .where(Schedule.id.in_(schedule_ids))
-            .where(Schedule.title.regexp_match(pattern))
-        ).all())
-    if parent_ids:
-        titles.update(session.exec(
-            select(ScheduleException.title)
-            .where(ScheduleException.parent_id.in_(parent_ids))
-            .where(ScheduleException.title.regexp_match(pattern))
-        ).all())
+    if not parent_ids:
+        return set()
+    titles: set[str] = set(session.exec(
+        select(Schedule.title)
+        .where(Schedule.id.in_(parent_ids))
+        .where(Schedule.title.regexp_match(pattern))
+    ).all())
+    titles.update(session.exec(
+        select(ScheduleException.title)
+        .where(ScheduleException.parent_id.in_(parent_ids))
+        .where(ScheduleException.title.regexp_match(pattern))
+    ).all())
     return titles
