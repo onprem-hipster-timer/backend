@@ -219,6 +219,19 @@ def test_수준이_쓰지_않는_목록을_주면_REST와_같은_오류이고_�
     assert _stored(rest, "todo", items["todo"]) == before
 
 
+def test_같은_항목을_더하면서_빼면_REST와_같은_422이고_바뀌지_않는다(mcp, items, rest):
+    _set(mcp, "todo", items["todo"], "allowed_emails", add_emails=["a@example.com"])
+    before = _stored(rest, "todo", items["todo"])
+    body = {"add_emails": ["B@example.com"], "remove_emails": ["b@Example.com "]}
+
+    error = mcp.error("set_visibility", {"resource_type": "todo", "resource_id": items["todo"], "changes": body})
+    r = rest.patch(f"/v1/visibility/todo/{items['todo']}", body)
+
+    assert r.status_code == 422
+    assert error == {"status_code": 422, "detail": r.json()["detail"]}
+    assert _stored(rest, "todo", items["todo"]) == before
+
+
 def test_친구가_아닌_회원을_더하면_REST와_같은_오류다(mcp, items, rest):
     body = {"level": "selected", "add_user_ids": ["member-3"]}
     error = mcp.error("set_visibility", {"resource_type": "todo", "resource_id": items["todo"], "changes": body})

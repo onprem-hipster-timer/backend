@@ -239,7 +239,8 @@ DELETE /v1/visibility/{resource_type}/{resource_id}   # 접근권한 삭제 (PRI
 | `add_emails`, `remove_emails` | 허용 이메일 목록에 더하고 뺄 이메일 (`allowed_emails`) |
 | `add_domains`, `remove_domains` | 허용 도메인 목록에 더하고 뺄 도메인 (`allowed_emails`) |
 
-- 레벨이 그대로면 목록은 지금 목록에 `add_*`를 더하고 `remove_*`를 뺀 것입니다. 이미 있는 항목을 더하거나 없는 항목을 빼면 바뀌지 않고, 같은 항목을 더하고 빼면 빠집니다.
+- 레벨이 그대로면 목록은 지금 목록에 `add_*`를 더하고 `remove_*`를 뺀 것입니다. 이미 있는 항목을 더하거나 없는 항목을 빼면 바뀌지 않습니다.
+- 같은 항목을 `add_*`와 그 짝인 `remove_*`에 함께 주면 레벨과 상관없이 `422`이고 아무것도 바뀌지 않습니다. 이메일과 도메인은 대소문자와 앞뒤 공백을 정리한 뒤 비교합니다.
 - 레벨을 다른 레벨로 바꾸면 이전 레벨의 목록은 지워지고, `add_*`는 빈 목록에서 시작합니다.
 - 바뀐 레벨이 쓰지 않는 목록에 항목을 주면 `422` `VisibilityListNotForLevelError`이고 아무것도 바뀌지 않습니다. 예를 들어 `friends`인 리소스에 `add_emails`를 주거나, 설정이 없는 리소스에 `level` 없이 `add_user_ids`를 주는 경우입니다.
 - 이메일과 도메인은 PUT처럼 앞뒤 공백을 지우고 소문자로 바꿉니다. `add_user_ids`는 친구만 받습니다(아니면 `400` `CannotShareWithNonFriendError`).
@@ -977,7 +978,7 @@ const allSchedules = await fetchSchedules(start, end, "all");
 | 코드 | 상황 | 설명 |
 |------|------|------|
 | `400` | 잘못된 요청 | 친구가 아닌 사용자를 AllowList에 추가 시도 |
-| `422` | 검증 실패 | 본문 형식 오류, 바꿀 필드가 없는 `PATCH`, 레벨이 쓰지 않는 목록을 바꾸는 `PATCH` (`VisibilityListNotForLevelError`) |
+| `422` | 검증 실패 | 본문 형식 오류, 바꿀 필드가 없는 `PATCH`, 같은 항목을 더하면서 빼는 `PATCH`, 레벨이 쓰지 않는 목록을 바꾸는 `PATCH` (`VisibilityListNotForLevelError`) |
 | `403` | 게스트 토큰 | 게스트 계정의 토큰으로 회원 경로 호출 ([게스트 계정의 접근 확인](#게스트-계정의-접근-확인)) |
 | `404` | 찾을 수 없음 | 존재하지 않거나 접근할 수 없는 리소스, 소유자가 아닌 사용자의 Visibility API 호출, 접근권한 미설정 리소스의 접근권한 조회 |
 

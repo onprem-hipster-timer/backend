@@ -33,7 +33,7 @@ class VisibilityUpdate(CustomModel):
 class VisibilityPatch(CustomModel):
     """접근권한 부분 변경 DTO. 준 필드만 바꾼다 (VisibilityService.patch_visibility)
 
-    add_*·remove_*는 지금 목록에 더하고 뺀다. 레벨이 바뀌면 이전 레벨의 목록은 지우고 빈 목록에서 시작한다.
+    add_*·remove_*는 지금 목록에 더하고 뺀다. 같은 항목을 둘 다에 주면 422다. 레벨이 바뀌면 이전 레벨의 목록은 지우고 빈 목록에서 시작한다.
     user_ids는 SELECTED_FRIENDS에서, emails·domains는 ALLOWED_EMAILS에서만 쓴다.
     """
     level: Optional[VisibilityLevel] = None
@@ -53,6 +53,16 @@ class VisibilityPatch(CustomModel):
         """바꿀 필드가 하나도 없으면 거절한다"""
         if all(value is None for value in self.model_dump().values()):
             raise ValueError("at least one field must be given")
+        return self
+
+    @model_validator(mode="after")
+    def _reject_add_and_remove_of_same_entry(self):
+        """같은 항목을 add_*와 remove_*에 함께 주면 레벨과 상관없이 거절한다. 이메일·도메인은 정규화한 뒤 비교한다"""
+        for name in ("user_ids", "emails", "domains"):
+            removed = set(getattr(self, f"remove_{name}") or [])
+            both = [value for value in getattr(self, f"add_{name}") or [] if value in removed]
+            if both:
+                raise ValueError(f"add_{name} and remove_{name} both contain {', '.join(both)}")
         return self
 
 

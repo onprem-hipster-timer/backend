@@ -49,7 +49,8 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
                 "verified email is in the email list or whose email domain is in the domain list) or public "
                 "(everyone); without level the level stays. Use add_user_ids and remove_user_ids (level selected), "
                 "and add_emails, remove_emails, add_domains and remove_domains (level allowed_emails) to change who "
-                "it is shared with; a list the level does not use is an error. Changing level to a different level "
+                "it is shared with; a list the level does not use, or the same entry in an add list and its remove list, is "
+                "an error. Changing level to a different level "
                 "discards the lists of the previous level."
             ),
         },

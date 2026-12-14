@@ -5,6 +5,7 @@ PATCH /v1/visibility/{resource_type}/{resource_id} E2E 테스트
 - 레벨이 그대로면 허용 목록은 지금 목록 + add - remove다. 있는 항목 더하기와 없는 항목 빼기는 바꾸는 것이 없다
 - 레벨이 바뀌면 이전 레벨의 목록은 지워지고 add는 빈 목록에서 시작한다
 - 바뀐 레벨이 쓰지 않는 목록을 바꾸려 하면 422 VisibilityListNotForLevelError이고 아무것도 저장하지 않는다
+- 같은 항목을 add_*와 remove_*에 함께 주면 레벨과 상관없이 422이고 아무것도 저장하지 않는다
 - 빈 본문은 422, 친구가 아닌 회원을 더하면 400, 다른 회원의 것·없는 것·종류가 다른 것은 같은 404다
 - PUT은 그대로 목록 전체를 바꾼다
 """
@@ -104,14 +105,43 @@ def test_있는_항목을_더하거나_없는_항목을_빼면_목록이_그대�
 
 
 @pytest.mark.e2e
-def test_같은_항목을_더하고_빼면_빼기가_이긴다(owner, schedule_id):
-    owner.put(f"/v1/visibility/schedule/{schedule_id}",
-              json={"level": "allowed_emails", "allowed_emails": ["a@example.com"]})
+@pytest.mark.parametrize(
+    ("before", "body", "message"),
+    [
+        ({"level": "selected", "allowed_user_ids": ["friend-b"]},
+         {"add_user_ids": ["friend-b", "friend-c"], "remove_user_ids": ["friend-c"]},
+         "add_user_ids and remove_user_ids both contain friend-c"),
+        ({"level": "allowed_emails", "allowed_emails": ["a@example.com"]},
+         {"add_emails": ["B@Example.com"], "remove_emails": [" b@example.COM "]},
+         "add_emails and remove_emails both contain b@example.com"),
+        ({"level": "allowed_emails", "allowed_domains": ["corp.com"]},
+         {"add_domains": ["org.com"], "remove_domains": ["corp.com", "ORG.com"]},
+         "add_domains and remove_domains both contain org.com"),
+        ({"level": "friends"},
+         {"add_emails": ["a@example.com"], "remove_emails": ["a@example.com"]},
+         "add_emails and remove_emails both contain a@example.com"),
+    ],
+    ids=["친구", "대소문자·공백이_다른_이메일", "도메인", "그_목록을_쓰지_않는_레벨"],
+)
+def test_같은_항목을_더하면서_빼면_422이고_목록이_그대로다(owner, schedule_id, before, body, message):
+    owner.put(f"/v1/visibility/schedule/{schedule_id}", json=before)
+    stored = _stored(owner, schedule_id)
 
-    r = owner.patch(f"/v1/visibility/schedule/{schedule_id}",
-                    json={"add_emails": ["b@example.com"], "remove_emails": ["b@example.com"]})
+    r = owner.patch(f"/v1/visibility/schedule/{schedule_id}", json=body)
 
-    assert _lists(r) == ("allowed_emails", [], ["a@example.com"], [])
+    assert r.status_code == 422, r.text
+    assert message in r.text
+    assert _stored(owner, schedule_id) == stored
+
+
+@pytest.mark.e2e
+def test_설정이_없는_항목에_같은_항목을_더하면서_빼면_422이고_설정이_생기지_않는다(owner, schedule_id):
+    r = owner.patch(f"/v1/visibility/schedule/{schedule_id}", json={
+        "level": "allowed_emails", "add_domains": ["corp.com"], "remove_domains": ["corp.com"],
+    })
+
+    assert r.status_code == 422, r.text
+    assert _stored(owner, schedule_id) == (404, None)
 
 
 @pytest.mark.e2e
