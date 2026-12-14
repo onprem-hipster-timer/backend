@@ -4,7 +4,8 @@ MCP 공개 범위 도구 (app/api/v1/visibility.py)
 도구마다 REST 경로의 함수(route)와 인자 이름·설명만 둔다. HTTP 메서드와 경로는 앱에 붙은 그 함수의 경로에서,
 인자의 타입·기본값·필수 여부와 본문 스키마는 앱의 OpenAPI 문서에서 읽는다.
 주인 확인과 본문 검증은 REST 경로가 한다.
-set_visibility는 쓰기 scope 대신 공개 범위 scope(MCP_VISIBILITY_SCOPE)를 요구하고, resource_type은 일정·할 일·미팅만 받는다
+set_visibility는 PATCH를 불러 준 필드만 바꾸고, 쓰기 scope 대신 공개 범위 scope(MCP_VISIBILITY_SCOPE)를 요구하고,
+resource_type은 일정·할 일·미팅만 받는다
 
 테스트: tests/mcp/test_visibility.py
 """
@@ -16,9 +17,9 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         name="set_visibility",
         title="Set visibility",
         description=(
-            "Set who can see one of the user's schedules, todos or meetings. YOU MUST have the user's explicit "
-            "permission before calling this tool: ask first, and never change visibility or make an item public on "
-            "your own."
+            "Change who can see one of the user's schedules, todos or meetings. Only the fields given change; people "
+            "it is already shared with stay unless removed. YOU MUST have the user's explicit permission before "
+            "calling this tool: ask first, and never change visibility or make an item public on your own."
         ),
         arguments={
             "resource_type": "The kind of item: schedule, todo or meeting.",
@@ -26,16 +27,18 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
                 "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); "
                 "the visibility applies to the whole series, and one occurrence cannot have its own."
             ),
-            "visibility": (
-                "level is the new visibility: private (only the user), friends (all of the user's friends), "
-                "selected (the friends in allowed_user_ids), allowed_emails (signed-in users whose verified email is "
-                "in allowed_emails or whose email domain is in allowed_domains) or public (everyone). "
-                "allowed_user_ids applies only to selected, and allowed_emails and allowed_domains only to "
-                "allowed_emails."
+            "changes": (
+                "Only the fields to change. level is the visibility: private (only the user), friends (all of the "
+                "user's friends), selected (the friends in the user id list), allowed_emails (signed-in users whose "
+                "verified email is in the email list or whose email domain is in the domain list) or public "
+                "(everyone); without level the level stays. Use add_user_ids and remove_user_ids (level selected), "
+                "and add_emails, remove_emails, add_domains and remove_domains (level allowed_emails) to change who "
+                "it is shared with; a list the level does not use is an error. Changing level to a different level "
+                "discards the lists of the previous level."
             ),
         },
-        route=visibility.set_visibility,
-        body="visibility",
+        route=visibility.patch_visibility,
+        body="changes",
         destructive=True,
         idempotent=True,
         scope="MCP_VISIBILITY_SCOPE",

@@ -138,7 +138,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_met
 | `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
-| `set_visibility` | 내 일정, 할 일, 미팅의 공개 범위 바꾸기 | 읽기·공개 범위 | `PUT /v1/visibility/{resource_type}/{id}` |
+| `set_visibility` | 내 일정, 할 일, 미팅의 공개 범위 바꾸기 | 읽기·공개 범위 | `PATCH /v1/visibility/{resource_type}/{id}` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
@@ -148,7 +148,7 @@ PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ### 도구의 인자
 
-REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `changes`, `visibility` 인자입니다. 굵은 인자는 필수입니다.
+REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `changes` 인자입니다. 굵은 인자는 필수입니다.
 
 | 도구 | 인자 |
 |------|------|
@@ -169,7 +169,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
 | `list_tag_groups` | `limit`, `offset`, `full` |
-| `set_visibility` | **`resource_type`**, **`resource_id`**, **`visibility`** |
+| `set_visibility` | **`resource_type`**, **`resource_id`**, **`changes`** |
 
 `schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
@@ -211,7 +211,15 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 
 ### 공개 범위
 
-`set_visibility`는 내 일정, 할 일, 미팅 하나의 공개 범위를 바꿉니다. `visibility`의 필드는 같은 REST 경로의 요청 본문과 같습니다([접근권한](visibility.ko.md)).
+`set_visibility`는 내 일정, 할 일, 미팅 하나의 공개 범위를 바꿉니다. `changes`의 필드는 같은 REST 경로(`PATCH`)의 요청 본문과 같고, 준 필드만 바뀝니다([접근권한](visibility.ko.md#patch--접근권한-부분-변경)).
+
+| 필드 | 쓰는 레벨 |
+|------|-----------|
+| `level` | 모든 레벨. 없으면 지금 레벨을 유지 |
+| `add_user_ids`, `remove_user_ids` | `selected` |
+| `add_emails`, `remove_emails`, `add_domains`, `remove_domains` | `allowed_emails` |
+
+이미 공유한 대상은 `remove_*`로 빼지 않으면 남습니다. `level`을 다른 레벨로 바꾸면 이전 레벨의 목록은 지워집니다. 바뀐 레벨이 쓰지 않는 목록을 주면 `422` 도구 오류이고 아무것도 바뀌지 않습니다.
 
 반복 일정은 회차의 `parent_id`를 `resource_id`로 줍니다. 공개 범위는 반복 일정 전체에 적용되고, 회차 하나만 따로 정할 수는 없습니다. 회차의 `id`를 주면 없는 일정과 같은 `404`입니다.
 
@@ -224,7 +232,13 @@ MCP로 만든 미팅은 비공개로 시작합니다. 다른 사람이 미팅의
 게스트를 받으려면 `set_visibility`로 미팅을 `public`으로 바꾼 뒤 `update_meeting`으로 `allow_guests`를 `true`로 바꿉니다. 공개 범위가 `public`이 아니면 `allow_guests`를 켤 수 없습니다.
 
 ```json
-{"resource_type": "meeting", "resource_id": "8f0c2d4e-5b1a-4c3e-9a7f-2e6d1b0c9a84", "visibility": {"level": "public"}}
+{"resource_type": "meeting", "resource_id": "8f0c2d4e-5b1a-4c3e-9a7f-2e6d1b0c9a84", "changes": {"level": "public"}}
+```
+
+이메일로 공유한 미팅에 한 사람을 더할 때는 더할 이메일만 줍니다.
+
+```json
+{"resource_type": "meeting", "resource_id": "8f0c2d4e-5b1a-4c3e-9a7f-2e6d1b0c9a84", "changes": {"add_emails": ["new@partner.com"]}}
 ```
 
 ### 도구의 결과

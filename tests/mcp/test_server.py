@@ -300,7 +300,7 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
 
 def test_공개_범위_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, tokens):
     mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
-    arguments = {"resource_type": "todo", "resource_id": str(uuid.UUID(int=1)), "visibility": {"level": "public"}}
+    arguments = {"resource_type": "todo", "resource_id": str(uuid.UUID(int=1)), "changes": {"level": "public"}}
     r = Mcp(client, mcp_token(tokens, READ, WRITE, "mcp:visibility")).call("set_visibility", arguments)
     assert r.status_code == 403
     assert r.headers["WWW-Authenticate"] == (

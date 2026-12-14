@@ -1481,7 +1481,7 @@
       "readOnlyHint": false,
       "title": "Set visibility"
     },
-    "description": "Set who can see one of the user's schedules, todos or meetings. YOU MUST have the user's explicit permission before calling this tool: ask first, and never change visibility or make an item public on your own.",
+    "description": "Change who can see one of the user's schedules, todos or meetings. Only the fields given change; people it is already shared with stay unless removed. YOU MUST have the user's explicit permission before calling this tool: ask first, and never change visibility or make an item public on your own.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1499,19 +1499,26 @@
           "format": "uuid",
           "description": "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); the visibility applies to the whole series, and one occurrence cannot have its own."
         },
-        "visibility": {
+        "changes": {
           "properties": {
             "level": {
-              "type": "string",
-              "enum": [
-                "private",
-                "friends",
-                "selected",
-                "allowed_emails",
-                "public"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "friends",
+                    "selected",
+                    "allowed_emails",
+                    "public"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
-            "allowed_user_ids": {
+            "add_user_ids": {
               "anyOf": [
                 {
                   "items": {
@@ -1524,7 +1531,7 @@
                 }
               ]
             },
-            "allowed_emails": {
+            "remove_user_ids": {
               "anyOf": [
                 {
                   "items": {
@@ -1537,7 +1544,46 @@
                 }
               ]
             },
-            "allowed_domains": {
+            "add_emails": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_emails": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "add_domains": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_domains": {
               "anyOf": [
                 {
                   "items": {
@@ -1552,17 +1598,14 @@
             }
           },
           "type": "object",
-          "required": [
-            "level"
-          ],
           "additionalProperties": false,
-          "description": "level is the new visibility: private (only the user), friends (all of the user's friends), selected (the friends in allowed_user_ids), allowed_emails (signed-in users whose verified email is in allowed_emails or whose email domain is in allowed_domains) or public (everyone). allowed_user_ids applies only to selected, and allowed_emails and allowed_domains only to allowed_emails."
+          "description": "Only the fields to change. level is the visibility: private (only the user), friends (all of the user's friends), selected (the friends in the user id list), allowed_emails (signed-in users whose verified email is in the email list or whose email domain is in the domain list) or public (everyone); without level the level stays. Use add_user_ids and remove_user_ids (level selected), and add_emails, remove_emails, add_domains and remove_domains (level allowed_emails) to change who it is shared with; a list the level does not use is an error. Changing level to a different level discards the lists of the previous level."
         }
       },
       "required": [
         "resource_type",
         "resource_id",
-        "visibility"
+        "changes"
       ],
       "additionalProperties": false
     },
