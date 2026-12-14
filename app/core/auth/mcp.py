@@ -82,8 +82,7 @@ def _challenge(**params: str) -> dict[str, str]:
 
 def _all_scopes() -> str:
     """401에 알리는 scope. 읽기·쓰기·공개 범위 scope다"""
-    settings = app_config.settings
-    return f"{settings.MCP_READ_SCOPE} {settings.MCP_WRITE_SCOPE} {settings.MCP_VISIBILITY_SCOPE}"
+    return " ".join(app_config.settings.mcp_scopes)
 
 
 def _insufficient_scope(*required: str) -> HTTPException:
@@ -140,8 +139,7 @@ async def authenticate_mcp(connection: HTTPConnection) -> CurrentUser:
 def lacks_mcp_scopes(user: CurrentUser) -> bool:
     """읽기·쓰기·공개 범위 scope 중 하나라도 없으면 True. OIDC_ENABLED=false면 False"""
     settings = app_config.settings
-    required = {settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE}
-    return settings.OIDC_ENABLED and not required <= token_scopes(user.raw_claims)
+    return settings.OIDC_ENABLED and not set(settings.mcp_scopes) <= token_scopes(user.raw_claims)
 
 
 def require_mcp_scopes(user: CurrentUser, scope: str | None) -> None:

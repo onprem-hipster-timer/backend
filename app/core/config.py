@@ -22,6 +22,8 @@ OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES51
 _SCOPE_TOKEN = re.compile(r"[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]+")
 # 인증 서버가 따로 다루어 MCP scope 이름으로 쓸 수 없는 scope
 _RESERVED_SCOPES = ("openid", "offline", "offline_access")
+# MCP scope 설정의 이름. 읽기·쓰기·공개 범위 순서 (Settings.mcp_scopes)
+MCP_SCOPE_SETTINGS = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
 
 
 def _require_http_url(name: str, value: str) -> None:
@@ -290,13 +292,12 @@ class Settings(BaseSettings):
         http(s) 절대 주소(쿼리·fragment·끝 슬래시·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
         (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP resource로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
-        names = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
-        for name in names:
+        for name in MCP_SCOPE_SETTINGS:
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
                 raise ValueError(f"{name}은 공백·쉼표·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
             if getattr(self, name) in _RESERVED_SCOPES:
                 raise ValueError(f"{name}에는 {', '.join(_RESERVED_SCOPES)}를 쓸 수 없습니다")
-        if len({getattr(self, name) for name in names}) < len(names):
+        if len(set(self.mcp_scopes)) < len(MCP_SCOPE_SETTINGS):
             raise ValueError("MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_VISIBILITY_SCOPE는 서로 달라야 합니다")
         if not self.MCP_RESOURCE:
             return self
@@ -374,6 +375,11 @@ class Settings(BaseSettings):
     def oidc_jwt_algorithms(self) -> list[str]:
         """OIDC_JWT_ALGORITHMS를 리스트로 반환"""
         return [name.strip() for name in self.OIDC_JWT_ALGORITHMS.split(",") if name.strip()]
+
+    @property
+    def mcp_scopes(self) -> tuple[str, ...]:
+        """MCP 토큰의 scope 이름. 읽기·쓰기·공개 범위 순서"""
+        return tuple(getattr(self, name) for name in MCP_SCOPE_SETTINGS)
 
     @property
     def kratos_hook_jwt_subjects(self) -> list[str]:

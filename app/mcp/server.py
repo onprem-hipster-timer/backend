@@ -263,7 +263,7 @@ def protected_resource_metadata() -> dict:
     return {
         "resource": settings.MCP_RESOURCE,
         "authorization_servers": [settings.OIDC_ISSUER_URL],
-        "scopes_supported": [settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE],
+        "scopes_supported": list(settings.mcp_scopes),
         "bearer_methods_supported": ["header"],
     }
 
