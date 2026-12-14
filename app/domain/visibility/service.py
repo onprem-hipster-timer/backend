@@ -20,11 +20,21 @@ from app.domain.visibility.enums import VisibilityLevel, ResourceType
 from app.domain.visibility.exceptions import (
     VisibilityNotFoundError,
     CannotShareWithNonFriendError,
+    VisibilityListNotForLevelError,
 )
 from app.domain.visibility.model import ResourceVisibility
-from app.domain.visibility.schema.dto import VisibilityRead
+from app.domain.visibility.schema.dto import VisibilityPatch, VisibilityRead
 
 T = TypeVar("T")
+
+# 레벨마다 쓰는 허용 목록과 그 목록을 바꾸는 VisibilityPatch 필드
+_PATCH_LISTS = {
+    VisibilityLevel.SELECTED_FRIENDS: {"allowed_user_ids": ("add_user_ids", "remove_user_ids")},
+    VisibilityLevel.ALLOWED_EMAILS: {
+        "allowed_emails": ("add_emails", "remove_emails"),
+        "allowed_domains": ("add_domains", "remove_domains"),
+    },
+}
 
 
 def is_public(session: Session, resource_type: ResourceType, resource_id: UUID, owner_id: str) -> bool:
@@ -245,6 +255,48 @@ class VisibilityService:
             crud.clear_email_allow_list(self.session, visibility.id)
 
         return visibility
+
+    def patch_visibility(
+            self,
+            resource_type: ResourceType,
+            resource_id: UUID,
+            changes: VisibilityPatch,
+    ) -> ResourceVisibility:
+        """
+        준 필드만 바꾼다. 저장은 set_visibility가 한다
+
+        - level이 없으면 지금 레벨 (설정이 없으면 PRIVATE)
+        - 레벨이 그대로면 목록은 지금 목록 + add - remove. 있는 항목 더하기와 없는 항목 빼기는 바꾸는 것이 없다
+        - 레벨이 바뀌면 이전 레벨의 목록은 지우고 add는 빈 목록에서 시작한다
+        - 바뀐 레벨이 쓰지 않는 목록을 바꾸려 하면 VisibilityListNotForLevelError
+
+        테스트: tests/test_visibility_patch_e2e.py
+        """
+        current = self.get_visibility(resource_type, resource_id)
+        current_level = current.level if current else VisibilityLevel.PRIVATE
+        level = changes.level or current_level
+        lists = _PATCH_LISTS.get(level, {})
+
+        unused = [
+            name
+            for other_level, other_lists in _PATCH_LISTS.items() if other_level != level
+            for fields in other_lists.values() for name in fields
+            if getattr(changes, name)
+        ]
+        if unused:
+            raise VisibilityListNotForLevelError(
+                f"{', '.join(unused)} cannot be used with visibility level {level.value}"
+            )
+
+        merged = {}
+        for allowed, (add, remove) in lists.items():
+            kept = getattr(current, allowed) if current and level == current_level else []
+            removed = set(getattr(changes, remove) or [])
+            merged[allowed] = [
+                value for value in dict.fromkeys([*kept, *(getattr(changes, add) or [])]) if value not in removed
+            ]
+
+        return self.set_visibility(resource_type, resource_id, level, **merged)
 
     def get_visibility(
             self,

@@ -16,7 +16,7 @@ from sqlmodel import Session
 from app.models.todo import Todo
 from tests.mcp.conftest import (
     ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
-    reset_tool_definitions, started,
+    openapi_with, reset_tool_definitions, started,
 )
 
 
@@ -39,7 +39,7 @@ def test_2026_07_28_클라이언트는_핸드셰이크_없이_목록과_도구�
         "list_schedules", "get_schedule", "create_schedule", "update_schedule", "delete_schedule",
         "list_todos", "get_todo", "create_todo", "update_todo", "delete_todo", "list_todo_groups",
         "list_meetings", "get_meeting", "create_meeting", "update_meeting", "delete_meeting",
-        "list_tag_groups",
+        "list_tag_groups", "get_visibility", "set_visibility",
     }
     assert mcp.ok("list_todos")["items"] == []
 
@@ -53,7 +53,7 @@ def test_그_전_판의_클라이언트는_initialize_뒤에_목록과_도구를
 
     assert client.post("/mcp", headers={**ACCEPT, **legacy.headers, "MCP-Protocol-Version": LEGACY},
                        json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
-    assert len(legacy.post("tools/list").json()["result"]["tools"]) == 17
+    assert len(legacy.post("tools/list").json()["result"]["tools"]) == 19
     created = legacy.ok("create_todo", {"todo": {"title": "그 전 판"}})
     assert [item["id"] for item in legacy.ok("list_todos")["items"]] == [created["id"]]
 
@@ -222,7 +222,7 @@ def test_출처_확인을_켜도_헤더가_맞으면_MCP와_메타데이터가_�
 EXPECTED_METADATA = {
     "resource": MCP_RESOURCE,
     "authorization_servers": ["http://localhost:2614/auth/"],
-    "scopes_supported": ["mcp:read", "mcp:write"],
+    "scopes_supported": ["mcp:read", "mcp:write", "mcp:visibility"],
     "bearer_methods_supported": ["header"],
 }
 
@@ -254,8 +254,9 @@ def test_그_밖의_메타데이터_경로는_404다(client, path):
 def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
     mcp_on("MCP_READ_SCOPE", "calendar.read")
     mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
     assert client.get(METADATA_PATH).json()["scopes_supported"] == [
-        "calendar.read", "calendar.write",
+        "calendar.read", "calendar.write", "calendar.share",
     ]
 
 
@@ -269,7 +270,7 @@ def test_메타데이터는_설정의_scope_이름을_따른다(client, mcp_on):
 def test_401과_403의_resource_metadata는_MCP_resource에서_만들고_요청의_Host를_따르지_않는다(client, tokens, mcp_resource, url):
     host = {"Host": "internal.example.net"}
     assert _raw(client, "{}", host).headers["WWW-Authenticate"] == (
-        f'Bearer scope="mcp:read mcp:write", resource_metadata="{url}"'
+        f'Bearer scope="mcp:read mcp:write mcp:visibility", resource_metadata="{url}"'
     )
     assert _raw(client, "{}", host | mcp_token(tokens, aud=[mcp_resource])).headers["WWW-Authenticate"] == (
         f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{url}"'
@@ -281,6 +282,7 @@ def test_401과_403의_resource_metadata는_MCP_resource에서_만들고_요청�
 def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, tokens):
     mcp_on("MCP_READ_SCOPE", "calendar.read")
     mcp_on("MCP_WRITE_SCOPE", "calendar.write")
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
     r = Mcp(client, mcp_token(tokens, READ, WRITE)).post("tools/list")
     assert r.status_code == 403
     assert r.headers["WWW-Authenticate"] == (
@@ -291,9 +293,21 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
         f'Bearer error="insufficient_scope", scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
     )
     assert _raw(client, "{}", {}).headers["WWW-Authenticate"] == (
-        f'Bearer scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
+        f'Bearer scope="calendar.read calendar.write calendar.share", resource_metadata="{METADATA}"'
     )
     assert Mcp(client, mcp_token(tokens, "calendar.read")).post("tools/list").status_code == 200
+
+
+def test_공개_범위_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, tokens):
+    mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
+    arguments = {"resource_type": "todo", "resource_id": str(uuid.UUID(int=1)), "changes": {"level": "public"}}
+    r = Mcp(client, mcp_token(tokens, READ, WRITE, "mcp:visibility")).call("set_visibility", arguments)
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == (
+        f'Bearer error="insufficient_scope", scope="mcp:read calendar.share", resource_metadata="{METADATA}"'
+    )
+    # 공개 범위 scope를 통과하면 REST가 없는 할 일로 답한다
+    assert Mcp(client, mcp_token(tokens, READ, "calendar.share")).error("set_visibility", arguments)["status_code"] == 404
 
 
 def test_OIDC를_켠_채_기동해도_요청할_때_끄면_토큰_없이_mock_사용자다(client, mcp_on, db):
@@ -374,17 +388,6 @@ def test_버전을_숨기고_문서를_끈_앱도_같은_도구_목록을_낸다
     assert tools == json.loads(TOOLS_LIST.read_text(encoding="utf-8"))
 
 
-def _openapi_with(change) -> dict:
-    """앱의 OpenAPI 문서를 복사해 change로 바꾼 것"""
-    import copy
-
-    from app.main import app
-
-    openapi = copy.deepcopy(app.openapi())
-    change(openapi)
-    return openapi
-
-
 def _rename_timezone(openapi: dict) -> None:
     for parameter in openapi["paths"]["/v1/todos/{todo_id}"]["get"]["parameters"]:
         if parameter["name"] == "timezone":
@@ -412,7 +415,7 @@ def test_REST_경로의_인자가_바뀌면_도구_정의를_만들_때_실패�
     from app.mcp.registry import TOOLS
 
     with pytest.raises(ValueError, match="get_todo"):
-        bind(TOOLS["get_todo"], app.routes, _openapi_with(change))
+        bind(TOOLS["get_todo"], app.routes, openapi_with(change))
 
 
 @pytest.mark.parametrize(
@@ -445,7 +448,7 @@ def test_REST_경로에_full_쿼리가_생기면_도구_정의를_만들_때_실
 
     tool = TOOLS["get_todo"].model_copy(update={"arguments": {**TOOLS["get_todo"].arguments, "full": None}})
     with pytest.raises(ValueError, match="local"):
-        bind(tool, app.routes, _openapi_with(add_full))
+        bind(tool, app.routes, openapi_with(add_full))
 
 
 def _not_mounted():
