@@ -13,7 +13,6 @@ import json
 import pytest
 
 from app.mcp.common.result import compact
-from tests.mcp.test_tools import rest  # noqa: F401 (픽스처)
 
 BASE = {"title": "팀 회식", "timezone": "Asia/Seoul"}
 

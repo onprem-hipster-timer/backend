@@ -20,7 +20,10 @@ _MODE_DESCRIPTION = (
     "Dates are YYYY-MM-DD and times HH:MM in the meeting's IANA timezone; end_time 00:00 is the end of the day."
 )
 
-_URL_DESCRIPTION = "The result's url is the meeting's link to share with participants."
+_URL_DESCRIPTION = (
+    "The result's url is the meeting's link to share with participants. A new meeting is private, so others can open "
+    "the link only after set_visibility lets them; allow_guests needs public visibility."
+)
 
 MEETING_TOOLS: tuple[McpTool, ...] = (
     McpTool(

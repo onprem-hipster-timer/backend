@@ -18,8 +18,12 @@ logger = logging.getLogger(__name__)
 # OIDC_JWT_ALGORITHMS에 넣을 수 있는 서명 알고리즘
 OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
 
-# scope 이름 하나의 문법 (RFC 6749 3.3 scope-token)
-_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5B\x5D-\x7E]+")
+# scope 이름 하나의 문법 (RFC 6749 3.3 scope-token에서 쉼표를 뺀 것. 인증 서버는 쉼표로 scope 목록을 나눈다)
+_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]+")
+# 인증 서버가 따로 다루어 MCP scope 이름으로 쓸 수 없는 scope
+_RESERVED_SCOPES = ("openid", "offline", "offline_access")
+# MCP scope 설정의 이름. 읽기·쓰기·공개 범위 순서 (Settings.mcp_scopes)
+MCP_SCOPE_SETTINGS = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
 
 
 def _require_http_url(name: str, value: str) -> None:
@@ -104,9 +108,11 @@ class Settings(BaseSettings):
     # MCP 서버의 공개 주소(resource, RFC 8707·RFC 9728). 쿼리·fragment·끝 슬래시 없이 쓴다. aud에 이 값이 있는 토큰은 MCP 경로(app/core/auth/mcp.py)에서만 받고 그 밖의 경로에서는 401이다.
     # 비어 있으면 MCP 경로는 404이고 그 밖의 동작은 바뀌지 않는다. OIDC_AUDIENCE·KRATOS_HOOK_JWT_AUDIENCE와 달라야 한다
     MCP_RESOURCE: str = ""
-    # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다
+    # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다.
+    # 공개 범위 도구(set_visibility)는 쓰기 scope 대신 공개 범위 scope를 요구한다
     MCP_READ_SCOPE: str = "mcp:read"
     MCP_WRITE_SCOPE: str = "mcp:write"
+    MCP_VISIBILITY_SCOPE: str = "mcp:visibility"
     # 사용자가 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 hint에 넣는다(app/mcp/common/hint.py).
     # 비우면 넣지 않는다. http(s)만 받는다
     MCP_APP_URL: str = ""
@@ -282,15 +288,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_mcp(self) -> Self:
-        """MCP scope 이름이 scope 문법(RFC 6749 3.3)에 맞지 않거나 같으면, MCP resource가 다른 audience 설정과 같거나
+        """MCP scope 이름이 scope 문법(RFC 6749 3.3, 쉼표 제외)에 맞지 않거나 인증 서버가 따로 다루는 scope이거나 같으면, MCP resource가 다른 audience 설정과 같거나
         http(s) 절대 주소(쿼리·fragment·끝 슬래시·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
         (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP resource로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
-        for name in ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"):
+        for name in MCP_SCOPE_SETTINGS:
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
-                raise ValueError(f"{name}은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
-        if self.MCP_READ_SCOPE == self.MCP_WRITE_SCOPE:
-            raise ValueError("MCP_READ_SCOPE와 MCP_WRITE_SCOPE는 달라야 합니다")
+                raise ValueError(f"{name}은 공백·쉼표·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
+            if getattr(self, name) in _RESERVED_SCOPES:
+                raise ValueError(f"{name}에는 {', '.join(_RESERVED_SCOPES)}를 쓸 수 없습니다")
+        if len(set(self.mcp_scopes)) < len(MCP_SCOPE_SETTINGS):
+            raise ValueError("MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_VISIBILITY_SCOPE는 서로 달라야 합니다")
         if not self.MCP_RESOURCE:
             return self
         parts = urlsplit(self.MCP_RESOURCE)
@@ -367,6 +375,11 @@ class Settings(BaseSettings):
     def oidc_jwt_algorithms(self) -> list[str]:
         """OIDC_JWT_ALGORITHMS를 리스트로 반환"""
         return [name.strip() for name in self.OIDC_JWT_ALGORITHMS.split(",") if name.strip()]
+
+    @property
+    def mcp_scopes(self) -> tuple[str, ...]:
+        """MCP 토큰의 scope 이름. 읽기·쓰기·공개 범위 순서"""
+        return tuple(getattr(self, name) for name in MCP_SCOPE_SETTINGS)
 
     @property
     def kratos_hook_jwt_subjects(self) -> list[str]:
