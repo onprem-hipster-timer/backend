@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from datetime import datetime
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import event
 from sqlmodel import Session, select
 
@@ -169,6 +170,12 @@ def test_쓰기_scope_없이_공개_범위_scope만_있으면_다른_쓰기_도�
 def test_도구_목록에는_토큰의_scope와_상관없이_모든_도구가_있다(client, tokens, scopes):
     tools = Mcp(client, mcp_token(tokens, *scopes)).post("tools/list").json()["result"]["tools"]
     assert sorted(tool["name"] for tool in tools) == sorted(TOOLS)
+
+
+@pytest.mark.parametrize("scope", ["MCP_VISIBLITY_SCOPE", "MCP_READ_SCOPE", "mcp:visibility", "OIDC_AUDIENCE"])
+def test_도구의_scope가_쓰기나_공개_범위_scope의_설정_이름이_아니면_도구를_정의할_때_실패한다(scope):
+    with pytest.raises(ValidationError, match="scope"):
+        TOOLS["set_visibility"].model_validate({**dict(TOOLS["set_visibility"]), "scope": scope})
 
 
 def test_scope_문자열_클레임도_읽는다(client, tokens):
