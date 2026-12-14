@@ -12,6 +12,12 @@ from app.mcp.common.tool import McpTool
 from app.mcp.todo.service import slim_todo
 
 _SCHEDULES_NOTE = "A todo's schedules carry only id, start_time and end_time unless full is true."
+_LINK_NOTE = (
+    "When the user already has a schedule for this todo, pass its id as schedule_id instead of a deadline, "
+    "which would create another schedule (find the id with list_schedules or get_schedule, or take the one "
+    "create_schedule returned). The deadline then follows that schedule's start_time; send schedule_id or "
+    "deadline, not both."
+)
 
 TODO_TOOLS: tuple[McpTool, ...] = (
     McpTool(
@@ -69,7 +75,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "timezone": TIMEZONE_DESCRIPTION,
             "todo": (
                 "The new todo. Without todo_group_id it goes to the default group. "
-                "A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time."
+                "A deadline (ISO 8601, UTC without an offset) also creates a schedule at that time. " + _LINK_NOTE
             ),
         },
         route=todos.create_todo,
@@ -86,7 +92,8 @@ TODO_TOOLS: tuple[McpTool, ...] = (
             "changes": (
                 "Only the fields to change. Set status to DONE to complete the todo. "
                 "deadline: null removes the deadline and needs linked_schedule_policy when the todo has a deadline "
-                "schedule."
+                "schedule. " + _LINK_NOTE + " schedule_id needs linked_schedule_policy when the todo already has "
+                "another deadline schedule."
             ),
         },
         route=todos.update_todo,
