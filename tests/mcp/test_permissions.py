@@ -33,11 +33,12 @@ MEETING = {"title": "회식", "start_date": "2024-01-08", "end_date": "2024-01-1
 
 @pytest.fixture
 def items(mcp):
-    """member-1의 일정 하나, 할 일 하나, 미팅 하나"""
+    """member-1의 일정 하나, 할 일 하나, 미팅 하나와 그 미팅의 member-1 참여자"""
     schedule = mcp.ok("create_schedule", {"schedule": {"title": "회의", "start_time": START, "end_time": END}})
     todo = mcp.ok("create_todo", {"todo": {"title": "할 일"}})
     meeting = mcp.ok("create_meeting", {"meeting": MEETING})
-    return {"schedule": schedule["id"], "todo": todo["id"], "meeting": meeting["id"]}
+    participant = mcp.ok("join_meeting", {"meeting_id": meeting["id"], "participant": {"display_name": "나"}})
+    return {"schedule": schedule["id"], "todo": todo["id"], "meeting": meeting["id"], "participant": participant["id"]}
 
 
 def sample_arguments(ids: dict) -> dict[str, dict]:
@@ -59,6 +60,13 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "create_meeting": {"meeting": {**MEETING, "title": "새 회식"}},
         "update_meeting": {"meeting_id": ids["meeting"], "changes": {"title": "바뀐 회식"}},
         "delete_meeting": {"meeting_id": ids["meeting"]},
+        "join_meeting": {"meeting_id": ids["meeting"], "participant": {"display_name": "새 이름"}},
+        "set_meeting_availability": {
+            "meeting_id": ids["meeting"], "participant_id": ids["participant"],
+            "time_slots": [{"start_time": "2024-01-08T09:00:00Z", "end_time": "2024-01-08T10:00:00Z"}],
+        },
+        "get_meeting_availability": {"meeting_id": ids["meeting"]},
+        "get_meeting_result": {"meeting_id": ids["meeting"]},
         "list_tag_groups": {},
     }
 
@@ -73,10 +81,10 @@ def _snapshot(mcp) -> tuple:
 
 
 def test_모든_도구의_시험_인자가_있다():
-    assert set(sample_arguments({"schedule": "", "todo": "", "meeting": ""})) == set(TOOLS)
+    assert set(sample_arguments({"schedule": "", "todo": "", "meeting": "", "participant": ""})) == set(TOOLS)
     assert READ_TOOLS == [
-        "get_meeting", "get_schedule", "get_todo", "list_meetings", "list_schedules", "list_tag_groups",
-        "list_todo_groups", "list_todos",
+        "get_meeting", "get_meeting_availability", "get_meeting_result", "get_schedule", "get_todo", "list_meetings",
+        "list_schedules", "list_tag_groups", "list_todo_groups", "list_todos",
     ]
 
 

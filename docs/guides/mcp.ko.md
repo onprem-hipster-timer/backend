@@ -136,6 +136,10 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write", resource_metadata="https://
 | `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |
 | `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
+| `join_meeting` | 볼 수 있는 미팅에 참여자로 참여. 이미 참여했으면 그 참여자의 이름만 바꾼다 | 읽기·쓰기 | `POST /v1/meetings/{id}/participate` |
+| `set_meeting_availability` | 내 참여자의 가능 시간을 보낸 목록으로 모두 바꾸기 | 읽기·쓰기 | `PUT /v1/meetings/{id}/availability` |
+| `get_meeting_availability` | 참여자마다의 가능 시간 | 읽기 | `GET /v1/meetings/{id}/availability` |
+| `get_meeting_result` | 칸마다 가능·불가능한 참여자 수 | 읽기 | `GET /v1/meetings/{id}/result` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
@@ -146,7 +150,7 @@ PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ### 도구의 인자
 
-REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `changes` 인자입니다. 굵은 인자는 필수입니다.
+REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `participant`, `time_slots`, `changes` 인자입니다. 굵은 인자는 필수입니다.
 
 | 도구 | 인자 |
 |------|------|
@@ -166,15 +170,19 @@ REST의 쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedul
 | `create_meeting` | **`meeting`**, `timezone` |
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
+| `join_meeting` | **`meeting_id`**, **`participant`**, `timezone` |
+| `set_meeting_availability` | **`meeting_id`**, **`participant_id`**, **`time_slots`**, `timezone` |
+| `get_meeting_availability` | **`meeting_id`**, `timezone`, `limit`, `offset`, `full` |
+| `get_meeting_result` | **`meeting_id`**, `timezone`, `full` |
 | `list_tag_groups` | `limit`, `offset`, `full` |
 
-`schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
+`schedule`, `todo`, `meeting`, `participant`, `time_slots`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 
 `list_schedules`와 `list_todos`의 `tag_ids`, `list_schedules`의 `group_ids`는 `list_tag_groups`가 주는 태그와 태그 그룹의 id입니다. `list_todos`의 `todo_group_ids`는 `list_todo_groups`가 주는 id입니다. 태그는 모두 어느 태그 그룹에 속합니다.
 
-도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`는 UUID입니다.
+도구 목록에 없는 인자나 본문 필드를 보내면 도구를 실행하지 않고 `422` 도구 오류로 답합니다. `schedule_id`, `todo_id`, `meeting_id`, `participant_id`는 UUID입니다. `participant_id`는 `join_meeting`이 주는 내 참여자의 id입니다.
 
 시각은 ISO 8601입니다. 결과의 시각은 UTC이고, `timezone` 인자를 주면 그 시간대로 답합니다.
 

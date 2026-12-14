@@ -1441,6 +1441,219 @@
   },
   {
     "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Join a meeting"
+    },
+    "description": "Join a meeting the user can see as a participant, to answer its times with set_meeting_availability. Returns the user's participant; if the user already joined, returns the same participant and changes its display_name to the one given.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "participant": {
+          "properties": {
+            "display_name": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "required": [
+            "display_name"
+          ],
+          "additionalProperties": false,
+          "description": "display_name is the name other participants see."
+        }
+      },
+      "required": [
+        "meeting_id",
+        "participant"
+      ],
+      "additionalProperties": false
+    },
+    "name": "join_meeting",
+    "title": "Join a meeting"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set meeting availability"
+    },
+    "description": "Replace all of the user's answers for a meeting with time_slots. participant_id is the id join_meeting returns. Each slot is a half-open range [start_time, end_time) in ISO 8601 with an offset (UTC without one) and kind available (default) or unavailable; available and unavailable slots must not overlap. Times left out stay unanswered. A participant counts for a result cell only when its slots cover the whole cell, so use the meeting's dates, start_time, end_time, time_slot_minutes and timezone from get_meeting. For daily and weekly meetings a day is from 00:00 to the next day's 00:00 in the meeting's timezone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "participant_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "time_slots": {
+          "type": "array",
+          "items": {
+            "properties": {
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unavailable"
+                ],
+                "default": "available"
+              }
+            },
+            "type": "object",
+            "required": [
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": false
+          },
+          "description": "All of the user's answers for the meeting. An empty list clears them."
+        }
+      },
+      "required": [
+        "meeting_id",
+        "participant_id",
+        "time_slots"
+      ],
+      "additionalProperties": false
+    },
+    "name": "set_meeting_availability",
+    "title": "Set meeting availability"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get meeting availability"
+    },
+    "description": "List every participant of a meeting the user can see, each with the time slots they answered.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Number of items to skip. Use next_offset from the previous result.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "name": "get_meeting_availability",
+    "title": "Get meeting availability"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get a meeting result"
+    },
+    "description": "Get the result of a meeting the user can see: for each cell of the meeting (its dates split by time_slot_minutes), count is how many participants are available for the whole cell and unavailable_count how many are not. participant_count includes participants who have not answered.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Timezone for the times in the result, e.g. UTC, +09:00, Asia/Seoul. UTC when omitted."
+        },
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "name": "get_meeting_result",
+    "title": "Get a meeting result"
+  },
+  {
+    "annotations": {
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List tag groups"
