@@ -857,6 +857,17 @@
                 }
               ]
             },
+            "schedule_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "parent_id": {
               "anyOf": [
                 {
@@ -1012,6 +1023,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "schedule_id": {
+              "type": "string",
+              "format": "uuid"
             },
             "linked_schedule_policy": {
               "type": "string",

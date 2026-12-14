@@ -44,6 +44,18 @@ class TodoDeadlineRemoved(TodoEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TodoLinkedToSchedule(TodoEvent):
+    """
+    Todo를 기존 일정에 연결함 (생성 시 포함). 연결 대상의 검증과 잠금은 발행 전에 끝난다
+
+    :param schedule_id: 이 Todo의 투영이 될 일정
+    :param policy: 이 Todo에 연결돼 있던 다른 일정의 처리 정책. 그런 일정이 없으면 None일 수 있다
+    """
+    schedule_id: UUID
+    policy: Optional[LinkedSchedulePolicy] = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class TodoContentChanged(TodoEvent):
     """제목·설명이 변경됨"""
 
