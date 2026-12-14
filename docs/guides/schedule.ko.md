@@ -192,6 +192,22 @@ const schedules: Schedule[] = await response.json();
 `scope=shared`/`scope=all`로 조회하면 공유된 타인의 반복 일정도 같은 방식으로 범위 안의 회차로 확장됩니다
 (예외 반영, `parent_id` 설정, `is_shared: true`, `owner_id`는 소유자). 자세한 내용은 [Visibility 가이드](visibility.ko.md)의 공유 리소스 조회를 참고하세요.
 
+#### 제목으로 찾기
+
+`title`에 정규식을 주면 제목이 그 정규식에 맞는 일정만 나옵니다. 기간(`start_date`, `end_date`)은 그대로 필요합니다.
+
+```
+GET /v1/schedules?start_date=2024-01-01T00:00:00Z&end_date=2024-12-31T23:59:59Z&title=^보고
+```
+
+- 정규식은 PostgreSQL 문법입니다. 단어 경계는 `\y`입니다(`\b`는 백스페이스 문자).
+- 제목의 어디든 맞으면 나옵니다. 처음부터 맞추려면 `^`를 붙입니다.
+- 대소문자를 구분합니다. 맨 앞에 `(?i)`를 붙이면 구분하지 않습니다.
+- 반복 일정의 회차는 그 회차의 제목으로 견줍니다. 한 회차만 제목을 바꿨으면 바꾼 제목으로 견줍니다.
+- 내 일정과 공유된 일정(`scope=shared`, `scope=all`) 모두에 적용됩니다.
+- `tag_ids`, `group_ids`와 함께 주면 둘 다 맞는 일정만 나옵니다.
+- 1자부터 200자까지 받습니다. 해석할 수 없는 정규식이거나 검사가 1초를 넘으면 `422`입니다.
+
 `GET /v1/schedules/{id}`(`instance_start` 포함)와 `/v1/schedules/{id}/timers`, `/v1/schedules/{id}/timers/active`는 일정이 없거나 접근할 수 없으면 같은 `404` `ScheduleNotFoundError`입니다. 수정·삭제는 소유자만 할 수 있고, 다른 사용자의 일정이면 공유 여부와 상관없이 같은 `404`입니다([공개 범위 가이드](./visibility.ko.md#접근-제어-규칙)).
 
 #### 반복 일정의 특정 인스턴스 조회

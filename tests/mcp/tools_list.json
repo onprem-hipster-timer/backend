@@ -87,6 +87,19 @@
             }
           ],
           "description": "Only schedules that have a tag in one of these tag groups. Group ids come from list_tag_groups."
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only schedules whose title matches this PostgreSQL regular expression anywhere in the title. Case-sensitive unless it starts with (?i). Use \\y for a word boundary: \\b is a backspace. An occurrence is matched by its own title."
         }
       },
       "additionalProperties": false,

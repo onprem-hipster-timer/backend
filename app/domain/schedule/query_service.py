@@ -1,7 +1,7 @@
 """
 Schedule Query Service
 
-날짜 범위 조회 및 태그 필터링을 담당합니다.
+날짜 범위 조회 및 태그·제목 필터링을 담당합니다.
 """
 from datetime import datetime
 from typing import List, Optional
@@ -57,9 +57,10 @@ class ScheduleQueryService:
             end_date: datetime,
             tag_ids: Optional[List[UUID]] = None,
             group_ids: Optional[List[UUID]] = None,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
         """
-        날짜 범위로 일정 조회 (반복 일정 포함, 태그 필터링 지원)
+        날짜 범위로 일정 조회 (반복 일정 포함, 태그·제목 필터링 지원)
 
         비즈니스 로직:
         - 모든 datetime을 UTC naive로 변환하여 조회
@@ -67,51 +68,25 @@ class ScheduleQueryService:
         - 예외 인스턴스 처리 (삭제/수정된 인스턴스)
         - 태그 필터링: AND 방식 (모든 지정 태그 포함)
         - 그룹 필터링: 해당 그룹의 태그 중 하나라도 있으면 포함
+        - 제목 필터링: 쿼리에서 먼저 거르고, 반복 일정의 회차는 그 회차의 제목으로 다시 견준다
 
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
         :param tag_ids: 필터링할 태그 ID 리스트 (AND 방식)
         :param group_ids: 필터링할 그룹 ID 리스트
+        :param title: 제목 정규식 (PostgreSQL 문법)
         :return: 해당 날짜 범위와 겹치는 모든 일정 (가상 인스턴스 포함)
         """
         # UTC naive datetime으로 변환하여 조회
         start_date_utc = ensure_utc_naive(start_date)
         end_date_utc = ensure_utc_naive(end_date)
 
-        # 1. 일반 일정 조회 (반복 일정 제외)
-        regular_schedules = crud.get_schedules_by_date_range(
-            self.session, start_date_utc, end_date_utc, self.owner_id
+        schedules = crud.get_schedules_by_date_range(
+            self.session, start_date_utc, end_date_utc, self.owner_id, title_pattern=title
         )
-        # 반복 일정이 아닌 것만 필터링
-        regular_schedules = [
-            s for s in regular_schedules
-            if not s.recurrence_rule
-        ]
-
-        # 2. 반복 일정 조회 (원본만)
-        recurring_schedules = crud.get_recurring_schedules(
-            self.session, start_date_utc, end_date_utc, self.owner_id
-        )
-
-        # 3. 예외 인스턴스 조회
-        exceptions = crud.get_schedule_exceptions(
-            self.session, start_date_utc, end_date_utc, self.owner_id
-        )
-
-        # 4. 반복 일정 확장 + 일반 일정 합치기 (시간순 정렬)
-        all_schedules = self.expand_in_range(
-            list(regular_schedules) + list(recurring_schedules),
-            exceptions,
-            start_date_utc,
-            end_date_utc,
-        )
-
-        # 5. 태그 필터링 적용
+        all_schedules = self.expand_in_range(schedules, start_date_utc, end_date_utc, title)
         if tag_ids or group_ids:
-            all_schedules = self.filter_schedules_by_tags(
-                all_schedules, tag_ids, group_ids
-            )
-
+            return self.filter_schedules_by_tags(all_schedules, tag_ids, group_ids)
         return all_schedules
 
     def get_shared_schedules_by_date_range(
@@ -119,32 +94,30 @@ class ScheduleQueryService:
             shared_schedules: list[Schedule],
             start_date: datetime,
             end_date: datetime,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
         """
         접근 가능한 공유 일정을 날짜 범위로 조회 (반복 일정은 가상 인스턴스로 확장)
 
         예외 인스턴스는 넘겨받은 반복 일정의 것만 배치로 조회한다.
 
-        :param shared_schedules: 접근 권한이 확인된 타인 소유 일정
+        :param shared_schedules: 접근 권한이 확인된 타인 소유 일정 (title을 주면 crud가 그 정규식으로 거른 것)
         :param start_date: 시작 날짜
         :param end_date: 종료 날짜
+        :param title: 제목 정규식 (PostgreSQL 문법)
         :return: 해당 날짜 범위와 겹치는 일정 (가상 인스턴스 포함, 시간순)
         """
         start_date_utc = ensure_utc_naive(start_date)
         end_date_utc = ensure_utc_naive(end_date)
 
-        recurring_ids = [s.id for s in shared_schedules if s.recurrence_rule]
-        exceptions = crud.get_schedule_exceptions_by_parent_ids(
-            self.session, recurring_ids, start_date_utc, end_date_utc
-        )
-        return self.expand_in_range(shared_schedules, exceptions, start_date_utc, end_date_utc)
+        return self.expand_in_range(shared_schedules, start_date_utc, end_date_utc, title)
 
     def expand_in_range(
             self,
             schedules: list[Schedule],
-            exceptions: list[ScheduleException],
             start_date_utc: datetime,
             end_date_utc: datetime,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
         """
         일정 목록을 날짜 범위 안의 항목으로 펼친다
@@ -152,10 +125,10 @@ class ScheduleQueryService:
         - 일반 일정: 범위와 겹치면 그대로 포함
         - 반복 일정: 범위 안의 회차를 가상 인스턴스로 확장 (삭제된 회차 제외, 수정된 회차는 예외 값)
 
-        :param schedules: 일정 리스트 (일반 + 반복 원본)
-        :param exceptions: 반복 일정들의 예외 인스턴스
+        :param schedules: 접근 권한이 확인된 일반 일정과 반복 원본
         :param start_date_utc: 시작 날짜 (UTC naive)
         :param end_date_utc: 종료 날짜 (UTC naive)
+        :param title: 원본 또는 수정된 회차를 조회할 때 사용한 제목 정규식
         :return: 범위와 겹치는 일정과 가상 인스턴스 (시간순)
         """
         regular_schedules = [
@@ -165,6 +138,10 @@ class ScheduleQueryService:
         ]
         recurring_schedules = [s for s in schedules if s.recurrence_rule]
 
+        recurring_ids = [s.id for s in recurring_schedules]
+        exceptions = crud.get_schedule_exceptions_by_parent_ids(
+            self.session, recurring_ids, start_date_utc, end_date_utc
+        )
         exception_dict, exceptions_by_parent = self._index_exceptions(exceptions)
 
         # 반복 일정을 가상 인스턴스로 확장
@@ -175,6 +152,11 @@ class ScheduleQueryService:
                     schedule, exception_dict, exceptions_by_parent, start_date_utc, end_date_utc
                 )
             )
+
+        # 원본과 수정된 회차 중 하나만 일치해도 원본을 조회하므로 회차별 실제 제목을 확인한다.
+        if title is not None and virtual_instances:
+            matching = crud.get_matching_titles(self.session, recurring_ids, title)
+            virtual_instances = [s for s in virtual_instances if s.title in matching]
 
         # 일반 일정 + 가상 인스턴스 합치기 (시간순 정렬)
         return sorted(regular_schedules + virtual_instances, key=lambda s: s.start_time)

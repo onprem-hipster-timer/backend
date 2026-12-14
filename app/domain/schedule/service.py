@@ -365,7 +365,7 @@ class ScheduleService:
         """
         return crud.get_schedules(self.session, self.owner_id)
 
-    def get_shared_schedules(self) -> list[Schedule]:
+    def get_shared_schedules(self, title: Optional[str] = None) -> list[Schedule]:
         """
         공유된 일정 조회 (타인 소유, 접근 권한 있는 것만)
 
@@ -374,6 +374,7 @@ class ScheduleService:
         2. 리소스 배치 조회
         3. 배치 권한 필터링
 
+        :param title: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
         :return: 공유된 일정 리스트
         """
         # 1. 후보 목록 조회 (visibility != PRIVATE, owner != me)
@@ -388,7 +389,7 @@ class ScheduleService:
 
         # 2. 리소스 ID 추출 및 배치 조회
         resource_ids = [v.resource_id for v in visibilities]
-        schedules = crud.get_schedules_by_ids(self.session, resource_ids)
+        schedules = crud.get_schedules_by_ids(self.session, resource_ids, title_pattern=title)
 
         if not schedules:
             return []
@@ -420,18 +421,20 @@ class ScheduleService:
             end_date: datetime,
             tag_ids: Optional[List[UUID]] = None,
             group_ids: Optional[List[UUID]] = None,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
-        """날짜 범위로 일정 조회 (반복 일정 포함, 태그 필터링 지원)"""
-        return self._query.get_schedules_by_date_range(start_date, end_date, tag_ids, group_ids)
+        """날짜 범위로 일정 조회 (반복 일정 포함, 태그·제목 필터링 지원)"""
+        return self._query.get_schedules_by_date_range(start_date, end_date, tag_ids, group_ids, title)
 
     def get_shared_schedules_by_date_range(
             self,
             start_date: datetime,
             end_date: datetime,
+            title: Optional[str] = None,
     ) -> list[Schedule]:
-        """공유된 일정을 날짜 범위로 조회 (반복 일정 포함, 접근 권한 있는 것만)"""
+        """공유된 일정을 날짜 범위로 조회 (반복 일정 포함, 접근 권한 있는 것만, 제목 필터링 지원)"""
         return self._query.get_shared_schedules_by_date_range(
-            self.get_shared_schedules(), start_date, end_date
+            self.get_shared_schedules(title), start_date, end_date, title
         )
 
     def get_schedule_tags(self, schedule_id: UUID) -> list:

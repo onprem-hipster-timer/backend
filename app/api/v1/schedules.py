@@ -23,6 +23,7 @@ from app.domain.schedule.schema.dto import (
     ScheduleUpdate,
 )
 from app.domain.schedule.enums import SourceTodoPolicy
+from app.domain.schedule.dependencies import valid_title_pattern
 from app.domain.schedule.service import ScheduleService
 from app.domain.timer.enums import LinkedTimerPolicy
 from app.domain.timer.schema.dto import TimerRead
@@ -92,6 +93,7 @@ async def read_schedules(
         ),
         session: Session = Depends(get_db_transactional),
         current_user: CurrentUser = Depends(get_current_user),
+        title: Optional[str] = Depends(valid_title_pattern),
 ):
     """
     날짜 범위 기반 일정 조회 (반복 일정 포함, 태그 필터링 지원)
@@ -110,7 +112,10 @@ async def read_schedules(
     - tag_ids: AND 방식 (모든 지정 태그를 포함한 일정만 반환)
     - group_ids: 해당 그룹의 태그 중 하나라도 있는 일정 반환
     - 둘 다 지정 시: 그룹 필터링 후 태그 필터링 적용
-    
+
+    제목 필터링 (title):
+    - 내 일정과 공유된 일정 모두에 적용
+
     FastAPI Best Practices:
     - async 라우트 사용
     """
@@ -125,6 +130,7 @@ async def read_schedules(
             end_date=end_date,
             tag_ids=tag_ids,
             group_ids=group_ids,
+            title=title,
         )
         for schedule in my_schedules:
             schedule_read = service.to_read_dto(schedule, is_shared=False)
@@ -135,6 +141,7 @@ async def read_schedules(
         shared_schedules = service.get_shared_schedules_by_date_range(
             start_date=start_date,
             end_date=end_date,
+            title=title,
         )
         for schedule in shared_schedules:
             schedule_read = service.to_read_dto(schedule, is_shared=True)

@@ -60,3 +60,15 @@ class ScheduleAlreadyLinkedToTodoError(DomainException):
     """이미 Todo와 연결된 Schedule"""
     status_code = 400
     detail = "This schedule is already linked to a Todo."
+
+
+class InvalidScheduleTitlePatternError(DomainException):
+    """일정 목록의 title 정규식을 DB가 해석하지 못함"""
+    status_code = 422
+    detail = "Invalid title pattern: it must be a PostgreSQL regular expression"
+
+
+class ScheduleTitlePatternTimeoutError(DomainException):
+    """일정 목록의 title 정규식 검사가 제한 시간을 넘음"""
+    status_code = 422
+    detail = "The title pattern took too long to match. Use a simpler pattern"
