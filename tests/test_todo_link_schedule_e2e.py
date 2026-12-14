@@ -468,3 +468,109 @@ def test_deleting_linked_todo_requires_policy(e2e_client):
 
     assert response.status_code == 200
     assert _get_schedule(e2e_client, schedule["id"])["source_todo_id"] is None
+
+
+# ============================================================
+# 경계
+# ============================================================
+
+@pytest.mark.e2e
+def test_create_with_null_schedule_id_makes_plain_todo(e2e_client):
+    todo = _todo(e2e_client, schedule_id=None)
+
+    assert todo["status"] == "UNSCHEDULED"
+    assert todo["schedules"] == []
+
+
+@pytest.mark.e2e
+def test_create_with_schedule_id_and_null_deadline_links(e2e_client):
+    schedule = _schedule(e2e_client)
+
+    todo = _todo(e2e_client, schedule_id=schedule["id"], deadline=None)
+
+    assert todo["deadline"] == schedule["start_time"]
+    assert [s["id"] for s in todo["schedules"]] == [schedule["id"]]
+
+
+@pytest.mark.e2e
+def test_malformed_schedule_id_is_rejected(e2e_client):
+    todo = _todo(e2e_client)
+
+    assert e2e_client.post("/v1/todos", json={"title": "치과 가기", "schedule_id": "1"}).status_code == 422
+    assert e2e_client.patch(f"/v1/todos/{todo['id']}", json={"schedule_id": "1"}).status_code == 422
+    assert len(e2e_client.get("/v1/todos").json()) == 1
+
+
+@pytest.mark.e2e
+def test_create_with_recurring_schedule_leaves_no_todo(e2e_client):
+    schedule = _schedule(e2e_client, recurrence_rule="FREQ=WEEKLY;BYDAY=TU")
+
+    response = e2e_client.post("/v1/todos", json={"title": "치과 가기", "schedule_id": schedule["id"]})
+
+    assert response.status_code == 422
+    assert e2e_client.get("/v1/todos").json() == []
+
+
+@pytest.mark.e2e
+def test_relinking_same_schedule_with_policy_keeps_it(e2e_client):
+    """같은 일정을 다시 보내며 정책을 붙여도 그 일정은 지워지지 않는다"""
+    schedule = _schedule(e2e_client)
+    todo = _todo(e2e_client, schedule_id=schedule["id"])
+
+    response = e2e_client.patch(
+        f"/v1/todos/{todo['id']}", json={"schedule_id": schedule["id"], "linked_schedule_policy": "delete"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert [s["id"] for s in response.json()["schedules"]] == [schedule["id"]]
+    assert _get_schedule(e2e_client, schedule["id"])["source_todo_id"] == todo["id"]
+
+
+@pytest.mark.e2e
+def test_replacing_link_with_title_changes_only_new_schedule(e2e_client):
+    """일정을 바꿔 연결하며 보낸 제목과 태그는 새 일정에만 반영된다"""
+    todo = _todo(e2e_client, deadline=OTHER_START)
+    old_id = todo["schedules"][0]["id"]
+    schedule = _schedule(e2e_client)
+    tag_id = _tag(e2e_client)
+
+    response = e2e_client.patch(
+        f"/v1/todos/{todo['id']}",
+        json={
+            "schedule_id": schedule["id"],
+            "linked_schedule_policy": "unlink",
+            "title": "치과 정기 검진",
+            "tag_ids": [tag_id],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    old = _get_schedule(e2e_client, old_id)
+    assert old["title"] == todo["title"] and old["tags"] == []
+    new = _get_schedule(e2e_client, schedule["id"])
+    assert new["title"] == "치과 정기 검진"
+    assert [t["id"] for t in new["tags"]] == [tag_id]
+
+
+@pytest.mark.e2e
+def test_unlinked_schedule_can_be_linked_to_another_todo(e2e_client):
+    schedule = _schedule(e2e_client)
+    first = _todo(e2e_client, schedule_id=schedule["id"])
+    e2e_client.patch(f"/v1/todos/{first['id']}", json={"deadline": None, "linked_schedule_policy": "unlink"})
+
+    second = _todo(e2e_client, title="다른 할 일", schedule_id=schedule["id"])
+
+    assert [s["id"] for s in second["schedules"]] == [schedule["id"]]
+    assert _get_todo(e2e_client, first["id"])["schedules"] == []
+    assert len(_all_schedules(e2e_client)) == 1
+
+
+@pytest.mark.e2e
+def test_schedule_linked_by_schedule_id_cannot_create_another_todo(e2e_client):
+    schedule = _schedule(e2e_client)
+    _todo(e2e_client, schedule_id=schedule["id"])
+
+    response = e2e_client.post(f"/v1/schedules/{schedule['id']}/todo")
+
+    assert response.status_code == 400
+    assert len(e2e_client.get("/v1/todos").json()) == 1
