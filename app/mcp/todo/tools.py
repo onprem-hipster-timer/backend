@@ -60,6 +60,17 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         route=todos.read_todo_groups,
     ),
     McpTool(
+        name="create_todo_group",
+        title="Create a todo group",
+        description=(
+            "Create a todo group for the user. Check list_todo_groups first so you do not create a group that "
+            "already exists. Put the new group's id in todo_group_id of create_todo or update_todo."
+        ),
+        arguments={"group": "The new group. color is a hex code such as #FF5733."},
+        route=todos.create_todo_group,
+        body="group",
+    ),
+    McpTool(
         name="get_todo",
         title="Get a todo",
         description="Get one todo with its deadline schedules. " + _SCHEDULES_NOTE,

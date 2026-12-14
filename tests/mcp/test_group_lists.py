@@ -4,6 +4,7 @@
 - 태그 그룹은 그 그룹의 태그를 담는다. 다른 사람의 그룹은 나오지 않는다
 - 받은 태그 id·할 일 그룹 id로 할 일 목록을 거를 수 있다
 - 할 일 그룹 목록 도구는 기본 그룹을 만들지 않는다. REST 목록과 할 일 만들기는 지금처럼 기본 그룹을 만든다
+- 할 일 그룹 만들기 도구로 만든 그룹은 REST 목록에 나오고, 그 id로 할 일을 만들고 옮길 수 있다
 """
 import pytest
 from sqlmodel import Session, select
@@ -124,3 +125,28 @@ def test_그룹이_없는_사용자가_목록을_받은_뒤_그룹_없이_할_�
     assert group["is_default"] is True
     assert todo["todo_group_id"] == group["id"]
     assert [str(row.id) for row in _todo_groups(db)] == [group["id"]]
+
+
+# ============ 할 일 그룹 만들기 ============
+
+def test_만든_할_일_그룹은_REST_목록에_나온다(mcp, rest):
+    group = mcp.ok("create_todo_group", {"group": {"name": "업무", "color": "#FF5733", "description": "회사 일"}})
+
+    assert group["name"] == "업무"
+    assert [item for item in compact(rest.get("/v1/todos/groups")) if item["id"] == group["id"]] == [group]
+
+
+def test_만든_할_일_그룹의_id로_할_일을_만들고_옮긴다(mcp):
+    group = mcp.ok("create_todo_group", {"group": {"name": "업무", "color": "#FF5733"}})
+    created = mcp.ok("create_todo", {"todo": {"title": "보고서", "todo_group_id": group["id"]}})
+    moved = mcp.ok("create_todo", {"todo": {"title": "장보기"}})
+    moved = mcp.ok("update_todo", {"todo_id": moved["id"], "changes": {"todo_group_id": group["id"]}})
+
+    assert created["todo_group_id"] == moved["todo_group_id"] == group["id"]
+    assert sorted(t["title"] for t in mcp.ok("list_todos", {"todo_group_ids": [group["id"]]})["items"]) == ["보고서", "장보기"]
+
+
+@pytest.mark.parametrize("group", [{"name": "업무", "color": "빨강"}, {"color": "#FF5733"}, {"name": "업무"}])
+def test_색이_hex가_아니거나_이름이나_색이_없으면_422이고_그룹이_생기지_않는다(mcp, db, group):
+    assert mcp.error("create_todo_group", {"group": group})["status_code"] == 422
+    assert _todo_groups(db) == []

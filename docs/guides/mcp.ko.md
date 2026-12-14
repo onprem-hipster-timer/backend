@@ -132,6 +132,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_met
 | `update_todo` | 할 일 바꾸기. 완료는 `status`를 `DONE`으로 바꾼다 | 읽기·쓰기 | `PATCH /v1/todos/{id}` |
 | `delete_todo` | 할 일 지우기 | 읽기·쓰기 | `DELETE /v1/todos/{id}` |
 | `list_todo_groups` | 있는 할 일 그룹 목록. 기본 그룹이 먼저다. 기본 그룹을 만들지 않는다 | 읽기 | `GET /v1/todos/groups` |
+| `create_todo_group` | 할 일 그룹 만들기 | 읽기·쓰기 | `POST /v1/todos/groups` |
 | `list_meetings` | 내가 만든 미팅 목록 | 읽기 | `GET /v1/meetings` |
 | `get_meeting` | 볼 수 있는 미팅 하나 | 읽기 | `GET /v1/meetings/{id}` |
 | `create_meeting` | 미팅 만들기 | 읽기·쓰기 | `POST /v1/meetings` |
@@ -153,7 +154,7 @@ PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ### 도구의 인자
 
-REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `meeting`, `participant`, `time_slots`, `changes` 인자입니다. 굵은 인자는 필수입니다.
+REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 `schedule`, `todo`, `group`, `meeting`, `participant`, `time_slots`, `changes` 인자입니다. 굵은 인자는 필수입니다.
 
 | 도구 | 인자 |
 |------|------|
@@ -168,6 +169,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 | `update_todo` | **`todo_id`**, **`changes`**, `timezone` |
 | `delete_todo` | **`todo_id`**, `linked_schedule_policy`, `linked_timer_policy` |
 | `list_todo_groups` | `limit`, `offset`, `full` |
+| `create_todo_group` | **`group`** |
 | `list_meetings` | `timezone`, `limit`, `offset`, `full` |
 | `get_meeting` | **`meeting_id`**, `timezone`, `full` |
 | `create_meeting` | **`meeting`**, `timezone` |
@@ -181,7 +183,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 | `get_visibility` | **`resource_type`**, **`resource_id`**, `full` |
 | `set_visibility` | **`resource_type`**, **`resource_id`**, **`changes`** |
 
-`schedule`, `todo`, `meeting`, `participant`, `time_slots`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
+`schedule`, `todo`, `group`, `meeting`, `participant`, `time_slots`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
 
 인자마다의 형식과 설명은 도구 목록(`tools/list`)의 `inputSchema`에 있습니다.
 

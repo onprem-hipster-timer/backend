@@ -759,6 +759,54 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a todo group"
+    },
+    "description": "Create a todo group for the user. Check list_todo_groups first so you do not create a group that already exists. Put the new group's id in todo_group_id of create_todo or update_todo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "type": "object",
+          "required": [
+            "name",
+            "color"
+          ],
+          "additionalProperties": false,
+          "description": "The new group. color is a hex code such as #FF5733."
+        }
+      },
+      "required": [
+        "group"
+      ],
+      "additionalProperties": false
+    },
+    "name": "create_todo_group",
+    "title": "Create a todo group"
+  },
+  {
+    "annotations": {
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get a todo"
