@@ -1,6 +1,7 @@
 """MCP 도구의 권한 (scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류)
 
 - 읽기 scope만 있는 토큰은 목록·조회만 되고, 쓰기 도구는 도구를 실행하기 전에 403과 scope 요구로 거절되며 아무것도 바뀌지 않는다
+- set_visibility는 쓰기 scope 대신 공개 범위 scope를 요구한다. 공개 범위 scope로는 다른 쓰기 도구를 부르지 못한다
 - 앱 토큰·검증하지 못한 토큰은 401 invalid_token, 게스트의 MCP 토큰은 403, 서명 키를 받지 못하면 503
 - 파기한 계정, 탈퇴를 신청한 계정, 약관에 동의하지 않은 계정(CONSENT_ENFORCED)은 REST와 같은 오류에 hint가 붙는다
 - 다른 사람의 일정·할 일은 없는 것과 같은 오류다. 공유받은 것은 볼 수만 있다
@@ -22,7 +23,8 @@ from app.mcp.server import _tools
 from app.models.todo import Todo
 from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import (
-    INVALID_CHALLENGE, READ, READ_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token, reset_tool_definitions,
+    INVALID_CHALLENGE, LEGACY, MODERN, READ, READ_CHALLENGE, VISIBILITY, VISIBILITY_CHALLENGE, WRITE, WRITE_CHALLENGE,
+    Mcp, mcp_token, reset_tool_definitions,
 )
 
 START = "2024-01-01T10:00:00Z"
@@ -60,12 +62,21 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "update_meeting": {"meeting_id": ids["meeting"], "changes": {"title": "바뀐 회식"}},
         "delete_meeting": {"meeting_id": ids["meeting"]},
         "list_tag_groups": {},
+        "set_visibility": {"resource_type": "meeting", "resource_id": ids["meeting"], "visibility": {"level": "public"}},
     }
 
 
 # 도구가 붙은 REST 경로의 메서드는 앱에서 읽는다 (GET이면 읽기 도구)
 READ_TOOLS = sorted(name for name, entry in _tools(app).items() if not entry.writes)
 WRITE_TOOLS = sorted(name for name, entry in _tools(app).items() if entry.writes)
+# 쓰기 scope 대신 공개 범위 scope를 요구하는 도구
+VISIBILITY_TOOLS = ["set_visibility"]
+OTHER_WRITE_TOOLS = [name for name in WRITE_TOOLS if name not in VISIBILITY_TOOLS]
+
+
+def _challenge(name: str) -> str:
+    """name의 도구를 부를 scope가 모자랄 때의 WWW-Authenticate"""
+    return VISIBILITY_CHALLENGE if name in VISIBILITY_TOOLS else WRITE_CHALLENGE
 
 
 def _snapshot(mcp) -> tuple:
@@ -93,17 +104,17 @@ def test_읽기_scope만_있는_토큰의_쓰기_도구는_실행_전에_403이�
     opened = len(db_sessions.opened)
     r = reader.call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == WRITE_CHALLENGE
+    assert r.headers["WWW-Authenticate"] == _challenge(name)
     assert len(db_sessions.opened) == opened
     assert _snapshot(mcp) == before
 
 
 @pytest.mark.parametrize("name", WRITE_TOOLS)
-@pytest.mark.parametrize("scopes", [(), (WRITE,)], ids=["scope_없음", "쓰기만"])
-def test_읽기_scope가_없는_토큰의_쓰기_도구는_읽기와_쓰기_scope를_한_번에_요구한다(client, tokens, items, name, scopes):
+@pytest.mark.parametrize("scopes", [(), (WRITE,), (VISIBILITY,)], ids=["scope_없음", "쓰기만", "공개_범위만"])
+def test_읽기_scope가_없는_토큰의_쓰기_도구는_읽기_scope와_도구의_scope를_한_번에_요구한다(client, tokens, items, name, scopes):
     r = Mcp(client, mcp_token(tokens, *scopes)).call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == WRITE_CHALLENGE
+    assert r.headers["WWW-Authenticate"] == _challenge(name)
 
 
 @pytest.mark.parametrize("name", READ_TOOLS)
@@ -114,8 +125,50 @@ def test_scope가_없는_토큰의_읽기_도구는_읽기_scope만_요구한다
 
 
 @pytest.mark.parametrize("name", WRITE_TOOLS)
-def test_읽기와_쓰기_scope가_있으면_쓰기_도구가_된다(mcp, items, name):
+def test_읽기_쓰기_공개_범위_scope가_모두_있으면_쓰기_도구가_된다(mcp, items, name):
     mcp.ok(name, sample_arguments(items)[name])
+
+
+def _meeting_level(mcp, items) -> str | None:
+    """미팅의 공개 범위 수준. 정하지 않았으면 None"""
+    return mcp.ok("get_meeting", {"meeting_id": items["meeting"]}).get("visibility_level")
+
+
+@pytest.mark.parametrize("version", [MODERN, LEGACY])
+def test_공개_범위_scope가_없는_토큰으로_공개_범위를_바꾸면_실행_전에_403이고_바뀌지_않는다(
+        client, tokens, mcp, items, db_sessions, version,
+):
+    before = _meeting_level(mcp, items)
+    opened = len(db_sessions.opened)
+    r = Mcp(client, mcp_token(tokens, READ, WRITE), version).call(
+        "set_visibility", sample_arguments(items)["set_visibility"],
+    )
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == VISIBILITY_CHALLENGE
+    assert len(db_sessions.opened) == opened
+    assert _meeting_level(mcp, items) == before
+
+
+@pytest.mark.parametrize("version", [MODERN, LEGACY])
+def test_쓰기_scope_없이_공개_범위_scope가_있으면_공개_범위를_바꾸고_남는다(client, tokens, mcp, items, version):
+    sharer = Mcp(client, mcp_token(tokens, READ, VISIBILITY), version)
+    assert sharer.ok("set_visibility", sample_arguments(items)["set_visibility"])["level"] == "public"
+    assert _meeting_level(mcp, items) == "public"
+
+
+@pytest.mark.parametrize("name", OTHER_WRITE_TOOLS)
+def test_쓰기_scope_없이_공개_범위_scope만_있으면_다른_쓰기_도구는_403이고_바뀌지_않는다(client, tokens, mcp, items, name):
+    before = _snapshot(mcp)
+    r = Mcp(client, mcp_token(tokens, READ, VISIBILITY)).call(name, sample_arguments(items)[name])
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == WRITE_CHALLENGE
+    assert _snapshot(mcp) == before
+
+
+@pytest.mark.parametrize("scopes", [(READ,), (READ, WRITE), (READ, VISIBILITY)], ids=["읽기만", "읽기_쓰기", "읽기_공개_범위"])
+def test_도구_목록에는_토큰의_scope와_상관없이_모든_도구가_있다(client, tokens, scopes):
+    tools = Mcp(client, mcp_token(tokens, *scopes)).post("tools/list").json()["result"]["tools"]
+    assert sorted(tool["name"] for tool in tools) == sorted(TOOLS)
 
 
 def test_scope_문자열_클레임도_읽는다(client, tokens):
@@ -491,6 +544,28 @@ def test_쓰기_도구를_가리지_못해도_쓰기_세션이_쓰기_scope를_�
     # reader는 2026-07-28 요청이라 /mcp는 헤더로 쓰기 도구 호출을 가린다
     monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
     refused = reader.error("delete_todo", {"todo_id": items["todo"]})
+    assert refused == {"status_code": 403, "detail": "Insufficient scope"}
+    with Session(db) as session:
+        assert session.get(Todo, uuid.UUID(items["todo"])) is not None
+
+
+def test_공개_범위_도구를_가리지_못해도_쓰기_세션이_공개_범위_scope를_확인한다(client, tokens, mcp, items, monkeypatch):
+    import app.mcp.server as server
+
+    monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
+    before = _meeting_level(mcp, items)
+    writer = Mcp(client, mcp_token(tokens, READ, WRITE))
+    refused = writer.error("set_visibility", sample_arguments(items)["set_visibility"])
+    assert refused == {"status_code": 403, "detail": "Insufficient scope"}
+    assert _meeting_level(mcp, items) == before
+
+
+def test_쓰기_도구를_가리지_못해도_공개_범위_scope로는_쓰기_세션이_열리지_않는다(client, tokens, items, db, monkeypatch):
+    import app.mcp.server as server
+
+    monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
+    sharer = Mcp(client, mcp_token(tokens, READ, VISIBILITY))
+    refused = sharer.error("delete_todo", {"todo_id": items["todo"]})
     assert refused == {"status_code": 403, "detail": "Insufficient scope"}
     with Session(db) as session:
         assert session.get(Todo, uuid.UUID(items["todo"])) is not None

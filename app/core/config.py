@@ -104,9 +104,11 @@ class Settings(BaseSettings):
     # MCP 서버의 공개 주소(resource, RFC 8707·RFC 9728). 쿼리·fragment·끝 슬래시 없이 쓴다. aud에 이 값이 있는 토큰은 MCP 경로(app/core/auth/mcp.py)에서만 받고 그 밖의 경로에서는 401이다.
     # 비어 있으면 MCP 경로는 404이고 그 밖의 동작은 바뀌지 않는다. OIDC_AUDIENCE·KRATOS_HOOK_JWT_AUDIENCE와 달라야 한다
     MCP_RESOURCE: str = ""
-    # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다
+    # MCP 토큰의 scope 이름. MCP 경로는 읽기 scope가 있어야 하고, 쓰기 세션은 쓰기 scope까지 있어야 한다.
+    # 공개 범위 도구(set_visibility)는 쓰기 scope 대신 공개 범위 scope를 요구한다
     MCP_READ_SCOPE: str = "mcp:read"
     MCP_WRITE_SCOPE: str = "mcp:write"
+    MCP_VISIBILITY_SCOPE: str = "mcp:visibility"
     # 사용자가 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 hint에 넣는다(app/mcp/common/hint.py).
     # 비우면 넣지 않는다. http(s)만 받는다
     MCP_APP_URL: str = ""
@@ -286,11 +288,12 @@ class Settings(BaseSettings):
         http(s) 절대 주소(쿼리·fragment·끝 슬래시·공백·큰따옴표·역슬래시 없음)가 아니면 기동 실패
         (aud로 MCP 토큰과 다른 토큰을 가르고, scope 이름과 MCP resource로 만든 메타데이터 주소는 WWW-Authenticate 헤더에 그대로 들어간다)
         """
-        for name in ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE"):
+        names = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
+        for name in names:
             if not _SCOPE_TOKEN.fullmatch(getattr(self, name)):
                 raise ValueError(f"{name}은 공백·큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
-        if self.MCP_READ_SCOPE == self.MCP_WRITE_SCOPE:
-            raise ValueError("MCP_READ_SCOPE와 MCP_WRITE_SCOPE는 달라야 합니다")
+        if len({getattr(self, name) for name in names}) < len(names):
+            raise ValueError("MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_VISIBILITY_SCOPE는 서로 달라야 합니다")
         if not self.MCP_RESOURCE:
             return self
         parts = urlsplit(self.MCP_RESOURCE)

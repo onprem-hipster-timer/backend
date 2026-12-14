@@ -14,7 +14,8 @@ SDK 앱은 stateless·JSON 응답이라 요청 사이에 남기는 상태가 없
 - Origin 헤더가 있고 CORS_ALLOWED_ORIGINS에 없으면 403. 앞단을 거친 요청의 Host는 설정에서 알 수 없어 SDK의 Host·Origin 확인은 끈다
 - 토큰 (authenticate_mcp, app/core/auth/mcp.py). 없으면 401, 검증하지 못하면 401 invalid_token, 게스트는 403.
   OIDC_ENABLED=false면 mock 사용자
-- scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기·쓰기 scope를 함께 요구한다.
+- scope (require_mcp_scopes). 읽기 scope가 없으면 403, 쓰기 도구를 부르는 tools/call은 읽기 scope와 그 도구의 scope
+  (BoundTool.scope. 공개 범위 도구는 공개 범위 scope, 그 밖의 쓰기 도구는 쓰기 scope)를 함께 요구한다.
   쓰기 도구 호출인지는 2026-07-28 요청은 Mcp-Method·Mcp-Name 헤더로(SDK가 본문과 다르면 400으로 거절한다),
   그 전 판 요청은 본문으로 가린다
 도구는 여기서 정한 사용자로 실행한다.
@@ -44,7 +45,7 @@ from app.core.auth.mcp import (
     MCP_PATH,
     PROTECTED_RESOURCE_WELL_KNOWN,
     authenticate_mcp,
-    lacks_mcp_write_scopes,
+    lacks_mcp_scopes,
     require_mcp_scopes,
 )
 from app.core.auth.model import CurrentUser
@@ -60,7 +61,8 @@ INSTRUCTIONS = (
     "Results leave out fields without a value, created_at and updated_at, and owner_id and is_shared on the user's "
     "own items; pass full: true to a read tool only when the user needs one of those, for example to tell when an "
     "item was created or last changed. "
-    "An error about the user's account comes with a hint; pass it on to the user."
+    "An error about the user's account comes with a hint; pass it on to the user. "
+    "Changing an item's visibility requires the user's explicit permission."
 )
 
 
@@ -182,19 +184,19 @@ def _origin_allowed(origin: str) -> bool:
 async def _authorize(scope: Scope, receive: Receive) -> tuple[CurrentUser, Receive]:
     """요청의 사용자와, 본문을 읽었으면 그 본문을 다시 내주는 receive. 인증·scope가 모자라면 HTTPException
 
-    읽기·쓰기 scope가 함께 있으면 쓰기 도구 호출인지 보지 않는다. 2026-07-28 요청은 헤더로, 그 전 판 요청은 본문으로 가린다.
+    읽기·쓰기·공개 범위 scope가 함께 있으면 쓰기 도구 호출인지 보지 않는다. 2026-07-28 요청은 헤더로, 그 전 판 요청은 본문으로 가린다.
     상한을 넘는 본문은 쓰기 도구 호출로 가리지 않는다 (SDK가 413으로 답한다)
     """
     user = await authenticate_mcp(HTTPConnection(scope))
     name = None
-    if lacks_mcp_write_scopes(user) and _modern(scope):
+    if lacks_mcp_scopes(user) and _modern(scope):
         name = called_tool_by_headers(scope)
-    elif lacks_mcp_write_scopes(user):
+    elif lacks_mcp_scopes(user):
         body, receive = await _read_body(receive)
         name = called_tool(body) if body is not None else None
     # 모르는 도구는 SDK가 Invalid params로 답한다
     entry = _tools(scope["app"]).get(name) if name is not None else None
-    require_mcp_scopes(user, entry is not None and entry.writes)
+    require_mcp_scopes(user, entry.scope if entry is not None else None)
     return user, receive
 
 
@@ -261,7 +263,7 @@ def protected_resource_metadata() -> dict:
     return {
         "resource": settings.MCP_RESOURCE,
         "authorization_servers": [settings.OIDC_ISSUER_URL],
-        "scopes_supported": [settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE],
+        "scopes_supported": [settings.MCP_READ_SCOPE, settings.MCP_WRITE_SCOPE, settings.MCP_VISIBILITY_SCOPE],
         "bearer_methods_supported": ["header"],
     }
 
