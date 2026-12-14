@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 from fastapi import Depends
 from sqlalchemy import event
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlmodel import SQLModel, create_engine, Session
 from starlette.requests import HTTPConnection
@@ -18,6 +19,11 @@ from starlette.requests import HTTPConnection
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def sqlstate(error: DBAPIError) -> str | None:
+    """PostgreSQL 드라이버가 제공하는 SQLSTATE를 읽는다."""
+    return getattr(error.orig, "sqlstate", None) or getattr(error.orig, "pgcode", None)
 
 
 def _is_sqlite() -> bool:

@@ -39,7 +39,7 @@ from starlette.concurrency import run_in_threadpool
 import app.core.config as app_config
 from app.core import kratos_admin
 from app.crud import guest as crud
-from app.db.session import _session_manager
+from app.db.session import _session_manager, sqlstate
 from app.domain.consent import service as consent_service
 from app.domain.consent.schema.dto import ConsentCreate
 from app.domain.guest.events import GuestDiscarded, GuestRenamed
@@ -223,10 +223,6 @@ IMPORT_LOCK_TIMEOUT = "5s"
 _LOCK_NOT_AVAILABLE = "55P03"  # NOWAIT 잠금 실패와 lock_timeout의 SQLSTATE
 
 
-def _sqlstate(error: OperationalError) -> str | None:
-    return getattr(error.orig, "sqlstate", None) or getattr(error.orig, "pgcode", None)
-
-
 def _import_rows(
         identity_id: str,
         resource_type: ResourceType,
@@ -271,7 +267,7 @@ async def import_guest(
     except IntegrityError:
         raise GuestImportConflictError() from None
     except OperationalError as e:
-        if _sqlstate(e) != _LOCK_NOT_AVAILABLE:
+        if sqlstate(e) != _LOCK_NOT_AVAILABLE:
             raise
         raise GuestImportConflictError() from None
     await _delete_identity(identity_id)
