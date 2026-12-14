@@ -13,7 +13,9 @@ import pytest
 
 from app.domain.meeting.service import ALLOW_GUESTS_REQUIRES_PUBLIC
 from app.mcp.common.result import compact
-from tests.mcp.conftest import END, MEETING, MISSING, RANGE, READ, START, WRITE, Mcp, mcp_token, openapi_with
+from tests.mcp.conftest import (
+    END, MEETING, MISSING, RANGE, READ, START, VISIBILITY, WRITE, Mcp, mcp_token, openapi_with,
+)
 
 
 def _set(client: Mcp, resource_type: str, resource_id: str, level: str, **fields) -> dict:
@@ -196,12 +198,13 @@ def test_공유받은_것의_공개_범위는_바꾸지_못하고_없는_것과_
     assert _stored(rest, "todo", items["todo"]) == before
 
 
-def test_게스트의_MCP_토큰으로는_바꾸지_못한다(client, tokens, items, rest):
+def test_공개_범위_scope가_있어도_게스트의_MCP_토큰으로는_바꾸지_못한다(client, tokens, items, rest):
     before = _stored(rest, "meeting", items["meeting"])
-    guest = Mcp(client, mcp_token(tokens, READ, WRITE, sub="guest-1", schema_id="guest"))
+    guest = Mcp(client, mcp_token(tokens, READ, WRITE, VISIBILITY, sub="guest-1", schema_id="guest"))
     r = guest.call("set_visibility", {"resource_type": "meeting", "resource_id": items["meeting"],
                                       "visibility": {"level": "public"}})
     assert r.status_code == 403
+    assert r.json() == {"detail": "Guest accounts cannot use this endpoint"}
     assert _stored(rest, "meeting", items["meeting"]) == before
 
 
