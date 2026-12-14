@@ -48,6 +48,7 @@ from app.domain.todo.events import (
     TodoDeadlineRemoved,
     TodoDeadlineSet,
     TodoDeleted,
+    TodoLinkedToSchedule,
     TodoStatusChanged,
     TodoTagsChanged,
 )
@@ -139,6 +140,11 @@ class TodoService:
             todo.parent_id = None
             self.session.flush()
 
+    def _get_linkable_schedule(self, schedule_id: UUID, todo_id: Optional[UUID] = None):
+        """연결할 기존 일정 (규칙과 잠금은 ScheduleService.get_linkable_schedule)"""
+        from app.domain.schedule.service import ScheduleService
+        return ScheduleService(self.session, self.current_user).get_linkable_schedule(schedule_id, todo_id)
+
     def _check_cycle(self, parent_id: UUID, child_id: UUID) -> None:
         """
         순환 참조 검사
@@ -178,6 +184,7 @@ class TodoService:
         - Todo 모델 직접 생성
         - parent_id 지원 (부모 Todo 지정)
         - deadline이 있으면 별도 Schedule 생성 및 source_todo_id 설정
+        - schedule_id가 있으면 그 기존 일정을 연결하고 deadline은 그 일정의 시작 시각
         - 태그는 TagService.set_todo_tags() 사용
         - status 기본값: UNSCHEDULED
 
@@ -185,15 +192,23 @@ class TodoService:
         :return: 생성된 Todo
         :raises TodoInvalidParentError: 부모 Todo가 존재하지 않을 때
         :raises TodoParentGroupMismatchError: 부모와 그룹이 일치하지 않을 때
+        :raises ScheduleNotFoundError, ScheduleAlreadyLinkedToTodoError, RecurringScheduleCannotLinkTodoError:
+            schedule_id의 일정을 연결할 수 없을 때 (ScheduleService.get_linkable_schedule)
         """
         # 그룹을 정하고(안 주면 기본 그룹, 주면 내 그룹인지 확인) parent_id 검증 (존재/그룹 일치)
         from app.domain.todo_group.service import TodoGroupService
         todo_group_id = TodoGroupService(self.session, self.current_user).resolve_group_id(data.todo_group_id)
         self._validate_parent_id(data.parent_id, todo_group_id)
 
+        linked_schedule = None
+        deadline = data.deadline
+        if data.schedule_id is not None:
+            linked_schedule = self._get_linkable_schedule(data.schedule_id)
+            deadline = linked_schedule.start_time
+
         # UNSCHEDULED/SCHEDULED는 연동 유무 플래그 — 명시 값이 실제 연동 상태와
         # 불일치하면 거부, 미지정 시 자동 계산. DONE/CANCELLED는 사용자 상태
-        derived_flag = TodoStatus.SCHEDULED if data.deadline else TodoStatus.UNSCHEDULED
+        derived_flag = TodoStatus.SCHEDULED if deadline else TodoStatus.UNSCHEDULED
         if "status" in data.model_fields_set and data.status is not None:
             status = data.status
             if status in (TodoStatus.UNSCHEDULED, TodoStatus.SCHEDULED) and status != derived_flag:
@@ -206,7 +221,7 @@ class TodoService:
             owner_id=self.owner_id,
             title=data.title,
             description=data.description,
-            deadline=data.deadline,
+            deadline=deadline,
             todo_group_id=todo_group_id,
             parent_id=data.parent_id,
             status=status,
@@ -225,6 +240,13 @@ class TodoService:
                 owner_id=self.owner_id,
                 origin=EventOrigin.TODO,
                 todo_id=todo.id,
+            ))
+        if linked_schedule is not None:
+            collect_event(self.session, TodoLinkedToSchedule(
+                owner_id=self.owner_id,
+                origin=EventOrigin.TODO,
+                todo_id=todo.id,
+                schedule_id=linked_schedule.id,
             ))
 
         # 응답 조립 전에 dispatch해야 자동 생성 리소스가 응답에 보인다
@@ -492,6 +514,8 @@ class TodoService:
         비즈니스 로직:
         - Todo 모델 직접 업데이트
         - deadline 변경 시 Schedule 생성/업데이트/삭제 처리
+        - schedule_id가 있으면 그 기존 일정을 연결하고 deadline은 그 일정의 시작 시각.
+          이미 다른 일정이 연결돼 있으면 linked_schedule_policy로 그 일정을 처리한다
         - status 업데이트 지원. status가 바뀌면(연동 플래그 자동 전이 포함) 연결된 실행 중·일시정지
           타이머에 반영 (TodoStatusChanged → app/domain/timer/event_handlers.py)
         - parent_id 업데이트 지원 (트리 구조 변경)
@@ -506,6 +530,9 @@ class TodoService:
         :raises TodoInvalidParentError: 부모 Todo가 존재하지 않을 때
         :raises TodoParentGroupMismatchError: 부모와 그룹이 일치하지 않을 때
         :raises TodoGroupNotFoundError: 옮길 할 일 그룹이 없거나 남의 것일 때
+        :raises ScheduleNotFoundError, ScheduleAlreadyLinkedToTodoError, RecurringScheduleCannotLinkTodoError:
+            schedule_id의 일정을 연결할 수 없을 때 (ScheduleService.get_linkable_schedule)
+        :raises LinkedSchedulePolicyRequiredError: 다른 일정이 연결돼 있는데 정책이 없을 때
         """
         # 투영 Schedule보다 Todo 행을 먼저 잠근다 (ScheduleService._get_schedule_for_write와 같은 순서)
         todo = crud.get_todo(self.session, todo_id, self.owner_id, for_update=True)
@@ -529,6 +556,18 @@ class TodoService:
 
         old_status = todo.status
 
+        # 기존 일정 연결: 일정은 Todo 행 다음에 잠근다. 이미 연결된 다른 일정이 있으면 정책 필수
+        linked_schedule = None
+        if 'schedule_id' in update_dict:
+            linked_schedule = self._get_linkable_schedule(update_dict['schedule_id'], todo_id)
+            previous = [
+                s for s in schedule_crud.get_schedules_by_source_todo_id(self.session, todo_id, self.owner_id)
+                if s.id != linked_schedule.id
+            ]
+            policy_value = update_dict.get('linked_schedule_policy')
+            if previous and policy_value is None:
+                raise LinkedSchedulePolicyRequiredError()
+
         # deadline 변경 처리
         deadline_updated = 'deadline' in update_dict
         old_deadline = todo.deadline
@@ -538,7 +577,9 @@ class TodoService:
         # 연동 상태와 불일치하면 거부 (DONE/CANCELLED는 사용자 상태라 자유)
         explicit_status = update_dict.get('status')
         if explicit_status in (TodoStatus.UNSCHEDULED, TodoStatus.SCHEDULED):
-            if deadline_updated:
+            if linked_schedule is not None:
+                will_be_linked = True
+            elif deadline_updated:
                 will_be_linked = new_deadline is not None
             else:
                 will_be_linked = bool(schedule_crud.get_schedules_by_source_todo_id(
@@ -572,6 +613,17 @@ class TodoService:
                     todo_id=todo_id,
                 ))
 
+        # 제목·태그 변경 이벤트보다 먼저 수집해 같은 요청의 변경이 새로 연결한 일정에 반영된다
+        if linked_schedule is not None and linked_schedule.source_todo_id != todo_id:
+            policy_value = update_dict.get('linked_schedule_policy')
+            collect_event(self.session, TodoLinkedToSchedule(
+                owner_id=self.owner_id,
+                origin=EventOrigin.TODO,
+                todo_id=todo_id,
+                schedule_id=linked_schedule.id,
+                policy=LinkedSchedulePolicy(policy_value) if policy_value is not None else None,
+            ))
+
         if 'title' in update_dict or 'description' in update_dict:
             collect_event(self.session, TodoContentChanged(
                 owner_id=self.owner_id,
@@ -596,7 +648,13 @@ class TodoService:
         if moving_group:
             self._move_subtree(todo, new_group_id, keep_parent='parent_id' in update_dict)
 
-        # status 자동 불변조건 (명시 status 없을 때만): 투영 생성→SCHEDULED, 제거→UNSCHEDULED
+        if linked_schedule is not None:
+            todo.deadline = linked_schedule.start_time
+
+        # status 자동 불변조건 (명시 status 없을 때만): 투영 생성·연결→SCHEDULED, 제거→UNSCHEDULED
+        if linked_schedule is not None and 'status' not in update_dict:
+            if todo.status not in (TodoStatus.DONE, TodoStatus.CANCELLED):
+                todo.status = TodoStatus.SCHEDULED
         if deadline_updated and 'status' not in update_dict:
             if new_deadline and todo.status not in (TodoStatus.DONE, TodoStatus.CANCELLED):
                 todo.status = TodoStatus.SCHEDULED

@@ -213,6 +213,48 @@ class TestLinkedSchedulePolicyValidation:
                 linked_schedule_policy=LinkedSchedulePolicy.DELETE,
             )
 
+    def test_policy_with_schedule_id_is_valid(self):
+        """다른 일정을 연결할 때도 기존 연결의 정책을 함께 보낼 수 있다"""
+        schedule_id = uuid4()
+        data = TodoUpdate(schedule_id=schedule_id, linked_schedule_policy=LinkedSchedulePolicy.UNLINK)
+        assert data.schedule_id == schedule_id
+        assert data.linked_schedule_policy == LinkedSchedulePolicy.UNLINK
+
+
+# ============================================================
+# schedule_id 검증 (deadline은 연결한 일정에서 온다)
+# ============================================================
+
+class TestScheduleIdValidation:
+    def test_create_with_schedule_id_and_deadline_rejected(self):
+        with pytest.raises(ValidationError, match="schedule_id"):
+            TodoCreate(title="할일", schedule_id=uuid4(), deadline=DEADLINE)
+
+    def test_create_with_schedule_id_and_null_deadline_is_valid(self):
+        data = TodoCreate(title="할일", schedule_id=uuid4(), deadline=None)
+        assert data.deadline is None
+
+    def test_update_with_schedule_id_and_deadline_rejected(self):
+        with pytest.raises(ValidationError, match="schedule_id"):
+            TodoUpdate(schedule_id=uuid4(), deadline=DEADLINE)
+
+    def test_update_with_schedule_id_and_null_deadline_rejected(self):
+        """연결과 마감 취소는 함께 보낼 수 없다 (정책이 있어도)"""
+        with pytest.raises(ValidationError, match="schedule_id"):
+            TodoUpdate(schedule_id=uuid4(), deadline=None)
+
+        with pytest.raises(ValidationError, match="schedule_id"):
+            TodoUpdate.model_validate({
+                "schedule_id": str(uuid4()),
+                "deadline": None,
+                "linked_schedule_policy": "unlink",
+            })
+
+    def test_update_with_null_schedule_id_rejected(self):
+        """연결 해제는 deadline: null로만 한다"""
+        with pytest.raises(ValidationError):
+            TodoUpdate.model_validate({"schedule_id": None})
+
 
 # ============================================================
 # 수명주기 정책: delete vs unlink (#61)

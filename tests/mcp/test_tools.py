@@ -171,6 +171,24 @@ def test_마감을_지우는_변경은_정책이_있어야_한다(mcp):
     assert "deadline" not in cleared
 
 
+def test_할_일을_만들거나_바꿀_때_schedule_id로_있는_일정에_연결한다(mcp, rest):
+    first = _schedule(mcp)
+    created = mcp.ok("create_todo", {"todo": {"title": "회의 준비", "schedule_id": first["id"]}})
+    assert created == compact(slim_todo(rest.get(f"/v1/todos/{created['id']}")))
+    assert [schedule["id"] for schedule in created["schedules"]] == [first["id"]]
+    assert created["deadline"] == first["start_time"]
+
+    second = _schedule(mcp, start_time="2024-01-02T10:00:00Z", end_time="2024-01-02T11:00:00Z")
+    refused = mcp.error("update_todo", {"todo_id": created["id"], "changes": {"schedule_id": second["id"]}})
+    assert refused["status_code"] == 422
+    moved = mcp.ok("update_todo", {
+        "todo_id": created["id"], "changes": {"schedule_id": second["id"], "linked_schedule_policy": "unlink"},
+    })
+    assert [schedule["id"] for schedule in moved["schedules"]] == [second["id"]]
+    assert moved["deadline"] == second["start_time"]
+    assert len(mcp.ok("list_schedules", RANGE)["items"]) == 2
+
+
 # ============ 나눠 받기 ============
 
 def test_목록은_limit와_offset으로_나눠_받는다(mcp):
