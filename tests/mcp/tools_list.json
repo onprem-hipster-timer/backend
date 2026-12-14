@@ -1475,6 +1475,45 @@
   },
   {
     "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get visibility"
+    },
+    "description": "Get who can see one of the user's schedules, todos or meetings: the level and the user ids, emails and domains it is shared with. Not found for one of the user's own items means its visibility was never set, so it is private (only the user).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
+        "resource_type": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "todo",
+            "meeting"
+          ],
+          "description": "The kind of item: schedule, todo or meeting."
+        },
+        "resource_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); the visibility applies to the whole series, and one occurrence cannot have its own."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "resource_type",
+        "resource_id"
+      ]
+    },
+    "name": "get_visibility",
+    "title": "Get visibility"
+  },
+  {
+    "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": false,

@@ -49,6 +49,7 @@ def sample_arguments(ids: dict) -> dict[str, dict]:
         "update_meeting": {"meeting_id": ids["meeting"], "changes": {"title": "바뀐 회식"}},
         "delete_meeting": {"meeting_id": ids["meeting"]},
         "list_tag_groups": {},
+        "get_visibility": {"resource_type": "meeting", "resource_id": ids["meeting"]},
         "set_visibility": {"resource_type": "meeting", "resource_id": ids["meeting"], "changes": {"level": "public"}},
     }
 
@@ -73,16 +74,23 @@ def _snapshot(mcp) -> tuple:
 def test_모든_도구의_시험_인자가_있다():
     assert set(sample_arguments({"schedule": "", "todo": "", "meeting": ""})) == set(TOOLS)
     assert READ_TOOLS == [
-        "get_meeting", "get_schedule", "get_todo", "list_meetings", "list_schedules", "list_tag_groups",
-        "list_todo_groups", "list_todos",
+        "get_meeting", "get_schedule", "get_todo", "get_visibility", "list_meetings", "list_schedules",
+        "list_tag_groups", "list_todo_groups", "list_todos",
     ]
+
+
+@pytest.fixture
+def shared_items(items, rest) -> dict:
+    """items의 미팅에 공개 범위(friends)를 정한 것. get_visibility는 공개 범위가 있어야 성공한다"""
+    assert rest.put(f"/v1/visibility/meeting/{items['meeting']}", {"level": "friends"}).status_code == 200
+    return items
 
 
 # ============ scope ============
 
 @pytest.mark.parametrize("name", READ_TOOLS)
-def test_읽기_scope만_있는_토큰으로_목록과_조회가_된다(reader, items, name):
-    reader.ok(name, sample_arguments(items)[name])
+def test_읽기_scope만_있는_토큰으로_목록과_조회가_된다(reader, shared_items, name):
+    reader.ok(name, sample_arguments(shared_items)[name])
 
 
 @pytest.mark.parametrize("name", WRITE_TOOLS)
@@ -466,9 +474,9 @@ def sessions(monkeypatch, db):
 
 
 @pytest.mark.parametrize("name", READ_TOOLS)
-def test_읽기_도구는_쓰기_scope가_있어도_읽기_세션만_열고_DB를_바꾸지_않는다(mcp, items, sessions, name):
+def test_읽기_도구는_쓰기_scope가_있어도_읽기_세션만_열고_DB를_바꾸지_않는다(mcp, shared_items, sessions, name):
     sessions["kinds"].clear()
-    mcp.ok(name, sample_arguments(items)[name])
+    mcp.ok(name, sample_arguments(shared_items)[name])
     assert sessions["kinds"] and all(sessions["kinds"])
     assert sessions["writes"] == []
 

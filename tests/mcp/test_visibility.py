@@ -1,5 +1,7 @@
 """MCP 공개 범위 도구 (app/mcp/visibility/tools.py)
 
+- get_visibility는 GET /v1/visibility/{resource_type}/{resource_id}를 부르는 읽기 도구다. 읽기 scope만 있으면 되고,
+  결과는 REST 응답을 줄인 것이다. 공개 범위를 정한 적 없는 내 항목은 없는 것과 같은 오류다
 - set_visibility는 PATCH /v1/visibility/{resource_type}/{resource_id}를 부른다. 결과는 REST 응답을 도구의 결과 모양으로 줄인 것이다
 - 준 필드만 바뀐다. 이미 공유한 대상은 빼지 않으면 남는다
 - 미팅을 public으로 바꾸면 allow_guests를 켤 수 있고 다른 회원이 볼 수 있다. private으로 되돌리면 다시 없는 것과 같다
@@ -29,6 +31,69 @@ def _stored(rest, resource_type: str, resource_id: str) -> tuple:
     """주인이 REST로 보는 공개 범위 (상태 코드와 본문)"""
     r = rest.get_response(f"/v1/visibility/{resource_type}/{resource_id}")
     return r.status_code, {k: v for k, v in r.json().items() if k not in ("error_id", "timestamp")}
+
+
+# ============ 읽기 ============
+
+def test_읽기_scope만_있는_토큰으로_공개_범위를_읽으면_REST_응답을_줄인_것이다(mcp, reader, items, rest):
+    _set(mcp, "todo", items["todo"], "allowed_emails", add_emails=["a@example.com"], add_domains=["example.org"])
+
+    result = reader.ok("get_visibility", {"resource_type": "todo", "resource_id": items["todo"]})
+
+    assert result == compact(_stored(rest, "todo", items["todo"])[1])
+    assert (result["level"], result["allowed_emails"], result["allowed_domains"]) == (
+        "allowed_emails", ["a@example.com"], ["example.org"],
+    )
+    assert "created_at" not in result
+    full = reader.ok("get_visibility", {"resource_type": "todo", "resource_id": items["todo"], "full": True})
+    assert full == _stored(rest, "todo", items["todo"])[1]
+
+
+def test_공개_범위를_정한_적_없는_내_항목을_읽으면_없는_것과_같은_오류다(reader, items, rest):
+    assert _stored(rest, "meeting", items["meeting"])[0] == 404
+
+    error = reader.error("get_visibility", {"resource_type": "meeting", "resource_id": items["meeting"]})
+
+    assert error == reader.error("get_visibility", {"resource_type": "meeting", "resource_id": MISSING})
+    assert error["status_code"] == 404
+
+
+def test_다른_회원의_공개_범위를_읽으면_없는_것과_같은_오류다(mcp, other, items):
+    _set(mcp, "todo", items["todo"], "public")
+    assert other.ok("get_todo", {"todo_id": items["todo"]})["is_shared"] is True
+
+    def attempt(resource_id):
+        return other.error("get_visibility", {"resource_type": "todo", "resource_id": resource_id})
+
+    assert attempt(items["todo"]) == attempt(MISSING)
+    assert attempt(MISSING)["status_code"] == 404
+
+
+def test_반복_일정은_parent_id로_공개_범위를_읽는다(mcp, reader):
+    series = mcp.ok("create_schedule", {"schedule": {
+        "title": "주간", "start_time": START, "end_time": END, "recurrence_rule": "FREQ=WEEKLY;BYDAY=MO",
+    }})
+    _set(mcp, "schedule", series["id"], "friends")
+
+    assert reader.ok("get_visibility", {"resource_type": "schedule", "resource_id": series["id"]})["level"] == "friends"
+
+
+def test_게스트의_MCP_토큰으로는_공개_범위를_읽지_못한다(client, tokens, items):
+    guest = Mcp(client, mcp_token(tokens, READ, sub="guest-1", schema_id="guest"))
+    r = guest.call("get_visibility", {"resource_type": "meeting", "resource_id": items["meeting"]})
+    assert r.status_code == 403
+    assert r.json() == {"detail": "Guest accounts cannot use this endpoint"}
+
+
+def test_읽기_쓰기_scope로는_공개_범위를_읽을_수_있지만_바꾸지는_못한다(client, tokens, items, rest):
+    writer = Mcp(client, mcp_token(tokens, READ, WRITE))
+    rest.put(f"/v1/visibility/todo/{items['todo']}", {"level": "friends"})
+
+    assert writer.ok("get_visibility", {"resource_type": "todo", "resource_id": items["todo"]})["level"] == "friends"
+    r = writer.call("set_visibility", {"resource_type": "todo", "resource_id": items["todo"],
+                                        "changes": {"level": "public"}})
+    assert r.status_code == 403
+    assert _stored(rest, "todo", items["todo"])[1]["level"] == "friends"
 
 
 # ============ 바꾸기 ============
@@ -358,9 +423,10 @@ def test_경로_자리의_enum_값은_OpenAPI_문서에서_읽고_도구가_정�
     from app.main import app
     from app.mcp.server import _tools
 
-    entry = _tools(app)["set_visibility"]
-    assert entry.path_enums == {"resource_type": ("schedule", "todo", "meeting")}
-    assert entry.definition.input_schema["properties"]["resource_type"]["enum"] == ["schedule", "todo", "meeting"]
+    for name in ("get_visibility", "set_visibility"):
+        entry = _tools(app)[name]
+        assert entry.path_enums == {"resource_type": ("schedule", "todo", "meeting")}
+        assert entry.definition.input_schema["properties"]["resource_type"]["enum"] == ["schedule", "todo", "meeting"]
     assert _tools(app)["get_meeting"].path_enums == {}
 
 
@@ -395,6 +461,8 @@ def test_도구_설명과_서버_안내는_공개_범위를_바꾸기_전에_사
     for name in ("create_meeting", "get_meeting"):
         assert "set_visibility" in tools[name]["description"]
     assert tools["set_visibility"]["annotations"]["destructiveHint"] is True
+    assert tools["get_visibility"]["annotations"]["readOnlyHint"] is True
+    assert "never set, so it is private" in tools["get_visibility"]["description"]
     assert json.dumps(tools["set_visibility"]["inputSchema"]["properties"]["resource_type"]["enum"]) == json.dumps(
         ["schedule", "todo", "meeting"],
     )

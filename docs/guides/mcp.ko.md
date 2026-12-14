@@ -138,6 +138,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_met
 | `update_meeting` | 내 미팅 바꾸기 | 읽기·쓰기 | `PATCH /v1/meetings/{id}` |
 | `delete_meeting` | 내 미팅 지우기 | 읽기·쓰기 | `DELETE /v1/meetings/{id}` |
 | `list_tag_groups` | 태그 그룹 목록. 그룹마다 그 그룹의 태그를 담는다 | 읽기 | `GET /v1/tags/groups` |
+| `get_visibility` | 내 일정, 할 일, 미팅의 공개 범위 | 읽기 | `GET /v1/visibility/{resource_type}/{id}` |
 | `set_visibility` | 내 일정, 할 일, 미팅의 공개 범위 바꾸기 | 읽기·공개 범위 | `PATCH /v1/visibility/{resource_type}/{id}` |
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
@@ -169,6 +170,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 | `update_meeting` | **`meeting_id`**, **`changes`**, `timezone` |
 | `delete_meeting` | **`meeting_id`** |
 | `list_tag_groups` | `limit`, `offset`, `full` |
+| `get_visibility` | **`resource_type`**, **`resource_id`**, `full` |
 | `set_visibility` | **`resource_type`**, **`resource_id`**, **`changes`** |
 
 `schedule`, `todo`, `meeting`, `changes`의 필드는 같은 REST 경로의 요청 본문과 같습니다([일정](schedule.ko.md), [할 일](todo.ko.md), [미팅](meeting.ko.md)). `changes`에는 바꿀 필드만 넣습니다.
@@ -221,11 +223,13 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 
 이미 공유한 대상은 `remove_*`로 빼지 않으면 남습니다. `level`을 다른 레벨로 바꾸면 이전 레벨의 목록은 지워집니다. 바뀐 레벨이 쓰지 않는 목록을 주면 `422` 도구 오류이고 아무것도 바뀌지 않습니다.
 
-반복 일정은 회차의 `parent_id`를 `resource_id`로 줍니다. 공개 범위는 반복 일정 전체에 적용되고, 회차 하나만 따로 정할 수는 없습니다. 회차의 `id`를 주면 없는 일정과 같은 `404`입니다.
+`get_visibility`는 지금 레벨과 공유한 사용자 ID, 이메일, 도메인을 답합니다. 공개 범위를 정한 적 없는 내 항목은 비공개이고, 없는 항목과 같은 `404`입니다(REST `GET`과 같음).
 
-도구 설명은 에이전트가 사용자의 명시적인 허락을 먼저 받고 이 도구를 부르도록 요구합니다.
+두 도구 모두 반복 일정은 회차의 `parent_id`를 `resource_id`로 줍니다. 공개 범위는 반복 일정 전체에 적용되고, 회차 하나만 따로 정할 수는 없습니다. 회차의 `id`를 주면 없는 일정과 같은 `404`입니다.
 
-이 도구에는 쓰기 scope 대신 공개 범위 scope(`MCP_VISIBILITY_SCOPE`)가 필요합니다. 쓰기 scope로는 공개 범위를 바꾸지 못하고, 공개 범위 scope로는 다른 쓰기 도구를 부르지 못합니다.
+`set_visibility`의 도구 설명은 에이전트가 사용자의 명시적인 허락을 먼저 받고 이 도구를 부르도록 요구합니다.
+
+`set_visibility`에는 쓰기 scope 대신 공개 범위 scope(`MCP_VISIBILITY_SCOPE`)가 필요합니다. 쓰기 scope로는 공개 범위를 바꾸지 못하고, 공개 범위 scope로는 다른 쓰기 도구를 부르지 못합니다.
 
 MCP로 만든 미팅은 비공개로 시작합니다. 다른 사람이 미팅의 `url`을 열려면 공개 범위를 바꿔야 합니다.
 
