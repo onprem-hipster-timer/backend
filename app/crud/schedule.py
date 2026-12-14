@@ -1,20 +1,56 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, literal
+from sqlalchemy import exists, func, literal
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session, select
 
+from app.db.session import sqlstate
 from app.domain.dateutil.service import get_datetime_range
+from app.domain.schedule.exceptions import InvalidScheduleTitlePatternError, ScheduleTitlePatternTimeoutError
 from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleUpdate
 from app.models.schedule import Schedule, ScheduleException
 
 
-def _title_matches(pattern: str):
-    """일정 제목이나 그 일정의 수정된 회차 제목 중 하나라도 정규식(DB 문법)에 맞는 조건"""
-    return Schedule.title.regexp_match(pattern) | exists().where(
+TITLE_PATTERN_TIMEOUT = "1s"
+_QUERY_CANCELED = "57014"
+_INVALID_REGULAR_EXPRESSION = "2201B"
+
+
+def _title_query(session: Session, statement):
+    """정규식을 평가하는 SQL 한 문장에만 시간 제한을 둔다. DB 오류 시 요청 트랜잭션이 롤백된다."""
+    dialect = session.get_bind().dialect.name
+    previous = None
+    if dialect == "postgresql":
+        previous = session.scalar(select(func.current_setting("statement_timeout")))
+        session.scalar(select(func.set_config("statement_timeout", TITLE_PATTERN_TIMEOUT, True)))
+    try:
+        result = session.execute(statement).scalars().all()
+    except DBAPIError as error:
+        code = sqlstate(error)
+        if code == _QUERY_CANCELED:
+            raise ScheduleTitlePatternTimeoutError() from None
+        # SQLite에서는 SQLAlchemy가 등록한 정규식 함수가 문법 오류를 보고한다.
+        if code == _INVALID_REGULAR_EXPRESSION or (
+                dialect == "sqlite" and "user-defined function raised exception" in str(error.orig)
+        ):
+            raise InvalidScheduleTitlePatternError() from None
+        raise
+    if previous is not None:
+        session.scalar(select(func.set_config("statement_timeout", previous, True)))
+    return result
+
+
+def _select_schedules(session: Session, statement, pattern: str | None) -> list[Schedule]:
+    """원본이나 수정된 회차의 제목이 일치하는 일정을 조회한다."""
+    if pattern is None:
+        return list(session.exec(statement).all())
+    matching_exception = exists().where(
         ScheduleException.parent_id == Schedule.id,
         ScheduleException.title.regexp_match(pattern),
     )
+    statement = statement.where(Schedule.title.regexp_match(pattern) | matching_exception)
+    return _title_query(session, statement)
 
 
 def create_schedule(session: Session, data: ScheduleCreate, owner_id: str) -> Schedule:
@@ -65,19 +101,19 @@ def get_schedules_by_date_range(
     :param title_pattern: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
     :return: 해당 날짜 범위와 겹치는 모든 일정
     """
-    # 일정이 주어진 날짜 범위와 겹치는 경우를 조회
-    # 일정의 start_time <= end_date AND 일정의 end_time >= start_date
+    # 일반 일정은 종료 시각, 반복 원본은 반복 종료일로 범위와 겹치는지 판단한다.
+    regular = Schedule.recurrence_rule.is_(None) & (Schedule.end_time >= start_date)
+    recurring = Schedule.recurrence_rule.isnot(None) & (
+        Schedule.recurrence_end.is_(None) | (Schedule.recurrence_end >= start_date)
+    )
     statement = (
         select(Schedule)
         .where(Schedule.owner_id == owner_id)
         .where(Schedule.start_time <= end_date)
-        .where(Schedule.end_time >= start_date)
+        .where(regular | recurring)
         .order_by(Schedule.start_time)
     )
-    if title_pattern is not None:
-        statement = statement.where(_title_matches(title_pattern))
-    results = session.exec(statement)
-    return results.all()
+    return _select_schedules(session, statement, title_pattern)
 
 
 def get_schedule(
@@ -131,9 +167,7 @@ def get_schedules_by_ids(
     if not schedule_ids:
         return []
     statement = select(Schedule).where(Schedule.id.in_(schedule_ids))
-    if title_pattern is not None:
-        statement = statement.where(_title_matches(title_pattern))
-    return list(session.exec(statement).all())
+    return _select_schedules(session, statement, title_pattern)
 
 
 def update_schedule(
@@ -177,48 +211,6 @@ def delete_schedule(session: Session, schedule: Schedule) -> None:
     """
     session.delete(schedule)
     # commit은 get_db_transactional이 처리
-
-
-def get_recurring_schedules(
-        session: Session,
-        start_date: datetime,
-        end_date: datetime,
-        owner_id: str,
-        title_pattern: str | None = None,
-) -> list[Schedule]:
-    """
-    반복 일정을 조회합니다 (원본만, 가상 인스턴스 제외).
-    
-    반복 일정은 조회 범위와 겹칠 수 있는 모든 반복 일정을 반환합니다.
-    
-    :param session: DB 세션
-    :param start_date: 조회 시작 날짜
-    :param end_date: 조회 종료 날짜
-    :param owner_id: 소유자 ID
-    :param title_pattern: 주면 제목(또는 수정된 회차 제목)이 이 정규식에 맞는 일정만
-    :return: 반복 일정 리스트 (recurrence_rule이 있는 일정)
-    """
-    # 반복 일정은 원본의 start_time이 조회 범위 이전이거나 겹치면 포함
-    # recurrence_end가 없거나 조회 범위와 겹치면 포함
-    statement = (
-        select(Schedule)
-        .where(Schedule.owner_id == owner_id)
-        .where(Schedule.recurrence_rule.isnot(None))
-        .where(
-            # 원본 일정의 시작 시간이 조회 종료일 이전이고
-            (Schedule.start_time <= end_date)
-        )
-        .where(
-            # 반복 종료일이 없거나 조회 시작일 이후
-            (Schedule.recurrence_end.is_(None))
-            | (Schedule.recurrence_end >= start_date)
-        )
-        .order_by(Schedule.start_time)
-    )
-    if title_pattern is not None:
-        statement = statement.where(_title_matches(title_pattern))
-    results = session.exec(statement)
-    return results.all()
 
 
 def get_schedule_exception(
@@ -390,32 +382,16 @@ def get_schedules_by_source_todo_id(session: Session, todo_id: UUID, owner_id: s
 
 
 def validate_title_pattern(session: Session, pattern: str) -> None:
-    """정규식을 DB에 한 번 견주어 본다. 견줄 행이 없어도 틀린 정규식은 여기서 오류가 난다"""
-    session.exec(select(literal("").regexp_match(pattern))).one()
+    """조회할 행이 없어도 DB의 정규식 문법으로 검사한다."""
+    _title_query(session, select(literal("").regexp_match(pattern)))
 
 
-def get_matching_titles(
-        session: Session,
-        parent_ids: list[UUID],
-        pattern: str,
-) -> set[str]:
-    """
-    반복 일정 원본과 그 예외의 제목 중 정규식(DB 문법)에 맞는 것을 돌려줍니다 (소유자 검증 없음).
-
-    :param parent_ids: 반복 일정 원본 ID 목록
-    :param pattern: 정규식
-    :return: 맞는 제목 집합
-    """
-    if not parent_ids:
-        return set()
-    titles: set[str] = set(session.exec(
-        select(Schedule.title)
-        .where(Schedule.id.in_(parent_ids))
-        .where(Schedule.title.regexp_match(pattern))
-    ).all())
-    titles.update(session.exec(
-        select(ScheduleException.title)
-        .where(ScheduleException.parent_id.in_(parent_ids))
-        .where(ScheduleException.title.regexp_match(pattern))
-    ).all())
-    return titles
+def get_matching_titles(session: Session, parent_ids: list[UUID], pattern: str) -> set[str]:
+    """접근 권한이 확인된 반복 일정의 원본과 수정된 회차에서 일치하는 제목을 한 번에 조회한다."""
+    originals = select(Schedule.title).where(
+        Schedule.id.in_(parent_ids), Schedule.title.regexp_match(pattern),
+    )
+    overrides = select(ScheduleException.title).where(
+        ScheduleException.parent_id.in_(parent_ids), ScheduleException.title.regexp_match(pattern),
+    )
+    return set(_title_query(session, originals.union_all(overrides)))

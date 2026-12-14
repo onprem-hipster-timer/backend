@@ -23,7 +23,7 @@ from app.domain.schedule.schema.dto import (
     ScheduleUpdate,
 )
 from app.domain.schedule.enums import SourceTodoPolicy
-from app.domain.schedule.query_service import TITLE_PATTERN_MAX_LENGTH
+from app.domain.schedule.dependencies import valid_title_pattern
 from app.domain.schedule.service import ScheduleService
 from app.domain.timer.enums import LinkedTimerPolicy
 from app.domain.timer.schema.dto import TimerRead
@@ -86,15 +86,6 @@ async def read_schedules(
             None,
             description="태그 그룹 ID 리스트 (해당 그룹의 태그를 가진 일정 반환)"
         ),
-        title: Optional[str] = Query(
-            None,
-            min_length=1,
-            max_length=TITLE_PATTERN_MAX_LENGTH,
-            description=(
-                "제목 정규식 (PostgreSQL 문법, 부분 일치, 대소문자 구분. 앞에 (?i)를 붙이면 무시, 단어 경계는 \\y). "
-                "반복 일정의 회차는 그 회차의 제목으로 견준다. 해석할 수 없거나 너무 오래 걸리면 422"
-            ),
-        ),
         tz: Optional[str] = Query(
             None,
             alias="timezone",
@@ -102,6 +93,7 @@ async def read_schedules(
         ),
         session: Session = Depends(get_db_transactional),
         current_user: CurrentUser = Depends(get_current_user),
+        title: Optional[str] = Depends(valid_title_pattern),
 ):
     """
     날짜 범위 기반 일정 조회 (반복 일정 포함, 태그 필터링 지원)

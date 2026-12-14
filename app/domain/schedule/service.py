@@ -389,8 +389,7 @@ class ScheduleService:
 
         # 2. 리소스 ID 추출 및 배치 조회
         resource_ids = [v.resource_id for v in visibilities]
-        with self._query.title_pattern_guard(title):
-            schedules = crud.get_schedules_by_ids(self.session, resource_ids, title)
+        schedules = crud.get_schedules_by_ids(self.session, resource_ids, title_pattern=title)
 
         if not schedules:
             return []

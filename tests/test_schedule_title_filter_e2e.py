@@ -4,8 +4,12 @@
 정규식은 DB가 검사한다. SQLite에서는 Python re, PostgreSQL에서는 PostgreSQL 정규식이다.
 """
 import os
+from unittest.mock import patch
 
 import pytest
+from sqlalchemy import text
+
+from app.crud import schedule as schedule_crud
 
 RANGE = {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-31T23:59:59Z"}
 POSTGRESQL = (os.environ.get("TEST_DATABASE_URL") or "").startswith("postgresql")
@@ -126,6 +130,19 @@ def test_공유된_일정에도_제목_정규식을_적용한다(multi_user_e2e)
 
 
 @pytest.mark.e2e
+def test_내_일정과_공유_일정을_함께_조회해도_정규식은_한_번만_검사한다(multi_user_e2e):
+    owner = multi_user_e2e.as_user("user-a")
+    viewer = multi_user_e2e.as_user("user-c")
+    schedule_id = _create(owner, "팀 회의")
+    response = owner.put(f"/v1/visibility/schedule/{schedule_id}", json={"level": "public"})
+    assert response.status_code == 200, response.text
+
+    with patch.object(schedule_crud, "validate_title_pattern", wraps=schedule_crud.validate_title_pattern) as validate:
+        assert _titles(viewer, "회의", scope="all") == ["팀 회의"]
+        validate.assert_called_once()
+
+
+@pytest.mark.e2e
 def test_공유된_반복_일정도_제목을_바꾼_회차는_바꾼_제목으로_견준다(multi_user_e2e):
     owner = multi_user_e2e.as_user("user-a")
     viewer = multi_user_e2e.as_user("user-c")
@@ -150,8 +167,9 @@ def test_해석할_수_없는_정규식이면_422다(e2e_client, pattern):
 
 
 @pytest.mark.e2e
-def test_기간에_일정이_없어도_해석할_수_없는_정규식이면_422다(e2e_client):
-    response = e2e_client.get("/v1/schedules", params={**RANGE, "title": "("})
+@pytest.mark.parametrize("scope", ["mine", "shared", "all"])
+def test_기간에_일정이_없어도_해석할_수_없는_정규식이면_422다(e2e_client, scope):
+    response = e2e_client.get("/v1/schedules", params={**RANGE, "title": "(", "scope": scope})
 
     assert response.status_code == 422
 
@@ -192,9 +210,7 @@ def test_title이_없으면_모든_일정이_나온다(e2e_client):
 @pytest.mark.e2e
 @pytest.mark.skipif(not POSTGRESQL, reason="statement_timeout은 PostgreSQL에서만 건다")
 def test_정규식_검사가_제한_시간을_넘으면_422이고_다음_요청은_그대로_된다(e2e_client, monkeypatch):
-    from app.domain.schedule import query_service
-
-    monkeypatch.setattr(query_service, "TITLE_PATTERN_TIMEOUT", "100ms")
+    monkeypatch.setattr(schedule_crud, "TITLE_PATTERN_TIMEOUT", "100ms")
     for day in range(1, 21):
         _create(e2e_client, "a" * 8000, day=day)
 
@@ -212,3 +228,11 @@ def test_PostgreSQL에서_단어_경계는_y다(e2e_client):
     _create(e2e_client, "syncing", day=4)
 
     assert _titles(e2e_client, r"\ysync\y") == ["Weekly sync"]
+
+
+@pytest.mark.skipif(not POSTGRESQL, reason="PostgreSQL 트랜잭션별 statement_timeout")
+def test_제목_검사_후_기존_쿼리_제한_시간을_복원한다(test_session):
+    test_session.execute(text("SET LOCAL statement_timeout = '7s'"))
+    schedule_crud.validate_title_pattern(test_session, "회의")
+
+    assert test_session.execute(text("SHOW statement_timeout")).scalar_one() == "7s"
