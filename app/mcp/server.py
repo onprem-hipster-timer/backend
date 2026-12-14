@@ -189,11 +189,12 @@ async def _authorize(scope: Scope, receive: Receive) -> tuple[CurrentUser, Recei
     """
     user = await authenticate_mcp(HTTPConnection(scope))
     name = None
-    if lacks_mcp_scopes(user) and _modern(scope):
-        name = called_tool_by_headers(scope)
-    elif lacks_mcp_scopes(user):
-        body, receive = await _read_body(receive)
-        name = called_tool(body) if body is not None else None
+    if lacks_mcp_scopes(user):
+        if _modern(scope):
+            name = called_tool_by_headers(scope)
+        else:
+            body, receive = await _read_body(receive)
+            name = called_tool(body) if body is not None else None
     # 모르는 도구는 SDK가 Invalid params로 답한다
     entry = _tools(scope["app"]).get(name) if name is not None else None
     require_mcp_scopes(user, entry.scope if entry is not None else None)
