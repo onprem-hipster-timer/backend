@@ -10,36 +10,7 @@ import pytest
 from app.mcp.common.dto import PAGE_LIMIT_MAX
 from app.mcp.common.result import compact
 from app.mcp.todo.service import slim_todo
-
-START = "2024-01-01T10:00:00Z"
-END = "2024-01-01T12:00:00Z"
-RANGE = {"start_date": "2024-01-01T00:00:00Z", "end_date": "2024-01-31T23:59:59Z"}
-
-
-@pytest.fixture
-def rest(client, tokens):
-    """같은 사용자(member-1)의 앱 토큰으로 REST를 부른다"""
-    headers = tokens.member("member-1")
-
-    class Rest:
-        def get(self, path, **params):
-            r = client.get(path, params=params, headers=headers)
-            assert r.status_code == 200, r.text
-            return r.json()
-
-        def post(self, path, body, **params):
-            return client.post(path, json=body, params=params, headers=headers)
-
-        def patch(self, path, body, **params):
-            return client.patch(path, json=body, params=params, headers=headers)
-
-        def delete(self, path, **params):
-            return client.delete(path, params=params, headers=headers)
-
-        def put(self, path, body):
-            return client.put(path, json=body, headers=headers)
-
-    return Rest()
+from tests.mcp.conftest import END, RANGE, START
 
 
 def _schedule(mcp, **fields) -> dict:

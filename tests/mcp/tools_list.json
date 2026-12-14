@@ -1189,7 +1189,7 @@
       "readOnlyHint": true,
       "title": "Get a meeting"
     },
-    "description": "Get one meeting the user can see. The result's url is the meeting's link to share with participants.",
+    "description": "Get one meeting the user can see. The result's url is the meeting's link to share with participants. A new meeting is private, so others can open the link only after set_visibility lets them; allow_guests needs public visibility.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1230,7 +1230,7 @@
       "readOnlyHint": false,
       "title": "Create a meeting"
     },
-    "description": "Create a meeting to find a time with others. The user becomes its owner. The result's url is the meeting's link to share with participants.",
+    "description": "Create a meeting to find a time with others. The user becomes its owner. The result's url is the meeting's link to share with participants. A new meeting is private, so others can open the link only after set_visibility lets them; allow_guests needs public visibility.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1520,5 +1520,183 @@
     },
     "name": "list_tag_groups",
     "title": "List tag groups"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get visibility"
+    },
+    "description": "Get who can see one of the user's schedules, todos or meetings: the level and the user ids, emails and domains it is shared with. Not found for one of the user's own items means its visibility was never set, so it is private (only the user).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "full": {
+          "default": false,
+          "description": "Return every field as the REST API does, including created_at, updated_at and fields without a value. Use it only when the user asks for something the default result leaves out, for example when an item was created or last changed. Default false.",
+          "type": "boolean"
+        },
+        "resource_type": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "todo",
+            "meeting"
+          ],
+          "description": "The kind of item: schedule, todo or meeting."
+        },
+        "resource_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); the visibility applies to the whole series, and one occurrence cannot have its own."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "resource_type",
+        "resource_id"
+      ]
+    },
+    "name": "get_visibility",
+    "title": "Get visibility"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set visibility"
+    },
+    "description": "Change who can see one of the user's schedules, todos or meetings. Only the fields given change; people it is already shared with stay unless removed. YOU MUST have the user's explicit permission before calling this tool: ask first, and never change visibility or make an item public on your own.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "resource_type": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "todo",
+            "meeting"
+          ],
+          "description": "The kind of item: schedule, todo or meeting."
+        },
+        "resource_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The item's id. For an occurrence of a recurring schedule: its parent_id (the recurring schedule); the visibility applies to the whole series, and one occurrence cannot have its own."
+        },
+        "changes": {
+          "properties": {
+            "level": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "friends",
+                    "selected",
+                    "allowed_emails",
+                    "public"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "add_user_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_user_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "add_emails": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_emails": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "add_domains": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_domains": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Only the fields to change. level is the visibility: private (only the user), friends (all of the user's friends), selected (the friends in the user id list), allowed_emails (signed-in users whose verified email is in the email list or whose email domain is in the domain list) or public (everyone); without level the level stays. Use add_user_ids and remove_user_ids (level selected), and add_emails, remove_emails, add_domains and remove_domains (level allowed_emails) to change who it is shared with; a list the level does not use is an error. Changing level to a different level discards the lists of the previous level."
+        }
+      },
+      "required": [
+        "resource_type",
+        "resource_id",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "name": "set_visibility",
+    "title": "Set visibility"
   }
 ]
