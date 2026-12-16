@@ -219,6 +219,17 @@ mkdocs serve
 - Korean: `http://127.0.0.1:8000/`
 - English: `http://127.0.0.1:8000/en/`
 
+### Material for MkDocs End-of-Life Warning
+
+`mkdocs serve` and `mkdocs build` print a warning that Material for MkDocs reaches end of life on May 5, 2027 and suggest trying its successor, [Zensical](https://zensical.org/). The warning does not affect the build output.
+
+This site is still built with Material for MkDocs. Zensical ignores the configuration of plugins that are not in its [MkDocs plugin compatibility list](https://zensical.org/docs/compatibility/mkdocs/plugins/), and two plugins this site uses are not in that list.
+
+- `i18n` (mkdocs-static-i18n) builds the Korean pages under `/` and the English pages under `/en/`. A Zensical build does not create these per-language URLs.
+- `swagger-ui-tag` (mkdocs-swagger-ui-tag) embeds Swagger UI in the [REST API](../api/rest-api.en.md) page. A Zensical build leaves that page without Swagger UI.
+
+Both are items in the Zensical backlog: [mkdocs-static-i18n support](https://github.com/zensical/backlog/issues/1) and [OpenAPI documentation](https://github.com/zensical/backlog/issues/62). Once Zensical supports both, the docs build moves to Zensical and the warning goes away.
+
 ---
 
 ## Style Guide

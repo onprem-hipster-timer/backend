@@ -220,6 +220,17 @@ mkdocs serve
 - 한국어: `http://127.0.0.1:8000/`
 - 영어: `http://127.0.0.1:8000/en/`
 
+### Material for MkDocs 지원 종료 경고
+
+`mkdocs serve`와 `mkdocs build`는 Material for MkDocs의 지원이 2027년 5월 5일에 끝나니 후속 도구인 [Zensical](https://zensical.org/)을 써 보라는 경고를 출력합니다. 이 경고는 빌드 결과에 영향을 주지 않습니다.
+
+이 문서 사이트는 아직 Material for MkDocs로 빌드합니다. Zensical은 [MkDocs 플러그인 호환 표](https://zensical.org/docs/compatibility/mkdocs/plugins/)에 없는 플러그인의 설정을 무시하는데, 이 사이트가 쓰는 아래 두 플러그인이 그 표에 없습니다.
+
+- `i18n`(mkdocs-static-i18n)은 한국어 페이지를 `/`에, 영어 페이지를 `/en/`에 만듭니다. Zensical로 빌드하면 언어별 주소가 만들어지지 않습니다.
+- `swagger-ui-tag`(mkdocs-swagger-ui-tag)는 [REST API](../api/rest-api.ko.md) 페이지에 Swagger UI를 넣습니다. Zensical로 빌드하면 이 페이지에 Swagger UI가 나오지 않습니다.
+
+두 기능은 Zensical 백로그의 [mkdocs-static-i18n 지원](https://github.com/zensical/backlog/issues/1)과 [OpenAPI 문서](https://github.com/zensical/backlog/issues/62) 항목입니다. Zensical이 두 기능을 지원하면 문서 빌드를 Zensical로 옮기고, 그때 이 경고도 사라집니다.
+
 ---
 
 ## 스타일 가이드
