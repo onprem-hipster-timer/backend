@@ -44,7 +44,7 @@ cryptography==50.0.2
     #   -r requirements.in
     #   joserfc
     #   pyjwt
-fastapi==0.165.0
+fastapi==0.168.1
     # via -r requirements.in
 graphql-core==3.3.2
     # via strawberry-graphql

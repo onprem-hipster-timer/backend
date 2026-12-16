@@ -78,7 +78,7 @@ cryptography==50.0.2
     #   -r requirements.txt
     #   joserfc
     #   pyjwt
-fastapi==0.165.0
+fastapi==0.168.1
     # via -r requirements.txt
 ghp-import==2.1.0
     # via mkdocs

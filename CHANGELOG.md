@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **FastAPI 0.168.1**: the lockfiles move `fastapi` from 0.165.0 to 0.168.1. It imports the OpenTelemetry logs API from `opentelemetry.logs` when `opentelemetry-api` provides it (1.46 and later) and from `opentelemetry._logs` otherwise. REST, GraphQL and MCP behaviour is unchanged.
 - **Pinned image base**: `Dockerfile` builds from `python:3.14-slim` pinned by digest, so the weekly Dependabot `docker` update reads and bumps it. It no longer takes the `PYTHON_VERSION` build argument; `Dockerfile.test` still does, for the version matrix.
 - **Pinned workflow actions**: every external action in `.github/workflows/` is pinned to a commit SHA with its version in a comment; the weekly Dependabot `github-actions` update bumps both.
 
