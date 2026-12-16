@@ -36,6 +36,12 @@ updates:
       timezone: "Asia/Seoul"
     commit-message:
       prefix: "chore"
+    # Python 마이너·메이저 버전 올리기는 lockfile 재컴파일, CI의 Python 버전과 함께 한다
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
     groups:
       docker-all:
         patterns:
