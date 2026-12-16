@@ -174,12 +174,13 @@ class TimerService:
 
         return timer
 
-    def _get_timer_for_finish(self, timer_id: UUID) -> TimerSession:
+    def _get_timer_for_write(self, timer_id: UUID) -> TimerSession:
         """
-        완료·취소 전에 연결 Todo 행 → 타이머 행 순서로 잠근 뒤 최신 값의 타이머를 반환
+        쓰기 전에 연결 Todo 행 → 타이머 행 순서로 잠근 뒤 최신 값의 타이머를 반환
 
-        Todo status 변경도 Todo 행을 먼저 쓰고 핸들러가 타이머를 쓰므로, 같은 순서로 잠가
+        Todo status 변경·삭제도 Todo 행을 먼저 쓰고 핸들러가 타이머를 쓰므로, 같은 순서로 잠가
         교착을 막는다. 두 조회 사이에 연결 Todo가 바뀌면 새 Todo는 타이머보다 늦게 잠긴다.
+        같은 타이머를 쓰는 요청은 차례로 일어나고, 기다리는 동안 지워졌으면 TimerNotFoundError다.
 
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         """
@@ -360,9 +361,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         if self._materialize_expiry(timer, now):
@@ -412,9 +411,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         self._materialize_expiry(timer, now)
@@ -463,7 +460,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = self._get_timer_for_finish(timer_id)
+        timer = self._get_timer_for_write(timer_id)
 
         if timer.status not in [TimerStatus.RUNNING.value, TimerStatus.PAUSED.value]:
             raise InvalidTimerStatusError(
@@ -526,7 +523,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = self._get_timer_for_finish(timer_id)
+        timer = self._get_timer_for_write(timer_id)
 
         if timer.status not in [TimerStatus.RUNNING.value, TimerStatus.PAUSED.value]:
             raise InvalidTimerStatusError(
@@ -603,9 +600,7 @@ class TimerService:
         :raises ScheduleNotFoundError: schedule_id가 있지만 Schedule을 찾을 수 없는 경우
         :raises AllocatedDurationTooShortError: allocated_duration이 현재 경과 시간 이하인 경우
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         self._materialize_expiry(timer, now)
@@ -668,9 +663,7 @@ class TimerService:
         :param timer_id: 타이머 ID
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         # 수신자는 접근권한 설정을 지우기 전에 계산한다
         recipients = self._realtime_recipients(timer_id)
