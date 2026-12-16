@@ -1069,6 +1069,7 @@ def test_start_date_not_in_byday(test_session, test_user):
         assert weekday in [1, 2], f"인스턴스는 화요일(1) 또는 수요일(2)이어야 함, 실제: {weekday}"
 
 
+@pytest.mark.filterwarnings("error::DeprecationWarning")
 def test_count_vs_recurrence_end(test_session, test_user):
     """COUNT와 recurrence_end 동시 사용 시 우선순위 테스트"""
     # COUNT=5와 recurrence_end가 모두 있는 경우
@@ -1097,6 +1098,29 @@ def test_count_vs_recurrence_end(test_session, test_user):
     # 모든 인스턴스가 1월에 있어야 함 (COUNT=5이므로)
     for instance in recurring_instances:
         assert instance.start_time.month == 1
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def test_recurrence_end_before_count_limit(test_session, test_user):
+    """COUNT=5인 주간 반복의 recurrence_end가 셋째 회차 시작 시각이면 회차는 셋째까지 생긴다"""
+    schedule_data = ScheduleCreate(
+        title="주간 회의",
+        start_time=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC),  # 2024-01-01은 월요일
+        end_time=datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC),
+        recurrence_rule="FREQ=WEEKLY;BYDAY=MO;COUNT=5",
+        recurrence_end=datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC),
+    )
+
+    service = ScheduleService(test_session, test_user)
+    parent_schedule = service.create_schedule(schedule_data)
+
+    schedules = service.get_schedules_by_date_range(
+        datetime(2024, 1, 1, 0, 0, 0, tzinfo=UTC),
+        datetime(2024, 3, 31, 23, 59, 59, tzinfo=UTC),
+    )
+
+    starts = sorted(s.start_time.day for s in schedules if s.parent_id == parent_schedule.id)
+    assert starts == [1, 8, 15]
 
 
 def test_invalid_rrule_count_zero(test_session, test_user):

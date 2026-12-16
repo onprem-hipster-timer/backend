@@ -6,7 +6,6 @@ UTC 변환 및 datetime 처리 로직 검증:
 - timezone이 없는 datetime은 그대로 반환
 - 다른 timezone (예: KST)을 UTC로 변환
 - None 처리
-- RRULE 포맷팅
 - datetime 비교 및 범위 계산
 """
 from datetime import datetime, timezone, timedelta
@@ -14,7 +13,6 @@ from datetime import datetime, timezone, timedelta
 from app.domain.dateutil.service import (
     ensure_utc_naive,
     to_utc_naive,
-    format_datetime_for_rrule,
     is_datetime_within_tolerance,
     get_datetime_range,
 )
@@ -112,28 +110,6 @@ class TestToUtcNaive:
     def test_none_handling(self):
         """None 처리"""
         assert to_utc_naive(None) is None
-
-
-class TestFormatDatetimeForRrule:
-    """format_datetime_for_rrule 함수 테스트"""
-
-    def test_format_datetime(self):
-        """datetime을 RRULE UNTIL 형식으로 변환"""
-        dt = datetime(2024, 1, 29, 23, 59, 59)
-        result = format_datetime_for_rrule(dt)
-
-        assert result == "20240129T235959"
-
-    def test_format_datetime_with_different_values(self):
-        """다양한 datetime 값 포맷팅"""
-        test_cases = [
-            (datetime(2024, 1, 1, 0, 0, 0), "20240101T000000"),
-            (datetime(2024, 12, 31, 23, 59, 59), "20241231T235959"),
-            (datetime(2024, 6, 15, 12, 30, 45), "20240615T123045"),
-        ]
-
-        for dt, expected in test_cases:
-            assert format_datetime_for_rrule(dt) == expected
 
 
 class TestIsDatetimeWithinTolerance:

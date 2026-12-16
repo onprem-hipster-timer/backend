@@ -9,8 +9,6 @@ from typing import List, Optional
 
 from dateutil.rrule import rrulestr
 
-from app.domain.dateutil.service import format_datetime_for_rrule
-
 
 class RecurrenceCalculator:
     """반복 일정 계산 유틸리티"""
@@ -44,17 +42,15 @@ class RecurrenceCalculator:
         # 일정의 지속 시간 계산
         duration = end_time - start_time
 
-        # RRULE 파싱 및 계산
-        # until 파라미터가 있으면 추가
-        rrule_str = recurrence_rule
-        if recurrence_end:
-            # RRULE에 UNTIL이 없으면 추가
-            if "UNTIL" not in rrule_str.upper():
-                rrule_str = f"{rrule_str};UNTIL={format_datetime_for_rrule(recurrence_end)}"
+        # RRULE에 UNTIL이 없으면 recurrence_end를 UNTIL처럼 적용한다.
+        # COUNT와 UNTIL은 한 RRULE에 함께 둘 수 없으므로(RFC 5545) 규칙에 넣지 않고 펼칠 때 자른다
+        until = None
+        if recurrence_end and "UNTIL" not in recurrence_rule.upper():
+            until = recurrence_end.replace(microsecond=0, tzinfo=None)
 
         try:
             rrule_obj = rrulestr(
-                rrule_str,
+                recurrence_rule,
                 dtstart=start_time,
             )
         except Exception:
@@ -66,8 +62,8 @@ class RecurrenceCalculator:
         # 쿼리 범위 내의 인스턴스만 생성
         instances = []
         for instance_start in rrule_obj:
-            # 조회 범위를 벗어나면 중단
-            if instance_start > query_end:
+            # 반복 종료 시각이나 조회 범위를 벗어나면 중단
+            if (until is not None and instance_start > until) or instance_start > query_end:
                 break
 
             # 조회 범위 이전이면 스킵
