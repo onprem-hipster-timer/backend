@@ -7,9 +7,13 @@
 - 두 사람이 함께 친구를 끊으면 나중 것은 기다렸다가 404 FriendshipNotFoundError다
 - 친구 끊기가 진행 중이면 상대의 차단은 기다렸다가 새 차단 관계를 만든다
 - 같은 차단을 두 번 풀면 나중 것은 기다렸다가 404 FriendshipNotFoundError다
+- 관계가 없는 두 사람이 서로를 함께 차단하거나 한쪽의 친구 요청과 다른 쪽의 차단이 겹치면, 나중 차단은 앞 요청이 만든
+  행을 다시 읽어 차례로 했을 때처럼 차단한 사람을 자기로 바꾸고 200이다
 
 도구는 tests/concurrency.py
 """
+import pytest
+
 from tests.concurrency import POSTGRES_ONLY, run_behind
 
 pytestmark = POSTGRES_ONLY
@@ -105,3 +109,22 @@ def test_second_unblock_waits_and_is_not_found(multi_user_e2e):
     assert first.status_code == 200
     assert second.status_code == 404, second.text
     assert second.json()["error_type"] == "FriendshipNotFoundError"
+
+
+@pytest.mark.parametrize("first_request", [
+    pytest.param(lambda a, code: a.post("/v1/friends/block/user-b"), id="block"),
+    pytest.param(lambda a, code: a.post("/v1/friends/requests", json={"friend_code": code}), id="request"),
+])
+def test_block_waiting_behind_new_relation_blocks_it(multi_user_e2e, first_request):
+    a, b = _users(multi_user_e2e)
+    code = _friend_code(b)
+
+    first, second = run_behind(
+        lambda: first_request(a, code),
+        lambda: b.post("/v1/friends/block/user-a"),
+    )
+
+    assert first.status_code in (200, 201), first.text
+    assert second.status_code == 200, second.text
+    assert second.json()["id"] == first.json()["id"]
+    assert (second.json()["status"], second.json()["blocked_by"]) == ("blocked", "user-b")
