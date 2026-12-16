@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Runtime dependency updates**: the lockfiles move `anyio` to 4.16.0, `certifi` to 2026.11.20, `graphql-core` to 3.3.2, `opentelemetry-api` to 1.46.1 and `mako` to 1.4.3, at or above the versions named in their security advisories. All five come in through other packages (FastAPI, HTTPX, Strawberry, Alembic, MCP); `requirements.in` is unchanged.
+- **Runtime dependency updates**: the lockfiles move `anyio` to 4.16.0, `certifi` to 2026.11.20, `graphql-core` to 3.3.2, `opentelemetry-api` to 1.45.2 and `mako` to 1.4.3, at or above the versions named in their security advisories. All five come in through other packages (FastAPI, HTTPX, Strawberry, Alembic, MCP); `requirements.in` is unchanged.
 
 ### Changed
 
