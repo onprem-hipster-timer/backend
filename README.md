@@ -1048,20 +1048,22 @@ This project uses [pip-tools](https://pip-tools.readthedocs.io/) to manage depen
 pip install pip-tools
 
 # Compile dependencies (after editing .in files)
-pip-compile requirements.in
-pip-compile requirements-dev.in
+pip-compile --strip-extras requirements.in
+pip-compile --strip-extras requirements-dev.in
 
 # Upgrade all dependencies to latest versions
-pip-compile --upgrade requirements.in
-pip-compile --upgrade requirements-dev.in
+pip-compile --strip-extras --upgrade requirements.in
+pip-compile --strip-extras --upgrade requirements-dev.in
 
 # Upgrade a specific package
-pip-compile --upgrade-package fastapi requirements.in
+pip-compile --strip-extras --upgrade-package fastapi requirements.in
 
 # Sync your environment with requirements
 pip-sync requirements-dev.txt  # Development
 pip-sync requirements.txt      # Production
 ```
+
+The lockfiles list packages without extras (`--strip-extras`, the pip-tools 8 default); the packages an extra pulls in are pinned on their own lines. The option is recorded in each lockfile's header, and Dependabot reads it from there when it regenerates them.
 
 #### Adding New Dependencies
 
@@ -1072,7 +1074,7 @@ pip-sync requirements.txt      # Production
 ```bash
 # Example: Add httpx
 echo "httpx" >> requirements.in
-pip-compile requirements.in
+pip-compile --strip-extras requirements.in
 pip-sync requirements.txt
 ```
 
