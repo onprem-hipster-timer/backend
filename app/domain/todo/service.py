@@ -547,7 +547,7 @@ class TodoService:
         moving_group = new_group_id is not None and new_group_id != todo.todo_group_id
         if moving_group:
             from app.domain.todo_group.service import TodoGroupService
-            TodoGroupService(self.session, self.current_user).get_todo_group(new_group_id)
+            TodoGroupService(self.session, self.current_user).resolve_group_id(new_group_id)
 
         # parent_id 변경 시 검증 (옮기면 새 그룹 기준)
         if 'parent_id' in update_dict:

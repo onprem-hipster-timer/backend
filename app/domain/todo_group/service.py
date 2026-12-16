@@ -69,7 +69,7 @@ class TodoGroupService:
     def delete_todo_group(self, group_id: UUID) -> None:
         """할 일 그룹 삭제. 그룹의 할 일은 트리 모양 그대로 기본 그룹으로 옮긴다. 기본 그룹이면 409
 
-        그룹 행을 FOR UPDATE로 잠그고 읽는다. 할 일을 이 그룹에 넣는 요청이 앞서 있으면 그 커밋을
+        그룹 행을 FOR UPDATE로 잠그고 읽는다. 할 일을 이 그룹에 넣는 요청(resolve_group_id)이 앞서 있으면 그 커밋을
         기다렸다가 그 할 일까지 옮기고, 같은 그룹을 지우는 요청이 앞서 있었으면 404
         """
         todo_group = crud.get_todo_group(self.session, group_id, self.owner_id, for_update=True)
@@ -82,10 +82,16 @@ class TodoGroupService:
         crud.delete_todo_group(self.session, todo_group)
 
     def resolve_group_id(self, group_id: Optional[UUID]) -> UUID:
-        """할 일이 들어갈 그룹 id. 주면 내 그룹인지 확인하고(아니면 404), 안 주면 기본 그룹"""
+        """할 일이 들어갈 그룹 id. 주면 내 그룹인지 확인하고(아니면 404), 안 주면 기본 그룹
+
+        준 그룹은 트랜잭션 끝까지 공유 잠금으로 잡는다(lock_todo_group_for_share). 그룹 삭제가 진행 중이면 기다렸다가 404
+        """
         if group_id is None:
             return self.get_or_create_default().id
-        return self.get_todo_group(group_id).id
+        todo_group = self.get_todo_group(group_id)
+        if not crud.lock_todo_group_for_share(self.session, todo_group.id):
+            _raise_group_not_found(group_id)
+        return todo_group.id
 
     def get_or_create_default(self) -> TodoGroup:
         """기본 그룹을 돌려준다. 없으면 만든다.

@@ -44,6 +44,12 @@ def get_todo_group(
     return session.exec(statement).first()
 
 
+def lock_todo_group_for_share(session: Session, group_id: UUID) -> bool:
+    """그룹 행을 트랜잭션 끝까지 잠그고(FOR KEY SHARE, SQLite에서는 무시) 아직 있으면 True.
+    그룹 삭제가 잡고 있으면 기다리고, 그동안 지워졌으면 False. 그룹을 바꾸는 요청은 기다리지 않는다"""
+    statement = select(TodoGroup.id).where(TodoGroup.id == group_id).with_for_update(read=True, key_share=True)
+    return session.exec(statement).first() is not None
+
 
 def get_default_todo_group(session: Session, owner_id: str) -> Optional[TodoGroup]:
     """소유자의 기본 할 일 그룹. 없으면 None"""
