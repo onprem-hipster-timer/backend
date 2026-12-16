@@ -5,6 +5,9 @@ site_description: All-in-one productivity backend API
 repo_name: backend
 repo_url: https://github.com/onprem-hipster-timer/backend
 
+validation:
+  anchors: warn
+
 theme:
   name: material
   custom_dir: overrides
