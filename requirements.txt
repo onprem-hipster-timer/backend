@@ -46,7 +46,7 @@ cryptography==50.0.2
     #   pyjwt
 fastapi==0.165.0
     # via -r requirements.in
-graphql-core==3.3.0
+graphql-core==3.3.1
     # via strawberry-graphql
 greenlet==3.5.6
     # via sqlalchemy

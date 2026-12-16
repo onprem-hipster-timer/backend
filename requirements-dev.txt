@@ -82,7 +82,7 @@ fastapi==0.165.0
     # via -r requirements.txt
 ghp-import==2.1.0
     # via mkdocs
-graphql-core==3.3.0
+graphql-core==3.3.1
     # via
     #   -r requirements.txt
     #   strawberry-graphql
