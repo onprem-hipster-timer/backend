@@ -111,6 +111,24 @@ def get_tag(session: Session, tag_id: UUID, owner_id: str, for_update: bool = Fa
     return session.exec(statement).first()
 
 
+def lock_tags(session: Session, tag_ids: List[UUID], owner_id: str) -> set[UUID]:
+    """tag_ids 중 owner_id의 태그를 id 순서로 트랜잭션 끝까지 잠그고(FOR KEY SHARE, SQLite에서는 무시) 남은 id를 돌려준다.
+
+    태그 연결을 만들기 전에 부른다. 태그 삭제가 잡고 있으면 기다리고, 그동안 지워진 태그는 빠진다.
+    잠그는 동안 태그 삭제는 이 트랜잭션을 기다렸다가 새 연결까지 지운다(ON DELETE CASCADE).
+    """
+    if not tag_ids:
+        return set()
+    statement = (
+        select(Tag.id)
+        .where(Tag.id.in_(tag_ids))
+        .where(Tag.owner_id == owner_id)
+        .order_by(Tag.id)
+        .with_for_update(read=True, key_share=True)
+    )
+    return set(session.exec(statement).all())
+
+
 def get_tags_by_group(session: Session, group_id: UUID, owner_id: str) -> List[Tag]:
     """그룹별 태그 조회"""
     statement = (

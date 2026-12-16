@@ -147,10 +147,12 @@ def create_todo_for_schedule(
     session.add(todo)
     session.flush()
 
-    # 태그 복사 (owner 불변조건: 이벤트 소유자의 태그만)
-    for tag in schedule.tags:
-        if tag.owner_id == event.owner_id:
-            tag_crud.add_todo_tag(session, todo.id, tag.id)
+    # 태그 복사 (owner 불변조건: 이벤트 소유자의 태그만, 잠그는 동안 지워진 태그는 뺀다)
+    tag_ids = [tag.id for tag in schedule.tags]
+    remaining = tag_crud.lock_tags(session, tag_ids, event.owner_id)
+    for tag_id in tag_ids:
+        if tag_id in remaining:
+            tag_crud.add_todo_tag(session, todo.id, tag_id)
 
     schedule.source_todo_id = todo.id
     session.flush()

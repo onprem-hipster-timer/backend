@@ -59,11 +59,13 @@ def _get_owned_todo(session: Session, event) -> Todo | None:
 
 
 def _sync_projection_tags(session: Session, schedule_id: UUID, todo: Todo) -> None:
-    """투영 태그를 Todo 태그로 전체 교체. 소유자의 태그만 연결한다."""
+    """투영 태그를 Todo 태그로 전체 교체. 소유자의 태그만 연결하고, 잠그는 동안 지워진 태그는 뺀다(tag_crud.lock_tags)."""
     tag_crud.delete_all_schedule_tags(session, schedule_id)
-    for tag in todo.tags:
-        if tag.owner_id == todo.owner_id:
-            tag_crud.add_schedule_tag(session, schedule_id, tag.id)
+    tag_ids = [tag.id for tag in todo.tags]
+    remaining = tag_crud.lock_tags(session, tag_ids, todo.owner_id)
+    for tag_id in tag_ids:
+        if tag_id in remaining:
+            tag_crud.add_schedule_tag(session, schedule_id, tag_id)
 
 
 def _create_projection(session: Session, todo: Todo) -> Schedule:

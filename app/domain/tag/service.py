@@ -90,6 +90,13 @@ class TagService:
             _raise_tag_not_found(tag_id)
         return tag
 
+    def _lock_tags_for_link(self, tag_ids: List[UUID]) -> None:
+        """연결할 태그를 잠그고 확인한다(crud.lock_tags). 없거나 기다리는 동안 지워졌으면 TagNotFoundError"""
+        found = crud.lock_tags(self.session, tag_ids, self.owner_id)
+        for tag_id in tag_ids:
+            if tag_id not in found:
+                _raise_tag_not_found(tag_id)
+
     def update_tag_group(self, group_id: UUID, data: TagGroupUpdate) -> TagGroup:
         """태그 그룹 업데이트"""
         return crud.update_tag_group(self.session, self._lock_group(group_id), data)
@@ -217,11 +224,7 @@ class TagService:
 
     def set_schedule_tags(self, schedule_id: UUID, tag_ids: List[UUID]) -> List[Tag]:
         """일정의 태그 일괄 설정 (기존 태그 교체)"""
-        # 태그 존재 확인
-        for tag_id in tag_ids:
-            tag = crud.get_tag(self.session, tag_id, self.owner_id)
-            if not tag:
-                _raise_tag_not_found(tag_id)
+        self._lock_tags_for_link(tag_ids)
 
         # 기존 태그 연결 삭제
         crud.delete_all_schedule_tags(self.session, schedule_id)
@@ -260,11 +263,7 @@ class TagService:
 
     def set_schedule_exception_tags(self, exception_id: UUID, tag_ids: List[UUID]) -> List[Tag]:
         """예외 일정의 태그 일괄 설정"""
-        # 태그 존재 확인
-        for tag_id in tag_ids:
-            tag = crud.get_tag(self.session, tag_id, self.owner_id)
-            if not tag:
-                _raise_tag_not_found(tag_id)
+        self._lock_tags_for_link(tag_ids)
 
         # 기존 태그 연결 삭제
         crud.delete_all_schedule_exception_tags(self.session, exception_id)
@@ -305,11 +304,7 @@ class TagService:
 
     def set_timer_tags(self, timer_id: UUID, tag_ids: List[UUID]) -> List[Tag]:
         """타이머의 태그 일괄 설정 (기존 태그 교체)"""
-        # 태그 존재 확인
-        for tag_id in tag_ids:
-            tag = crud.get_tag(self.session, tag_id, self.owner_id)
-            if not tag:
-                _raise_tag_not_found(tag_id)
+        self._lock_tags_for_link(tag_ids)
 
         # 기존 태그 연결 삭제
         crud.delete_all_timer_tags(self.session, timer_id)
@@ -350,11 +345,7 @@ class TagService:
 
     def set_todo_tags(self, todo_id: UUID, tag_ids: List[UUID]) -> List[Tag]:
         """Todo의 태그 일괄 설정 (기존 태그 교체)"""
-        # 태그 존재 확인
-        for tag_id in tag_ids:
-            tag = crud.get_tag(self.session, tag_id, self.owner_id)
-            if not tag:
-                _raise_tag_not_found(tag_id)
+        self._lock_tags_for_link(tag_ids)
 
         # 기존 태그 연결 삭제
         crud.delete_all_todo_tags(self.session, todo_id)
