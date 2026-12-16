@@ -22,14 +22,27 @@ def create_todo_group(session: Session, todo_group: TodoGroup) -> TodoGroup:
     return todo_group
 
 
-def get_todo_group(session: Session, group_id: UUID, owner_id: str) -> Optional[TodoGroup]:
-    """할 일 그룹 조회 (owner_id 검증 포함)"""
+def get_todo_group(
+        session: Session,
+        group_id: UUID,
+        owner_id: str,
+        for_update: bool = False,
+        key_share: bool = False,
+) -> Optional[TodoGroup]:
+    """할 일 그룹 조회 (owner_id 검증 포함)
+
+    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, 지우지 않고 바꿀 때는 key_share=True로 FOR NO KEY UPDATE,
+    SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 None
+    """
     statement = (
         select(TodoGroup)
         .where(TodoGroup.id == group_id)
         .where(TodoGroup.owner_id == owner_id)
     )
+    if for_update:
+        statement = statement.with_for_update(key_share=key_share).execution_options(populate_existing=True)
     return session.exec(statement).first()
+
 
 
 def get_default_todo_group(session: Session, owner_id: str) -> Optional[TodoGroup]:

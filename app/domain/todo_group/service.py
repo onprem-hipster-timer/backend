@@ -57,12 +57,24 @@ class TodoGroupService:
         return crud.get_all_todo_groups(self.session, self.owner_id)
 
     def update_todo_group(self, group_id: UUID, data: TodoGroupUpdate) -> TodoGroup:
-        """할 일 그룹의 이름·색·설명 수정. 기본 그룹도 바꿀 수 있다"""
-        return crud.update_todo_group(self.session, self.get_todo_group(group_id), data)
+        """할 일 그룹의 이름·색·설명 수정. 기본 그룹도 바꿀 수 있다
+
+        그룹 행을 잠그고 읽는다. 기다리는 동안 그룹이 지워졌으면 404
+        """
+        todo_group = crud.get_todo_group(self.session, group_id, self.owner_id, for_update=True, key_share=True)
+        if not todo_group:
+            _raise_group_not_found(group_id)
+        return crud.update_todo_group(self.session, todo_group, data)
 
     def delete_todo_group(self, group_id: UUID) -> None:
-        """할 일 그룹 삭제. 그룹의 할 일은 트리 모양 그대로 기본 그룹으로 옮긴다. 기본 그룹이면 409"""
-        todo_group = self.get_todo_group(group_id)
+        """할 일 그룹 삭제. 그룹의 할 일은 트리 모양 그대로 기본 그룹으로 옮긴다. 기본 그룹이면 409
+
+        그룹 행을 FOR UPDATE로 잠그고 읽는다. 할 일을 이 그룹에 넣는 요청이 앞서 있으면 그 커밋을
+        기다렸다가 그 할 일까지 옮기고, 같은 그룹을 지우는 요청이 앞서 있었으면 404
+        """
+        todo_group = crud.get_todo_group(self.session, group_id, self.owner_id, for_update=True)
+        if not todo_group:
+            _raise_group_not_found(group_id)
         if todo_group.is_default:
             raise DefaultTodoGroupDeletionError()
         default = self.get_or_create_default()
