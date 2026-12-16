@@ -2,6 +2,8 @@
 
 **[한국어 버전](CONTRIBUTING.ko.md)**
 
+<!-- docs:start -->
+
 Thank you for your interest in contributing to Hipster Timer Backend. This document describes the contribution process and guidelines.
 
 ## Table of Contents
@@ -339,7 +341,7 @@ The CI pipeline will handle converting `[Unreleased]` to the actual version on r
 
 - **Questions**: Open a [Discussion](https://github.com/onprem-hipster-timer/backend/discussions)
 - **Bugs**: Create an [Issue](https://github.com/onprem-hipster-timer/backend/issues)
-- **Security**: See [SECURITY.md](SECURITY.md)
+- **Security**: See [SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md)
 
 ---
 

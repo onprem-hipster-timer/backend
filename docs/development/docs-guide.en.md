@@ -259,6 +259,12 @@ To link to a section of a page that has a translation, give its heading an ID th
 [Proxy Settings](../getting-started/configuration.md#proxy-settings)
 ```
 
+Repository root files that the site includes as they are (README, CONTRIBUTING and others) are also read on GitHub, so they link with real file names. Links from them to files outside `docs/` have no target on the site, so write those as GitHub URLs.
+
+```markdown
+[SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md)
+```
+
 **External links**:
 
 ```markdown

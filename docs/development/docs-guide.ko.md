@@ -260,6 +260,12 @@ mkdocs serve
 [프록시 설정](../getting-started/configuration.md#proxy-settings)
 ```
 
+사이트에 그대로 싣는 저장소 루트 파일(README, CONTRIBUTING 등)은 GitHub에서도 읽으므로 실제 파일 이름으로 링크합니다. 그중 `docs/` 밖의 파일로 거는 링크는 사이트에 대상이 없으니 GitHub 주소로 씁니다.
+
+```markdown
+[SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md)
+```
+
 **외부 링크**:
 
 ```markdown
