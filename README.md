@@ -205,7 +205,7 @@ Once the server starts:
 
 All endpoints use the `/v1` prefix. For the complete API spec (Schedules, Timers, Todos, Tags, Holidays, Friends, Meetings), see the official documentation.
 
-> 📖 **REST API Reference**: [REST API](docs/api/rest-api.ko.md)
+> 📖 **REST API Reference**: [REST API](docs/api/rest-api.en.md)
 
 Detailed guides for each domain:
 - [Schedule Guide](docs/guides/schedule.ko.md)
