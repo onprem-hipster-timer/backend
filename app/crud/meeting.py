@@ -190,13 +190,14 @@ def get_participant_by_guest_id(
 def lock_participant(
         session: Session,
         participant_id: UUID,
+        key_share: bool = True,
 ) -> bool:
-    """참여자 행을 트랜잭션 끝까지 잠그고(FOR NO KEY UPDATE, SQLite에서는 무시) 아직 있으면 True.
-    다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 False"""
+    """참여자 행을 트랜잭션 끝까지 잠그고(FOR NO KEY UPDATE, 지울 때는 key_share=False로 FOR UPDATE,
+    SQLite에서는 무시) 아직 있으면 True. 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 False"""
     statement = (
         select(MeetingParticipant.id)
         .where(MeetingParticipant.id == participant_id)
-        .with_for_update(key_share=True)
+        .with_for_update(key_share=key_share)
     )
     return session.exec(statement).first() is not None
 

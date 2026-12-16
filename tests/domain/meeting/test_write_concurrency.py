@@ -1,9 +1,10 @@
-"""PostgreSQL에서 가능 시간 저장이 같은 참여자를 쓰는 다른 요청과 겹칠 때 (PUT /v1/meetings/{meeting_id}/availability)
+"""PostgreSQL에서 같은 참여자를 쓰는 요청이 겹칠 때
 
-저장(replace_time_slots)은 참여자 행을 잠그고 다시 확인한 뒤 가능 시간을 통째로 바꾼다.
+가능 시간 저장(replace_time_slots)과 회원 참여자 빼기(remove_participant)는 참여자 행을 잠그고 다시 확인한 뒤 쓴다.
 
 - 같은 참여자의 저장 둘이 겹치면 나중 저장이 앞의 저장을 기다렸다가 통째로 바꾼다. 두 답이 섞이지 않는다
 - 참여자 빼기가 진행 중이면 저장은 기다렸다가 MeetingParticipantNotFoundError이고 가능 시간은 남지 않는다
+- 같은 참여자를 두 번 빼면 나중 것은 기다렸다가 MeetingParticipantNotFoundError다
 - 이미 지워진 행을 지우려 하지 않는다 (SQLAlchemy의 SAWarning을 오류로 본다)
 
 SQLite는 행을 잠그지 않으므로 TEST_DATABASE_URL이 PostgreSQL일 때만 돈다. 한쪽 트랜잭션을 커밋 전에 멈춰 두고
@@ -147,6 +148,24 @@ def test_save_waiting_behind_removal_of_its_participant_is_not_found(test_engine
         test_engine, test_user,
         lambda service: service.remove_participant(meeting_id, participant_id),
         lambda service: service.set_time_slots(meeting_id, participant_id, SECOND),
+        released,
+    )
+
+    first.result()
+    with pytest.raises(MeetingParticipantNotFoundError):
+        second.result()
+    with Session(test_engine) as session:
+        assert session.get(MeetingParticipant, participant_id) is None
+    assert _slots(test_engine, participant_id) == []
+
+
+def test_second_removal_waits_and_is_not_found(test_engine, test_user, participant, released):
+    meeting_id, participant_id = participant
+
+    first, second = _run_behind(
+        test_engine, test_user,
+        lambda service: service.remove_participant(meeting_id, participant_id),
+        lambda service: service.remove_participant(meeting_id, participant_id),
         released,
     )
 
