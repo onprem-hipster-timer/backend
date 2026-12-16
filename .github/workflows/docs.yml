@@ -66,7 +66,7 @@ jobs:
           curl -sfL --max-time 5 "https://opengraph.githubassets.com/1/onprem-hipster-timer/backend" -o docs/assets/preview.png
 
       - name: Build MkDocs
-        run: mkdocs build # --strict
+        run: mkdocs build --strict
 
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
