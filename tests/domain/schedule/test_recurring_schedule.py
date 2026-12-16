@@ -1265,3 +1265,41 @@ def test_stored_rrule_with_count_and_until(test_session, test_user, recurrence_r
     service = ScheduleService(test_session, test_user)
 
     assert _occurrence_starts(service, parent.id) == _mondays_through(last_start)
+
+
+def test_rrule_until_later_than_recurrence_end(test_session, test_user):
+    """규칙의 UNTIL보다 recurrence_end가 이르면 recurrence_end에서 끝난다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(
+        service, "FREQ=WEEKLY;BYDAY=MO;UNTIL=20240226T100000Z",
+        recurrence_end=datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC),
+    )
+
+    assert _occurrence_starts(service, parent.id) == _mondays_through(datetime(2024, 1, 15, 10, 0, 0))
+
+
+def test_rrule_until_earlier_than_recurrence_end(test_session, test_user):
+    """recurrence_end보다 규칙의 UNTIL이 이르면 UNTIL에서 끝난다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(
+        service, "FREQ=WEEKLY;BYDAY=MO;UNTIL=20240115T100000Z",
+        recurrence_end=datetime(2024, 2, 26, 10, 0, 0, tzinfo=UTC),
+    )
+
+    assert _occurrence_starts(service, parent.id) == _mondays_through(datetime(2024, 1, 15, 10, 0, 0))
+
+
+def test_delete_listed_occurrences_of_rrule_until_and_recurrence_end(test_session, test_user):
+    """규칙의 UNTIL과 recurrence_end가 모두 있는 반복 일정은 목록에 나온 회차를 다 지울 때 원본이 지워진다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(
+        service, "FREQ=WEEKLY;BYDAY=MO;UNTIL=20240226T100000Z",
+        recurrence_end=datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC),
+    )
+    starts = _occurrence_starts(service, parent.id)
+
+    for start in starts[:-1]:
+        service.delete_recurring_instance(parent.id, start)
+        assert test_session.get(Schedule, parent.id) is not None
+    service.delete_recurring_instance(parent.id, starts[-1])
+    assert test_session.get(Schedule, parent.id) is None

@@ -89,10 +89,11 @@ class RecurrenceCalculator:
                 return [(start_time, end_time)]
             return []
 
-        # RRULE에 UNTIL이 없으면 recurrence_end를 UNTIL처럼 적용한다.
+        # 규칙의 UNTIL과 recurrence_end 중 이른 쪽에서 끝낸다 (기간 조회와 회차 삭제가 recurrence_end를 끝으로 본다).
         # COUNT와 UNTIL은 한 RRULE에 함께 둘 수 없으므로(RFC 5545) 규칙에 넣지 않고 펼칠 때 자른다
-        if recurrence_end and "UNTIL" not in recurrence_rule.upper():
-            until = recurrence_end.replace(microsecond=0, tzinfo=None)
+        if recurrence_end:
+            end = recurrence_end.replace(microsecond=0, tzinfo=None)
+            until = end if until is None else min(until, end)
 
         # 쿼리 범위 내의 인스턴스만 생성
         instances = []
