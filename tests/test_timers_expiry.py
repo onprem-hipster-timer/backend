@@ -56,9 +56,9 @@ def _assert_expired(body: dict, expires_at: datetime) -> None:
     assert body["pause_history"][-1]["elapsed"] == ALLOCATED
 
 
-def _backdate(timer_id: str, seconds: int) -> datetime:
-    """started_at을 seconds초 전으로 DB에 직접 기록하고 그 값을 반환"""
-    started_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=seconds)
+def _backdate(timer_id: str, seconds: int, now: datetime | None = None) -> datetime:
+    """started_at을 now(기본은 지금)의 seconds초 전으로 DB에 직접 기록하고 그 값을 반환"""
+    started_at = (now or datetime.now(UTC).replace(tzinfo=None)) - timedelta(seconds=seconds)
     with Session(_session_manager.engine) as session:
         session.execute(
             update(TimerSession).where(TimerSession.id == UUID(timer_id)).values(started_at=started_at)
@@ -127,15 +127,15 @@ def test_todo_status_finishes_expired_timer_like_endpoint(e2e_client, after_comm
 
 
 @pytest.mark.e2e
-def test_running_before_expiry_pauses_normally(e2e_client):
+def test_running_before_expiry_pauses_normally(e2e_client, frozen_timer_now):
     timer_id = _create(e2e_client)["id"]
-    _backdate(timer_id, ALLOCATED - 2)
+    _backdate(timer_id, ALLOCATED - 2, now=frozen_timer_now)
 
     assert e2e_client.get(f"/v1/timers/{timer_id}").json()["status"] == "RUNNING"
     paused = e2e_client.patch(f"/v1/timers/{timer_id}/pause").json()
 
     assert paused["status"] == "PAUSED"
-    assert ALLOCATED - 2 <= paused["elapsed_time"] < ALLOCATED
+    assert paused["elapsed_time"] == ALLOCATED - 2
     assert paused["pause_history"][-1]["action"] == "pause"
 
 

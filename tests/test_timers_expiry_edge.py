@@ -14,7 +14,6 @@
 기본 동작은 tests/test_timers_expiry.py.
 """
 from datetime import datetime, timedelta, UTC
-from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -22,9 +21,7 @@ from sqlalchemy import update
 from sqlmodel import Session
 
 from app.db.session import _session_manager
-from app.domain.timer import event_handlers as timer_event_handlers, service as timer_service
 from app.domain.timer.model import TimerSession
-from app.domain.timer.schema import dto as timer_dto
 
 ALLOCATED = 60
 
@@ -45,16 +42,6 @@ def _ago(seconds: int) -> datetime:
     return datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=seconds)
 
 
-@pytest.fixture
-def frozen_now(monkeypatch) -> datetime:
-    """타이머 서비스·응답 DTO·연결 타이머 핸들러가 읽는 현재 시각(UTC naive)을 한 시각으로 고정한다"""
-    now = _ago(0)
-    monkeypatch.setattr(timer_service, "datetime", SimpleNamespace(now=lambda tz=None: now))
-    monkeypatch.setattr(timer_dto, "utc_now_naive", lambda: now)
-    monkeypatch.setattr(timer_event_handlers, "utc_now_naive", lambda: now)
-    return now
-
-
 def _utc(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     return (parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)).replace(microsecond=0)
@@ -68,16 +55,16 @@ def _make_friends(client_a, client_b) -> None:
 
 
 @pytest.mark.e2e
-def test_expiry_after_resume_uses_stored_elapsed(e2e_client, frozen_now):
+def test_expiry_after_resume_uses_stored_elapsed(e2e_client, frozen_timer_now):
     """일시정지(elapsed 20) 뒤 재개하고 50초가 지나면 만료. 만료 시각은 재개 + 40초"""
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=frozen_now - timedelta(seconds=20))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=20))
     paused = e2e_client.patch(f"/v1/timers/{timer_id}/pause").json()
     assert paused["elapsed_time"] == 20
     stored_elapsed = paused["elapsed_time"]
 
     assert e2e_client.patch(f"/v1/timers/{timer_id}/resume").status_code == 200
-    resumed_at = frozen_now - timedelta(seconds=50)
+    resumed_at = frozen_timer_now - timedelta(seconds=50)
     _set(timer_id, started_at=resumed_at)
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
@@ -90,12 +77,12 @@ def test_expiry_after_resume_uses_stored_elapsed(e2e_client, frozen_now):
 
 
 @pytest.mark.e2e
-def test_not_expired_one_second_before_after_resume(e2e_client, frozen_now):
+def test_not_expired_one_second_before_after_resume(e2e_client, frozen_timer_now):
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=frozen_now - timedelta(seconds=20))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=20))
     e2e_client.patch(f"/v1/timers/{timer_id}/pause")
     e2e_client.patch(f"/v1/timers/{timer_id}/resume")
-    _set(timer_id, started_at=frozen_now - timedelta(seconds=ALLOCATED - 20 - 1))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=ALLOCATED - 20 - 1))
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
 
@@ -228,11 +215,11 @@ def _todo(client) -> dict:
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("ran, expired", [(ALLOCATED - 0.000001, False), (ALLOCATED, True)])
-def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, frozen_now, ran, expired):
+def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, frozen_timer_now, ran, expired):
     """Todo 변경 시점에 할당 시간을 다 썼을 때만 expire가 앞선다"""
     todo = _todo(e2e_client)
     timer_id = _create(e2e_client, todo_id=todo["id"])["id"]
-    _set(timer_id, started_at=frozen_now - timedelta(seconds=ran))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=ran))
     after_commit_items.clear()
 
     assert e2e_client.patch(f"/v1/todos/{todo['id']}", json={"deadline": "2024-01-20T10:00:00Z"}).status_code == 200
@@ -297,9 +284,9 @@ def test_repeated_linked_change_materializes_once(e2e_client, after_commit_items
 
 
 @pytest.mark.e2e
-def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client, frozen_now):
+def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client, frozen_timer_now):
     timer_id = e2e_client.post("/v1/timers", json={"title": "경계", "allocated_duration": 1500}).json()["id"]
-    _set(timer_id, started_at=frozen_now - timedelta(seconds=100))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=100))
 
     response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 100})
     assert response.status_code == 422
