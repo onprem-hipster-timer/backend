@@ -1,12 +1,13 @@
 """PostgreSQL에서 같은 타이머를 쓰는 요청이 겹칠 때 (PATCH /v1/timers/{id}, pause·resume, DELETE)
 
-타이머를 쓰는 요청은 연결 Todo 행 → 타이머 행 순서로 잠그고 다시 읽는다(stop·cancel과 같다).
+타이머를 쓰는 요청은 연결 Todo 행 → 타이머 행 순서로 잠그고 다시 읽는다(stop·cancel과 같다). Todo·일정 삭제가 연결 타이머를
+지우거나 연결을 끊을 때도 타이머 행을 잠그고 다시 읽어, 그동안 지워진 타이머는 건너뛴다.
 
 - 같은 타이머를 두 번 지우면 나중 것은 기다렸다가 404 TimerNotFoundError다
 - 삭제가 진행 중이면 pause·resume·수정은 기다렸다가 404 TimerNotFoundError다
 - stop이 진행 중이면 pause는 기다렸다가 400 InvalidTimerStatusError이고 타이머는 COMPLETED로 남는다
-- Todo 삭제가 연결 타이머를 지우는 중이면 타이머 삭제는 기다렸다가 404다
-- 타이머 삭제가 진행 중이면 그 타이머를 지우려던 Todo 삭제는 기다렸다가 남은 것만 처리하고 200이다
+- Todo·일정 삭제가 연결 타이머를 지우는 중이면 타이머 삭제는 기다렸다가 404다
+- 타이머 삭제가 진행 중이면 그 타이머를 지우려던 Todo·일정 삭제는 기다렸다가 남은 것만 처리하고 200이다
 
 도구는 tests/concurrency.py
 """
@@ -98,6 +99,8 @@ def test_delete_waiting_behind_todo_delete_is_not_found(e2e_client):
 @pytest.mark.parametrize("owner_delete", [
     pytest.param(lambda client, todo_id, schedule_id: client.delete(
         f"/v1/todos/{todo_id}?linked_timer_policy=delete"), id="todo"),
+    pytest.param(lambda client, todo_id, schedule_id: client.delete(
+        f"/v1/schedules/{schedule_id}?linked_timer_policy=delete"), id="schedule"),
 ])
 def test_owner_delete_waiting_behind_timer_delete_skips_it(e2e_client, owner_delete):
     todo_id = _post(e2e_client, "/v1/todos", {"title": "할 일"})

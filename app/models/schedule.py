@@ -62,7 +62,12 @@ class Schedule(UUIDBase, TimestampMixin, table=True):
     )
 
     # Relationship
-    timers: List["TimerSession"] = Relationship(back_populates="schedule")
+    # 일정을 지우면 DB가 타이머의 schedule_id를 비운다(ON DELETE SET NULL). ORM은 타이머를 불러 따로 비우지 않아,
+    # 그사이 다른 요청이 지운 타이머를 다시 쓰지 않는다
+    timers: List["TimerSession"] = Relationship(
+        back_populates="schedule",
+        sa_relationship_kwargs={"passive_deletes": True},
+    )
     source_todo: Optional["Todo"] = Relationship(back_populates="schedules")
 
     # 태그 관계 (다대다)
