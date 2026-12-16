@@ -284,6 +284,12 @@ const response = await fetch(
 );
 ```
 
+회차 하나에 따로 둘 수 있는 값은 `title`, `description`, `start_time`, `end_time`, `tag_ids`입니다.
+
+`state`, `recurrence_rule`, `recurrence_end`는 반복 일정 전체의 값입니다. 회차 수정 요청에 넣으면 오류 없이 무시됩니다.
+
+회차를 보다가 이 값을 바꾸려면 회차의 `parent_id`로 `instance_start` 없이 수정합니다([반복 일정 전체 수정](#반복-일정-전체-수정)). 모든 회차에 적용됩니다.
+
 ### 일정 삭제
 
 #### 일반 일정 삭제
