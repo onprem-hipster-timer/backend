@@ -703,7 +703,11 @@ class TodoService:
         :raises LinkedSchedulePolicyRequiredError: 연결 투영이 있는데 정책 누락
         :raises LinkedTimerPolicyRequiredError: 연결 타이머가 있는데 정책 누락
         """
-        todo = self.get_todo(todo_id)
+        # update_todo처럼 Todo 행을 먼저 잠근다. 같은 Todo를 쓰는 요청이 앞서 있으면 그 커밋 뒤의 상태로 판단하고,
+        # 기다리는 동안 지워졌으면 TodoNotFoundError
+        todo = crud.get_todo(self.session, todo_id, self.owner_id, for_update=True)
+        if not todo:
+            raise TodoNotFoundError()
 
         # source_todo_id·todo_id가 ondelete=SET NULL이라 Todo 삭제 flush 후에는
         # 연결 Schedule·타이머를 조회할 수 없다 — 삭제 전에 ID를 스냅샷해 이벤트에 싣는다
