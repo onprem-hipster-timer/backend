@@ -204,15 +204,23 @@ MkDocs Material 테마 UI도 해당 언어로 보이게 하려면, 테마가 그
 
 ## 로컬에서 문서 확인
 
+문서 빌드 도구는 `requirements-docs.txt`에 버전이 고정되어 있습니다. `requirements-dev.txt`로 만든 개발 환경에는 이미 들어 있습니다.
+
 ```bash
 # 의존성 설치 (최초 1회)
-pip install mkdocs mkdocs-material mkdocs-static-i18n mkdocs-include-markdown-plugin mkdocs-render-swagger-plugin
+pip install -r requirements-docs.txt
 
-# 개발 서버 실행
-mkdocs serve
+# docs/api/openapi.json을 만들고 개발 서버 실행 (Windows는 .\scripts\serve-docs.ps1)
+./scripts/serve-docs.sh
 
 # 브라우저에서 확인
 # http://127.0.0.1:8000
+```
+
+PR을 올리기 전에 CI와 같은 명령으로 빌드합니다. `--strict`는 경고가 하나라도 있으면 빌드를 실패시킵니다. REST API 페이지의 Swagger UI가 읽는 `docs/api/openapi.json`이 없어도 경고가 나므로, 위 스크립트를 한 번 실행한 뒤에 빌드합니다.
+
+```bash
+mkdocs build --strict
 ```
 
 ### 언어별 확인
@@ -222,7 +230,7 @@ mkdocs serve
 
 ### Material for MkDocs 지원 종료 경고
 
-`mkdocs serve`와 `mkdocs build`는 Material for MkDocs의 지원이 2027년 5월 5일에 끝나니 후속 도구인 [Zensical](https://zensical.org/)을 써 보라는 경고를 출력합니다. 이 경고는 빌드 결과에 영향을 주지 않습니다.
+`mkdocs serve`와 `mkdocs build`는 Material for MkDocs의 지원이 2027년 5월 5일에 끝나니 후속 도구인 [Zensical](https://zensical.org/)을 써 보라는 경고를 출력합니다. 이 경고는 빌드 결과에 영향을 주지 않고 `--strict` 빌드도 실패시키지 않습니다.
 
 이 문서 사이트는 아직 Material for MkDocs로 빌드합니다. Zensical은 [MkDocs 플러그인 호환 표](https://zensical.org/docs/compatibility/mkdocs/plugins/)에 없는 플러그인의 설정을 무시하는데, 이 사이트가 쓰는 아래 두 플러그인이 그 표에 없습니다.
 
@@ -297,7 +305,7 @@ mkdocs serve
 
 1. 저장소 Fork 또는 브랜치 생성
 2. 문서 작성/수정
-3. `mkdocs serve`로 로컬 확인
+3. 로컬에서 확인하고 `mkdocs build --strict`로 빌드
 4. Pull Request 생성
 5. 리뷰 후 병합
 

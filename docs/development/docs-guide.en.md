@@ -203,15 +203,23 @@ Supported languages: [MkDocs Material Localization](https://squidfunk.github.io/
 
 ## Previewing Locally
 
+The docs build tools are pinned in `requirements-docs.txt`. A development environment set up from `requirements-dev.txt` already has them.
+
 ```bash
 # Install dependencies (first time only)
-pip install mkdocs mkdocs-material mkdocs-static-i18n mkdocs-include-markdown-plugin mkdocs-render-swagger-plugin
+pip install -r requirements-docs.txt
 
-# Run development server
-mkdocs serve
+# Generate docs/api/openapi.json and run the development server (on Windows, .\scripts\serve-docs.ps1)
+./scripts/serve-docs.sh
 
 # View in browser
 # http://127.0.0.1:8000
+```
+
+Before opening a PR, build with the same command as CI. `--strict` fails the build on any warning. A missing `docs/api/openapi.json`, which the Swagger UI on the REST API page reads, is also a warning, so run the script above once before building.
+
+```bash
+mkdocs build --strict
 ```
 
 ### Language-specific URLs
@@ -221,7 +229,7 @@ mkdocs serve
 
 ### Material for MkDocs End-of-Life Warning
 
-`mkdocs serve` and `mkdocs build` print a warning that Material for MkDocs reaches end of life on May 5, 2027 and suggest trying its successor, [Zensical](https://zensical.org/). The warning does not affect the build output.
+`mkdocs serve` and `mkdocs build` print a warning that Material for MkDocs reaches end of life on May 5, 2027 and suggest trying its successor, [Zensical](https://zensical.org/). The warning does not affect the build output and does not fail a `--strict` build.
 
 This site is still built with Material for MkDocs. Zensical ignores the configuration of plugins that are not in its [MkDocs plugin compatibility list](https://zensical.org/docs/compatibility/mkdocs/plugins/), and two plugins this site uses are not in that list.
 
@@ -296,7 +304,7 @@ Store images in the `docs/assets/` folder.
 
 1. Fork the repository or create a branch
 2. Write/edit documentation
-3. Preview locally with `mkdocs serve`
+3. Preview locally and build with `mkdocs build --strict`
 4. Create a Pull Request
 5. Merge after review
 
