@@ -57,8 +57,10 @@ def get_friendship_between(
         user_id_1: str,
         user_id_2: str,
         for_update: bool = False,
+        read: bool = False,
 ) -> Optional[Friendship]:
-    """두 사용자 간의 친구 관계 조회 (방향 무관). for_update는 get_friendship과 같다"""
+    """두 사용자 간의 친구 관계 조회 (방향 무관). for_update는 get_friendship과 같고,
+    read=True면 FOR SHARE로 잠가 그 관계를 바꾸거나 지우는 요청만 기다리게 한다"""
     statement = select(Friendship).where(
         or_(
             and_(
@@ -72,7 +74,7 @@ def get_friendship_between(
         )
     )
     if for_update:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
+        statement = statement.with_for_update(read=read).execution_options(populate_existing=True)
     return session.exec(statement).first()
 
 
@@ -133,9 +135,13 @@ def get_blocked_users(session: Session, user_id: str) -> list[Friendship]:
     return list(session.exec(statement).all())
 
 
-def is_friend(session: Session, user_id_1: str, user_id_2: str) -> bool:
-    """두 사용자가 친구인지 확인"""
-    friendship = get_friendship_between(session, user_id_1, user_id_2)
+def is_friend(session: Session, user_id_1: str, user_id_2: str, for_share: bool = False) -> bool:
+    """두 사용자가 친구인지 확인
+
+    for_share=True면 그 관계 행을 트랜잭션 끝까지 공유 잠금으로 잡는다(FOR SHARE, SQLite에서는 무시). 친구 끊기·차단이
+    진행 중이면 기다렸다가 그 뒤의 관계로 판단하고, 잡은 동안 친구 끊기·차단은 이 트랜잭션을 기다린다.
+    """
+    friendship = get_friendship_between(session, user_id_1, user_id_2, for_update=for_share, read=True)
     return friendship is not None and friendship.status == FriendshipStatus.ACCEPTED
 
 
