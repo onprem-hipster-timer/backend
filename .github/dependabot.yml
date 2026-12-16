@@ -47,6 +47,26 @@ updates:
         patterns:
           - "*"
 
+  # Compose 파일의 이미지 (테스트용 postgres, 양자내성 확인용 postgres·nginx)
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Seoul"
+    commit-message:
+      prefix: "chore"
+    # PostgreSQL 메이저 버전은 파일마다 정한 것을 유지한다
+    ignore:
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      docker-compose-all:
+        patterns:
+          - "*"
+
   # GitHub Actions 버전 (actions/checkout@v4 등)
   - package-ecosystem: "github-actions"
     directory: "/"
