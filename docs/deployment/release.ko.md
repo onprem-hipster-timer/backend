@@ -1,6 +1,6 @@
 # 릴리스
 
-`main`에 머지되면 이미지 빌드, CHANGELOG 갱신, GitHub Release, Cloud Run 배포가 이어집니다. 사람이 하는 일은 DB 마이그레이션 승인뿐입니다([프로덕션 배포](production.md#cloud-run-github-actions)). 워크플로는 `.github/workflows/docker-build.yml`(빌드·릴리스)과 `deploy.yml`(배포)입니다.
+`main`에 머지되면 이미지 빌드, CHANGELOG 갱신, GitHub Release, Cloud Run 배포가 이어집니다. 사람이 하는 일은 DB 마이그레이션 승인뿐입니다([프로덕션 배포](production.md#cloud-run-자동-배포-github-actions)). 워크플로는 `.github/workflows/docker-build.yml`(빌드·릴리스)과 `deploy.yml`(배포)입니다.
 
 ## 흐름
 
