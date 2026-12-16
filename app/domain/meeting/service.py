@@ -219,9 +219,10 @@ class MeetingService:
 
         같은 사용자의 요청 둘이 동시에 만들려 하면 unique 제약(uq_meeting_participant_meeting_user)이
         하나만 남긴다. 진 쪽은 SAVEPOINT만 되돌리고 이긴 쪽의 참여자를 다시 읽는다.
+        있던 참여자는 잠그고 다시 확인한다. 기다리는 동안 소유자가 뺐으면 새로 만든다.
         """
         existing = crud.get_participant_by_user_id(self.session, meeting_id, self.owner_id)
-        if existing:
+        if existing and crud.lock_participant(self.session, existing.id):
             return existing, False
 
         # 앞서 쌓인 변경은 SAVEPOINT 밖에서 먼저 flush해, 그 변경의 IntegrityError를 여기서 삼키지 않는다
