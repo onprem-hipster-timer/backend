@@ -216,7 +216,7 @@ pip install -r requirements-docs.txt
 # http://127.0.0.1:8000
 ```
 
-Before opening a PR, build with the same command as CI. `--strict` fails the build on any warning. A missing `docs/api/openapi.json`, which the Swagger UI on the REST API page reads, is also a warning, so run the script above once before building.
+CI (`.github/workflows/docs.yml`) builds with `mkdocs build --strict` on every PR that touches the docs, and deploys the build to <https://onprem-hipster-timer.github.io/backend/> once it is merged into `main`. `--strict` fails the build on any warning. Build with the same command before opening a PR. A missing `docs/api/openapi.json`, which the Swagger UI on the REST API page reads, is also a warning, so run the script above once before building.
 
 ```bash
 mkdocs build --strict

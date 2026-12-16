@@ -1,6 +1,23 @@
 name: Deploy Documentation
 
+# PR에서는 빌드만 확인하고, main 푸시와 수동 실행에서만 GitHub Pages에 배포한다
 on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
+      - 'app/**'  # OpenAPI 스펙 변경 감지
+      - 'README.md'  # include-markdown → index.en.md
+      - 'README.ko.md'  # include-markdown → index.ko.md
+      - 'CHANGELOG.md'  # include-markdown → changelog.*.md
+      - 'CODE_OF_CONDUCT.md'  # include-markdown → code-of-conduct.*.md
+      - 'CONTRIBUTING.md'  # include-markdown → contributing.en.md
+      - 'CONTRIBUTING.ko.md'  # include-markdown → contributing.ko.md
+      - 'LICENSE'  # include-markdown → license.*.md
+      - 'SECURITY.md'  # include-markdown → security.*.md
+      - '.github/workflows/docs.yml'
   push:
     branches: [ main ]
     paths:
@@ -16,17 +33,16 @@ on:
       - 'CONTRIBUTING.ko.md'  # include-markdown → contributing.ko.md
       - 'LICENSE'  # include-markdown → license.*.md
       - 'SECURITY.md'  # include-markdown → security.*.md
+      - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# 동시 배포 방지
+# PR 빌드는 PR마다 묶어 새 커밋이 오면 이전 빌드를 취소한다. main의 실행은 취소하지 않는다
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -68,18 +84,24 @@ jobs:
       - name: Build MkDocs
         run: mkdocs build --strict
 
-      - name: Setup Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: 'site'
 
   deploy:
+    if: github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # 동시 배포 방지
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     needs: build
     steps:

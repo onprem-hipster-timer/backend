@@ -217,7 +217,7 @@ pip install -r requirements-docs.txt
 # http://127.0.0.1:8000
 ```
 
-PR을 올리기 전에 CI와 같은 명령으로 빌드합니다. `--strict`는 경고가 하나라도 있으면 빌드를 실패시킵니다. REST API 페이지의 Swagger UI가 읽는 `docs/api/openapi.json`이 없어도 경고가 나므로, 위 스크립트를 한 번 실행한 뒤에 빌드합니다.
+CI(`.github/workflows/docs.yml`)는 문서에 닿는 PR마다 `mkdocs build --strict`로 빌드하고, `main`에 병합되면 그 빌드 결과를 <https://onprem-hipster-timer.github.io/backend/>에 배포합니다. `--strict`는 경고가 하나라도 있으면 빌드를 실패시킵니다. PR을 올리기 전에 같은 명령으로 빌드합니다. REST API 페이지의 Swagger UI가 읽는 `docs/api/openapi.json`이 없어도 경고가 나므로, 위 스크립트를 한 번 실행한 뒤에 빌드합니다.
 
 ```bash
 mkdocs build --strict
