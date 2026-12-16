@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Pinned image base**: `Dockerfile` builds from `python:3.14-slim` pinned by digest, so the weekly Dependabot `docker` update reads and bumps it. It no longer takes the `PYTHON_VERSION` build argument; `Dockerfile.test` still does, for the version matrix.
+- **Pinned workflow actions**: every external action in `.github/workflows/` is pinned to a commit SHA with its version in a comment; the weekly Dependabot `github-actions` update bumps both.
 
 ---
 
