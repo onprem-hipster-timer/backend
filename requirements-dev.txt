@@ -39,7 +39,7 @@ backrefs==6.1
     # via mkdocs-material
 beautifulsoup4==4.14.3
     # via mkdocs-swagger-ui-tag
-bracex==3.3
+bracex==3.2.3
     # via wcmatch
 build==1.4.0
     # via pip-tools
@@ -295,7 +295,7 @@ rpds-py==2026.9.1
     #   -r requirements.txt
     #   jsonschema
     #   referencing
-soupsieve==4.1.5
+soupsieve==4.1.1
     # via beautifulsoup4
 sqlalchemy[asyncio]==2.1.10
     # via
@@ -350,7 +350,7 @@ tzdata==2026.6
     # via
     #   -r requirements.txt
     #   python-dateutil
-urllib3==2.8.1
+urllib3==2.8.0
     # via requests
 uvicorn[standard]==0.55.0
     # via
@@ -366,7 +366,7 @@ watchfiles==1.1.1
     # via
     #   -r requirements.txt
     #   uvicorn
-wcmatch==13.0.1
+wcmatch==12.0.3
     # via mkdocs-include-markdown-plugin
 websockets==16.0
     # via
