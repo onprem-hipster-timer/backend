@@ -73,7 +73,7 @@ sequenceDiagram
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | X | - | 그 클라이언트의 비밀 값 |
 | `HIPSTER_TIMER_AUTH_ADMIN_AUDIENCE` | X | - | admin API 토큰 요청의 audience |
 
-전체 목록은 [환경 변수](../getting-started/configuration.ko.md)와 [프로덕션 배포](../deployment/production.ko.md)에 있습니다.
+전체 목록은 [환경 변수](../getting-started/configuration.md)와 [프로덕션 배포](../deployment/production.ko.md)에 있습니다.
 
 ### 예시 설정 (.env)
 

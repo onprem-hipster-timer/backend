@@ -241,10 +241,22 @@ Both are items in the Zensical backlog: [mkdocs-static-i18n support](https://git
 
 ### Links
 
-**Links within the same language** (recommended):
+Write links between pages without the language suffix.
 
 ```markdown
 See the [Authentication Guide](../guides/auth.md) for details.
+```
+
+The build points such a link to the page in the same language, or to the Korean page when that language has none. Pages that exist only in Korean are also published on the English site (`/en/`), and the English site has no `.ko.md` of a page that has an English version, so a link written with `.ko.md` cannot find its target there.
+
+To link to a section of a page that has a translation, give its heading an ID that both languages share and link to that ID. Generated IDs follow the heading text, so they differ between languages.
+
+```markdown
+## Proxy Settings (Cloudflare / Trusted Proxy) { #proxy-settings }
+```
+
+```markdown
+[Proxy Settings](../getting-started/configuration.md#proxy-settings)
 ```
 
 **External links**:

@@ -170,7 +170,7 @@ With `ENVIRONMENT=production` and `REALTIME_BACKEND=cloudflare`, startup fails i
 
 > 📖 **Detailed Guide**: [Rate Limiting Guide](../development/rate-limit.ko.md)
 
-## Proxy Settings (Cloudflare / Trusted Proxy)
+## Proxy Settings (Cloudflare / Trusted Proxy) { #proxy-settings }
 
 | Variable | Description | Default |
 |----------|-------------|---------|

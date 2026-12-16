@@ -414,4 +414,4 @@ backend는 요청 사이에 상태를 남기지 않습니다. 세션 id를 만�
 
 - [MCP 도구 개발](../development/mcp-tools.ko.md) (코드 구조, 도구 추가, 테스트)
 - [인증 가이드의 MCP 토큰](auth.ko.md#mcp-토큰)
-- [환경 변수](../getting-started/configuration.ko.md)
+- [환경 변수](../getting-started/configuration.md)
