@@ -109,9 +109,9 @@ class TodoService:
         if child_id is not None and parent_id == child_id:
             raise TodoSelfReferenceError()
 
-        # 부모 Todo 존재 확인
+        # 부모 Todo 존재 확인. 부모 행을 FOR KEY SHARE로 잡아, 부모 삭제가 진행 중이면 기다렸다가 이 오류다
         parent = crud.get_todo(self.session, parent_id, self.owner_id)
-        if not parent:
+        if not parent or not crud.lock_todo_for_share(self.session, parent_id, self.owner_id, key_share=True):
             raise TodoInvalidParentError()
 
         # 그룹 일관성 확인
