@@ -50,6 +50,22 @@ def get_todo(
     return session.exec(statement).first()
 
 
+def lock_todo_for_share(session: Session, todo_id: UUID, owner_id: str, key_share: bool = False) -> bool:
+    """owner_id의 Todo 행을 트랜잭션 끝까지 공유 잠금으로 잡고(FOR SHARE, key_share=True면 FOR KEY SHARE,
+    SQLite에서는 무시) 있으면 True. Todo에 다른 행을 연결하기 전에 부른다.
+
+    잡을 때 Todo 삭제가 진행 중이면 기다리고, 그동안 지워졌으면 False. FOR SHARE는 Todo를 바꾸거나 지우는 요청도
+    기다리게 해 그 삭제가 새 연결까지 보게 한다. 다른 행을 이미 잠근 트랜잭션은 교착을 피하려고 FOR KEY SHARE를 쓴다.
+    """
+    statement = (
+        select(Todo.id)
+        .where(Todo.id == todo_id)
+        .where(Todo.owner_id == owner_id)
+        .with_for_update(read=True, key_share=key_share)
+    )
+    return session.exec(statement).first() is not None
+
+
 def get_todo_by_id(session: Session, todo_id: UUID) -> Todo | None:
     """
     ID로 Todo 조회 (소유자 검증 없음 - 접근 제어는 Service에서 처리)

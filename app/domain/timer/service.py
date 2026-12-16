@@ -132,6 +132,8 @@ class TimerService:
             if not schedule_id and todo.schedules:
                 schedule_id = todo.schedules[0].id
 
+        self._lock_links(todo_id, schedule_id)
+
         # 타이머 생성 (status = RUNNING, started_at = 현재 시간)
         now = ensure_utc_naive(datetime.now(UTC))
         timer_data = {
@@ -156,6 +158,15 @@ class TimerService:
 
         self._enqueue_realtime(TimerAction.START, timer)
         return timer
+
+    def _lock_links(self, todo_id: UUID | None, schedule_id: UUID | None, key_share: bool = False) -> None:
+        """연결할 Todo → 일정 순서로 공유 잠금을 잡는다(lock_todo_for_share, lock_schedule_for_share).
+        삭제가 진행 중이면 기다렸다가 TodoNotFoundError·ScheduleNotFoundError다. key_share=False(FOR SHARE)면 잡은 동안의
+        삭제는 이 타이머를 보고, 이미 타이머를 잠근 수정은 교착을 피하려고 key_share=True(FOR KEY SHARE)로 부른다"""
+        if todo_id and not todo_crud.lock_todo_for_share(self.session, todo_id, self.owner_id, key_share):
+            raise TodoNotFoundError()
+        if schedule_id and not schedule_crud.lock_schedule_for_share(self.session, schedule_id, self.owner_id, key_share):
+            raise ScheduleNotFoundError()
 
     def get_timer(self, timer_id: UUID) -> TimerSession:
         """
@@ -618,25 +629,17 @@ class TimerService:
         # 서비스에서 수동 처리할 컬럼 추적
         exclude_fields = []
 
-        # todo_id 처리 (요청에 포함된 경우에만)
+        # todo_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'todo_id' in update_data:
             new_todo_id = update_data['todo_id']
-            if new_todo_id is not None:
-                # 존재 및 권한 검증
-                todo = todo_crud.get_todo(self.session, new_todo_id, self.owner_id)
-                if not todo:
-                    raise TodoNotFoundError()
+            self._lock_links(new_todo_id, None, key_share=True)
             timer.todo_id = new_todo_id
             exclude_fields.append('todo_id')
 
-        # schedule_id 처리 (요청에 포함된 경우에만)
+        # schedule_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'schedule_id' in update_data:
             new_schedule_id = update_data['schedule_id']
-            if new_schedule_id is not None:
-                # 존재 및 권한 검증
-                schedule = schedule_crud.get_schedule(self.session, new_schedule_id, self.owner_id)
-                if not schedule:
-                    raise ScheduleNotFoundError()
+            self._lock_links(None, new_schedule_id, key_share=True)
             timer.schedule_id = new_schedule_id
             exclude_fields.append('schedule_id')
 
