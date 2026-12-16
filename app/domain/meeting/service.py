@@ -132,7 +132,8 @@ class MeetingService:
         :raises InvalidMeetingError: 저장된 값에 수정 내용을 합친 미팅이 생성 규칙을 어기는 경우
             (방식의 규칙은 MODE_RULE_FIELDS가 바뀔 때만), allow_guests에 true를 보냈는데 공개 범위가 PUBLIC이 아닌 경우
         """
-        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id)
+        # 미팅 행을 잠그고 읽는다. 미팅 삭제·공개 범위 쓰기와 차례로 일어나고, 기다리는 동안 지워졌으면 MeetingNotFoundError
+        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id, for_update=True, key_share=True)
         if not meeting:
             raise MeetingNotFoundError()
 

@@ -38,11 +38,12 @@ def get_meeting(
         meeting_id: UUID,
         owner_id: str,
         for_update: bool = False,
+        key_share: bool = False,
 ) -> Optional[Meeting]:
     """ID로 일정 조율 조회 (owner_id 검증 포함)
 
-    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고,
-    그동안 지워졌으면 None
+    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, 지우지 않고 바꿀 때는 key_share=True로 FOR NO KEY UPDATE,
+    SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 None
     """
     statement = (
         select(Meeting)
@@ -50,7 +51,7 @@ def get_meeting(
         .where(Meeting.owner_id == owner_id)
     )
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update(key_share=key_share).execution_options(populate_existing=True)
     return session.exec(statement).first()
 
 
