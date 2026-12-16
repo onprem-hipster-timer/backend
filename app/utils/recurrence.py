@@ -4,10 +4,45 @@
 RRULE 기반으로 반복 일정의 가상 인스턴스를 생성합니다.
 """
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
+from dateutil import parser
 from dateutil.rrule import rrulestr
+
+
+def _split_until(recurrence_rule: str) -> tuple[str, Optional[datetime]]:
+    """
+    RRULE에서 UNTIL을 떼어 UTC naive 시각으로 돌려준다
+
+    일정 시작 시각이 UTC naive이므로 UNTIL은 UTC로 읽는다: `Z`가 붙은 값은 그 UTC 시각,
+    시간대 없는 값은 UTC 시각, 날짜만 있는 값은 그날 00:00 UTC.
+    UNTIL을 규칙에 남기면 dateutil이 UTC UNTIL을 거부하고 COUNT와 함께일 때 경고하므로, 펼칠 때 자른다.
+
+    :param recurrence_rule: RRULE 문자열 (앞의 "RRULE:"은 있어도 된다)
+    :return: (UNTIL을 뺀 규칙, UNTIL). RRULE 한 줄이 아닌 문자열은 그대로 두고 UNTIL은 None
+    :raises ValueError: UNTIL이 날짜가 아니거나 UTC가 아닌 시간대인 경우
+    """
+    # dateutil이 RRULE 하나로 읽는 모양만 다룬다 (공백 없음, 콜론은 "RRULE:"에만)
+    if len(recurrence_rule.split()) != 1 or (
+            ":" in recurrence_rule and not recurrence_rule.upper().startswith("RRULE:")
+    ):
+        return recurrence_rule, None
+
+    prefix, colon, body = recurrence_rule.rpartition(":")
+    parts = []
+    until = None
+    for part in body.split(";"):
+        name, _, value = part.partition("=")
+        if name.upper() != "UNTIL":
+            parts.append(part)
+            continue
+        until = parser.parse(value.upper())
+        if until.tzinfo is not None:
+            if until.utcoffset() != timedelta(0):
+                raise ValueError("UNTIL must be in UTC")
+            until = until.replace(tzinfo=None)
+    return prefix + colon + ";".join(parts), until
 
 
 class RecurrenceCalculator:
@@ -42,15 +77,10 @@ class RecurrenceCalculator:
         # 일정의 지속 시간 계산
         duration = end_time - start_time
 
-        # RRULE에 UNTIL이 없으면 recurrence_end를 UNTIL처럼 적용한다.
-        # COUNT와 UNTIL은 한 RRULE에 함께 둘 수 없으므로(RFC 5545) 규칙에 넣지 않고 펼칠 때 자른다
-        until = None
-        if recurrence_end and "UNTIL" not in recurrence_rule.upper():
-            until = recurrence_end.replace(microsecond=0, tzinfo=None)
-
         try:
+            rule, until = _split_until(recurrence_rule)
             rrule_obj = rrulestr(
-                recurrence_rule,
+                rule,
                 dtstart=start_time,
             )
         except Exception:
@@ -58,6 +88,11 @@ class RecurrenceCalculator:
             if start_time <= query_end and end_time >= query_start:
                 return [(start_time, end_time)]
             return []
+
+        # RRULE에 UNTIL이 없으면 recurrence_end를 UNTIL처럼 적용한다.
+        # COUNT와 UNTIL은 한 RRULE에 함께 둘 수 없으므로(RFC 5545) 규칙에 넣지 않고 펼칠 때 자른다
+        if recurrence_end and "UNTIL" not in recurrence_rule.upper():
+            until = recurrence_end.replace(microsecond=0, tzinfo=None)
 
         # 쿼리 범위 내의 인스턴스만 생성
         instances = []
@@ -96,7 +131,8 @@ class RecurrenceCalculator:
         try:
             # 임시 datetime으로 파싱 테스트
             test_start = datetime(2024, 1, 1, 10, 0, 0)
-            rrulestr(rrule_str, dtstart=test_start)
+            rule, _ = _split_until(rrule_str)
+            rrulestr(rule, dtstart=test_start)
             return True
         except Exception:
             return False

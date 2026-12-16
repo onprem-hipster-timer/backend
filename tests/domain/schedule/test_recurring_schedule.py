@@ -3,7 +3,7 @@
 
 RRULE 기반 반복 일정의 생성, 조회, 수정, 삭제를 테스트합니다.
 """
-from datetime import datetime, UTC
+from datetime import datetime, timedelta, UTC
 from uuid import uuid4
 
 import pytest
@@ -16,7 +16,7 @@ from app.domain.schedule.exceptions import (
 )
 from app.domain.schedule.schema.dto import ScheduleCreate, ScheduleUpdate
 from app.domain.schedule.service import ScheduleService
-from app.models.schedule import ScheduleException
+from app.models.schedule import Schedule, ScheduleException
 
 
 # ==================== 반복 일정 생성 테스트 ====================
@@ -1163,3 +1163,105 @@ def test_invalid_rrule_invalid_freq(test_session, test_user):
     service = ScheduleService(test_session, test_user)
     with pytest.raises(InvalidRecurrenceRuleError):
         service.create_schedule(schedule_data)
+
+
+# ==================== 규칙의 UNTIL 테스트 ====================
+
+def _create_weekly_from_jan_1(service, recurrence_rule, recurrence_end=None):
+    """2024-01-01(월) 10:00 UTC에 시작하는 반복 일정"""
+    return service.create_schedule(ScheduleCreate(
+        title="주간 회의",
+        start_time=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC),
+        end_time=datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC),
+        recurrence_rule=recurrence_rule,
+        recurrence_end=recurrence_end,
+    ))
+
+
+def _occurrence_starts(service, parent_id, start=datetime(2024, 1, 1, tzinfo=UTC),
+                       end=datetime(2024, 3, 31, 23, 59, 59, tzinfo=UTC)):
+    """기간 조회로 펼친 회차의 시작 시각 (UTC naive)"""
+    return [s.start_time for s in service.get_schedules_by_date_range(start, end) if s.parent_id == parent_id]
+
+
+def _mondays_through(last_start):
+    """2024-01-01 10:00부터 last_start까지 매주 월요일 10:00"""
+    starts = [datetime(2024, 1, 1, 10, 0, 0)]
+    while starts[-1] < last_start:
+        starts.append(starts[-1] + timedelta(weeks=1))
+    return starts
+
+
+@pytest.mark.parametrize(("recurrence_rule", "last_start"), [
+    ("FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205T100000Z", datetime(2024, 2, 5, 10, 0, 0)),
+    ("FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205T095959Z", datetime(2024, 1, 29, 10, 0, 0)),
+    ("RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205T100000Z", datetime(2024, 2, 5, 10, 0, 0)),
+    ("freq=weekly;byday=mo;until=20240205t100000z", datetime(2024, 2, 5, 10, 0, 0)),
+    ("UNTIL=20240205T100000Z;FREQ=WEEKLY;BYDAY=MO", datetime(2024, 2, 5, 10, 0, 0)),
+    ("FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205T100000", datetime(2024, 2, 5, 10, 0, 0)),
+    ("FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205", datetime(2024, 1, 29, 10, 0, 0)),
+], ids=["UTC_UNTIL_시각의_회차", "UTC_UNTIL_1초_뒤의_회차", "RRULE_접두사", "소문자", "UNTIL이_맨_앞", "시간대_없음", "날짜만"])
+def test_rrule_until_forms(test_session, test_user, recurrence_rule, last_start):
+    """UNTIL은 UTC 시각(Z), 시간대 없는 시각, 날짜(그날 00:00)를 모두 UTC로 읽고 그 시각에 시작하는 회차까지 펼친다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(service, recurrence_rule)
+
+    assert _occurrence_starts(service, parent.id) == _mondays_through(last_start)
+
+
+def test_update_rrule_to_utc_until(test_session, test_user):
+    """반복 규칙을 UTC UNTIL이 있는 규칙으로 바꾸면 UNTIL 시각의 회차까지 남는다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(service, "FREQ=WEEKLY;BYDAY=MO")
+
+    service.update_schedule(parent.id, ScheduleUpdate(recurrence_rule="FREQ=WEEKLY;BYDAY=MO;UNTIL=20240115T100000Z"))
+
+    assert _occurrence_starts(service, parent.id) == _mondays_through(datetime(2024, 1, 15, 10, 0, 0))
+
+
+def test_occurrence_at_utc_until(test_session, test_user):
+    """UTC UNTIL 시각의 회차는 조회·수정할 수 있고, 그 다음 회차는 없다"""
+    service = ScheduleService(test_session, test_user)
+    parent = _create_weekly_from_jan_1(service, "FREQ=WEEKLY;BYDAY=MO;UNTIL=20240115T100000Z")
+    last = datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC)
+
+    service.update_recurring_instance(parent.id, last, ScheduleUpdate(title="마지막 회의"))
+
+    instance, _ = service.get_recurring_instance(parent.id, last)
+    assert (instance.start_time, instance.title) == (datetime(2024, 1, 15, 10, 0, 0), "마지막 회의")
+    with pytest.raises(ScheduleNotFoundError):
+        service.get_recurring_instance(parent.id, datetime(2024, 1, 22, 10, 0, 0, tzinfo=UTC))
+
+
+@pytest.mark.parametrize("recurrence_rule", [
+    "FREQ=WEEKLY;BYDAY=MO;UNTIL=20240205T100000+0900",
+    "FREQ=WEEKLY;BYDAY=MO;UNTIL=NOTADATE",
+    "FREQ=WEEKLY;BYDAY=MO;UNTIL=",
+], ids=["UTC가_아닌_시간대", "날짜가_아닌_값", "빈_값"])
+def test_invalid_rrule_until(test_session, test_user, recurrence_rule):
+    """UNTIL이 UTC가 아닌 시간대이거나 날짜가 아니면 InvalidRecurrenceRuleError"""
+    service = ScheduleService(test_session, test_user)
+
+    with pytest.raises(InvalidRecurrenceRuleError):
+        _create_weekly_from_jan_1(service, recurrence_rule)
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+@pytest.mark.parametrize(("recurrence_rule", "last_start"), [
+    ("FREQ=WEEKLY;BYDAY=MO;COUNT=3;UNTIL=20240205T100000", datetime(2024, 1, 15, 10, 0, 0)),
+    ("FREQ=WEEKLY;BYDAY=MO;COUNT=5;UNTIL=20240122T100000", datetime(2024, 1, 22, 10, 0, 0)),
+], ids=["COUNT가_먼저", "UNTIL이_먼저"])
+def test_stored_rrule_with_count_and_until(test_session, test_user, recurrence_rule, last_start):
+    """COUNT와 UNTIL이 함께 저장된 규칙은 먼저 닿는 쪽에서 끝나고, 펼칠 때 dateutil의 폐기 경고가 나지 않는다"""
+    parent = Schedule(
+        owner_id=test_user.sub,
+        title="주간 회의",
+        start_time=datetime(2024, 1, 1, 10, 0, 0),
+        end_time=datetime(2024, 1, 1, 12, 0, 0),
+        recurrence_rule=recurrence_rule,
+    )
+    test_session.add(parent)
+    test_session.flush()
+    service = ScheduleService(test_session, test_user)
+
+    assert _occurrence_starts(service, parent.id) == _mondays_through(last_start)
