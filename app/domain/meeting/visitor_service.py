@@ -77,8 +77,11 @@ class MeetingGuestService(MeetingVisitorService):
         """게스트의 참여자를 만들고 (참여자, 새로 만들었는지)를 돌려준다. 이미 있으면 그 참여자.
 
         표시 이름은 게스트 이름이다. 같은 게스트의 요청 둘이 동시에 만들려 하면 UNIQUE(guest_id)가 하나만 남긴다.
+        미팅 삭제가 진행 중이면 기다렸다가 MeetingNotFoundError다.
         """
         self.get_meeting(meeting_id)
+        if not crud.lock_meeting_for_share(self.session, meeting_id):
+            raise MeetingNotFoundError()
         existing = crud.get_participant_by_guest_id(self.session, self.guest.id)
         if existing is not None:
             return existing, False

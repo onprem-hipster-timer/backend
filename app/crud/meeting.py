@@ -55,6 +55,16 @@ def get_meeting(
     return session.exec(statement).first()
 
 
+def lock_meeting_for_share(
+        session: Session,
+        meeting_id: UUID,
+) -> bool:
+    """미팅 행을 트랜잭션 끝까지 잠그고(FOR KEY SHARE, SQLite에서는 무시) 아직 있으면 True.
+    미팅 삭제가 잡고 있으면 기다리고, 그동안 지워졌으면 False. 미팅을 바꾸는 요청은 기다리지 않는다"""
+    statement = select(Meeting.id).where(Meeting.id == meeting_id).with_for_update(read=True, key_share=True)
+    return session.exec(statement).first() is not None
+
+
 def get_meeting_by_id(
         session: Session,
         meeting_id: UUID,

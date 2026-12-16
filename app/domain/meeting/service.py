@@ -200,10 +200,12 @@ class MeetingService:
         :param meeting_id: 일정 조율 ID
         :param data: 참여자 생성 데이터
         :return: (참여자, 새로 만들었는지)
-        :raises MeetingNotFoundError: 일정 조율이 없거나 접근할 수 없는 경우
+        :raises MeetingNotFoundError: 일정 조율이 없거나 접근할 수 없는 경우. 미팅 삭제가 진행 중이었으면 기다렸다가 이 오류다
         """
         # 접근 권한 확인
         self.get_meeting_with_access_check(meeting_id)
+        if not crud.lock_meeting_for_share(self.session, meeting_id):
+            raise MeetingNotFoundError()
 
         participant, created = self._get_or_create_participant(meeting_id, data)
         if not created:
