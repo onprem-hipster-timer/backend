@@ -187,6 +187,20 @@ def get_participant_by_guest_id(
     return session.exec(_locked(statement, lock)).first()
 
 
+def lock_participant(
+        session: Session,
+        participant_id: UUID,
+) -> bool:
+    """참여자 행을 트랜잭션 끝까지 잠그고(FOR NO KEY UPDATE, SQLite에서는 무시) 아직 있으면 True.
+    다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 False"""
+    statement = (
+        select(MeetingParticipant.id)
+        .where(MeetingParticipant.id == participant_id)
+        .with_for_update(key_share=True)
+    )
+    return session.exec(statement).first() is not None
+
+
 def delete_participant(session: Session, participant: MeetingParticipant) -> None:
     """참여자 삭제 (가능 시간은 DB의 ON DELETE CASCADE가 지운다)"""
     session.delete(participant)

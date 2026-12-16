@@ -460,6 +460,12 @@ def replace_time_slots(
         participant_id: UUID,
         time_slots: List[TimeSlotCreate],
 ) -> List[MeetingTimeSlot]:
-    """참여자의 시간 슬롯을 모두 지우고 time_slots로 바꾼다"""
+    """참여자의 시간 슬롯을 모두 지우고 time_slots로 바꾼다
+
+    참여자 행을 먼저 잠근다(crud.lock_participant). 같은 참여자의 저장은 차례로 일어나 나중 것이 통째로 바꾸고,
+    기다리는 동안 참여자가 지워졌으면(참여자 빼기, 게스트 폐기·가져오기) MeetingParticipantNotFoundError
+    """
+    if not crud.lock_participant(session, participant_id):
+        raise MeetingParticipantNotFoundError()
     crud.delete_participant_time_slots(session, participant_id)
     return [crud.create_time_slot(session, participant_id, slot_data) for slot_data in time_slots]
