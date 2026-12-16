@@ -68,16 +68,16 @@ def _make_friends(client_a, client_b) -> None:
 
 
 @pytest.mark.e2e
-def test_expiry_after_resume_uses_stored_elapsed(e2e_client):
+def test_expiry_after_resume_uses_stored_elapsed(e2e_client, frozen_now):
     """일시정지(elapsed 20) 뒤 재개하고 50초가 지나면 만료. 만료 시각은 재개 + 40초"""
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=_ago(20))
+    _set(timer_id, started_at=frozen_now - timedelta(seconds=20))
     paused = e2e_client.patch(f"/v1/timers/{timer_id}/pause").json()
-    assert 20 <= paused["elapsed_time"] < 25
+    assert paused["elapsed_time"] == 20
     stored_elapsed = paused["elapsed_time"]
 
     assert e2e_client.patch(f"/v1/timers/{timer_id}/resume").status_code == 200
-    resumed_at = _ago(50)
+    resumed_at = frozen_now - timedelta(seconds=50)
     _set(timer_id, started_at=resumed_at)
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
@@ -90,12 +90,12 @@ def test_expiry_after_resume_uses_stored_elapsed(e2e_client):
 
 
 @pytest.mark.e2e
-def test_not_expired_one_second_before_after_resume(e2e_client):
+def test_not_expired_one_second_before_after_resume(e2e_client, frozen_now):
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=_ago(20))
+    _set(timer_id, started_at=frozen_now - timedelta(seconds=20))
     e2e_client.patch(f"/v1/timers/{timer_id}/pause")
     e2e_client.patch(f"/v1/timers/{timer_id}/resume")
-    _set(timer_id, started_at=_ago(ALLOCATED - 20 - 5))
+    _set(timer_id, started_at=frozen_now - timedelta(seconds=ALLOCATED - 20 - 1))
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
 
