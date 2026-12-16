@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **Image dependencies in a virtual environment**: `Dockerfile` installs `requirements.txt` into a virtual environment at `/opt/venv` in a separate build stage and copies only that environment into the image, so pip no longer warns about running as root during the build. `/opt/venv/bin` comes first on `PATH`; `python`, `pip`, `uvicorn` and `alembic` in the container (the default command, commands passed to the entrypoint such as the migration job, `scripts/check_pq_key_exchange.py`) run from it. The packages are no longer in the system `site-packages`: an image built `FROM` this one adds packages with the `pip` on `PATH`, not `/usr/local/bin/pip`. The entrypoint, user switch, port, volume and the other environment variables are unchanged.
 
 ---
 

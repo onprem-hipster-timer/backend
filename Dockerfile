@@ -15,6 +15,24 @@ ENV PYTHONDONTWRITEBYTECODE=1
 # the application crashes without emitting any logs due to buffering.
 ENV PYTHONUNBUFFERED=1
 
+# 앱의 Python 패키지는 가상 환경 /opt/venv에 있다. python, uvicorn, alembic이 이 환경에서 실행된다
+ENV PATH="/opt/venv/bin:$PATH"
+
+# 의존성은 이 단계의 가상 환경에 설치하고, 최종 이미지에는 그 환경만 복사한다
+FROM base AS venv
+
+RUN python -m venv /opt/venv
+
+# Download dependencies as a separate step to take advantage of Docker's caching.
+# Leverage a cache mount to /root/.cache/pip to speed up subsequent builds.
+# Leverage a bind mount to requirements.txt to avoid having to copy them into
+# into this layer.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=bind,source=requirements.txt,target=requirements.txt \
+    python -m pip install -r requirements.txt
+
+FROM base
+
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
 
@@ -32,13 +50,7 @@ RUN adduser \
     --uid "${UID}" \
     appuser
 
-# Download dependencies as a separate step to take advantage of Docker's caching.
-# Leverage a cache mount to /root/.cache/pip to speed up subsequent builds.
-# Leverage a bind mount to requirements.txt to avoid having to copy them into
-# into this layer.
-RUN --mount=type=cache,target=/root/.cache/pip \
-    --mount=type=bind,source=requirements.txt,target=requirements.txt \
-    python -m pip install -r requirements.txt
+COPY --from=venv /opt/venv /opt/venv
 
 # gosu: nologin 쉘 계정에서도 안전하게 권한 전환
 RUN apt-get update && apt-get install -y --no-install-recommends gosu && rm -rf /var/lib/apt/lists/*
