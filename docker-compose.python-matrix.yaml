@@ -104,7 +104,7 @@ services:
   # PostgreSQL 서비스 (프로파일로 선택적 사용)
   # ============================================
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
     container_name: test-matrix-postgres
     profiles: ["postgres"]
     ports:
