@@ -159,13 +159,13 @@ class TimerService:
         self._enqueue_realtime(TimerAction.START, timer)
         return timer
 
-    def _lock_links(self, todo_id: UUID | None, schedule_id: UUID | None, key_share: bool = False) -> None:
-        """연결할 Todo → 일정 순서로 공유 잠금을 잡는다(lock_todo_for_share, lock_schedule_for_share).
-        삭제가 진행 중이면 기다렸다가 TodoNotFoundError·ScheduleNotFoundError다. key_share=False(FOR SHARE)면 잡은 동안의
-        삭제는 이 타이머를 보고, 이미 타이머를 잠근 수정은 교착을 피하려고 key_share=True(FOR KEY SHARE)로 부른다"""
-        if todo_id and not todo_crud.lock_todo_for_share(self.session, todo_id, self.owner_id, key_share):
+    def _lock_links(self, todo_id: UUID | None, schedule_id: UUID | None) -> None:
+        """연결할 Todo → 일정 순서로 공유 잠금(FOR KEY SHARE)을 잡는다(lock_todo_for_share, lock_schedule_for_share).
+        삭제가 진행 중이면 기다렸다가 TodoNotFoundError·ScheduleNotFoundError다. 잡은 동안의 삭제는 이 타이머를 본다.
+        FOR NO KEY UPDATE와 겹치지 않아, 다른 Todo·타이머를 이미 잠근 수정이 불러도 교착하지 않는다"""
+        if todo_id and not todo_crud.lock_todo_for_share(self.session, todo_id, self.owner_id):
             raise TodoNotFoundError()
-        if schedule_id and not schedule_crud.lock_schedule_for_share(self.session, schedule_id, self.owner_id, key_share):
+        if schedule_id and not schedule_crud.lock_schedule_for_share(self.session, schedule_id, self.owner_id):
             raise ScheduleNotFoundError()
 
     def get_timer(self, timer_id: UUID) -> TimerSession:
@@ -632,14 +632,14 @@ class TimerService:
         # todo_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'todo_id' in update_data:
             new_todo_id = update_data['todo_id']
-            self._lock_links(new_todo_id, None, key_share=True)
+            self._lock_links(new_todo_id, None)
             timer.todo_id = new_todo_id
             exclude_fields.append('todo_id')
 
         # schedule_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'schedule_id' in update_data:
             new_schedule_id = update_data['schedule_id']
-            self._lock_links(None, new_schedule_id, key_share=True)
+            self._lock_links(None, new_schedule_id)
             timer.schedule_id = new_schedule_id
             exclude_fields.append('schedule_id')
 

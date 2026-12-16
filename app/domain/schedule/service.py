@@ -276,7 +276,9 @@ class ScheduleService:
         :raises SourceTodoPolicyRequiredError: source-linked 일정인데 정책 누락
         :raises LinkedTimerPolicyRequiredError: 연결 타이머가 있는데 정책 누락
         """
-        schedule = self._get_schedule_for_write(schedule_id)
+        self._get_schedule_for_write(schedule_id)
+        # FOR UPDATE로 올린다. 이 일정에 타이머를 연결하는 요청(FOR KEY SHARE)이 끝나기를 기다렸다가 연결된 것을 읽는다
+        schedule = crud.get_schedule(self.session, schedule_id, self.owner_id, for_update=True, key_share=False)
 
         # source-linked 일정이면 source Todo 처리 정책 필수 (연결 없으면 불필요)
         if schedule.source_todo_id is not None and source_todo_policy is None:

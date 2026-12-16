@@ -31,12 +31,13 @@ def get_todo(
         todo_id: UUID,
         owner_id: str,
         for_update: bool = False,
+        key_share: bool = True,
 ) -> Todo | None:
     """
     ID로 Todo 조회 (owner_id 검증 포함)
 
-    for_update=True면 트랜잭션 끝까지 행을 잠그고(FOR NO KEY UPDATE, SQLite에서는 무시),
-    세션에 이미 올라온 객체도 잠근 뒤의 DB 값으로 덮어쓴다.
+    for_update=True면 트랜잭션 끝까지 행을 잠그고(FOR NO KEY UPDATE, key_share=False면 FOR UPDATE,
+    SQLite에서는 무시), 세션에 이미 올라온 객체도 잠근 뒤의 DB 값으로 덮어쓴다.
     """
     statement = (
         select(Todo)
@@ -44,24 +45,24 @@ def get_todo(
         .where(Todo.owner_id == owner_id)
     )
     if for_update:
-        statement = statement.with_for_update(key_share=True).execution_options(
+        statement = statement.with_for_update(key_share=key_share).execution_options(
             populate_existing=True
         )
     return session.exec(statement).first()
 
 
-def lock_todo_for_share(session: Session, todo_id: UUID, owner_id: str, key_share: bool = False) -> bool:
-    """owner_id의 Todo 행을 트랜잭션 끝까지 공유 잠금으로 잡고(FOR SHARE, key_share=True면 FOR KEY SHARE,
-    SQLite에서는 무시) 있으면 True. Todo에 다른 행을 연결하기 전에 부른다.
+def lock_todo_for_share(session: Session, todo_id: UUID, owner_id: str) -> bool:
+    """owner_id의 Todo 행을 트랜잭션 끝까지 공유 잠금으로 잡고(FOR KEY SHARE, SQLite에서는 무시) 있으면 True.
 
-    잡을 때 Todo 삭제가 진행 중이면 기다리고, 그동안 지워졌으면 False. FOR SHARE는 Todo를 바꾸거나 지우는 요청도
-    기다리게 해 그 삭제가 새 연결까지 보게 한다. 다른 행을 이미 잠근 트랜잭션은 교착을 피하려고 FOR KEY SHARE를 쓴다.
+    Todo에 다른 행을 연결하기 전에 부른다. Todo 삭제가 진행 중이면 기다리고, 그동안 지워졌으면 False.
+    Todo를 바꾸는 요청(FOR NO KEY UPDATE)과는 겹치지 않고, 삭제는 연결된 것을 읽기 전에 FOR UPDATE로 이 잠금이
+    풀리기를 기다린다(TodoService.delete_todo).
     """
     statement = (
         select(Todo.id)
         .where(Todo.id == todo_id)
         .where(Todo.owner_id == owner_id)
-        .with_for_update(read=True, key_share=key_share)
+        .with_for_update(read=True, key_share=True)
     )
     return session.exec(statement).first() is not None
 
