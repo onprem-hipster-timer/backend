@@ -10,23 +10,23 @@ from fastapi import APIRouter, Depends, status
 from sqlmodel import Session
 
 from app.core.auth import CurrentUser, get_current_user
-from app.crud import meeting as meeting_crud
-from app.crud import schedule as schedule_crud
-from app.crud import timer as timer_crud
-from app.crud import todo as todo_crud
 from app.db.session import get_db_transactional
 from app.domain.visibility.enums import ResourceType
 from app.domain.visibility.exceptions import VisibilityNotFoundError
 from app.domain.visibility.schema.dto import VisibilityPatch, VisibilityUpdate, VisibilityRead
 from app.domain.visibility.service import VisibilityService
+from app.models.meeting import Meeting
+from app.models.schedule import Schedule
+from app.models.timer import TimerSession
+from app.models.todo import Todo
 
 router = APIRouter(prefix="/visibility", tags=["Visibility"])
 
-_RESOURCE_LOADERS = {
-    ResourceType.TODO: todo_crud.get_todo_by_id,
-    ResourceType.SCHEDULE: schedule_crud.get_schedule_by_id,
-    ResourceType.TIMER: timer_crud.get_timer_by_id,
-    ResourceType.MEETING: meeting_crud.get_meeting_by_id,
+_RESOURCE_MODELS = {
+    ResourceType.TODO: Todo,
+    ResourceType.SCHEDULE: Schedule,
+    ResourceType.TIMER: TimerSession,
+    ResourceType.MEETING: Meeting,
 }
 
 
@@ -35,10 +35,19 @@ def _require_resource_owner(
         resource_type: ResourceType,
         resource_id: UUID,
         current_user: CurrentUser,
+        for_update: bool = False,
 ) -> None:
-    """리소스 소유권 검증. 리소스가 없거나 소유자가 아니면 VisibilityNotFoundError 발생."""
-    loader = _RESOURCE_LOADERS[resource_type]
-    resource = loader(session, resource_id)
+    """리소스 소유권 검증. 리소스가 없거나 소유자가 아니면 VisibilityNotFoundError 발생.
+
+    for_update=True면 리소스 행을 트랜잭션 끝까지 잠근다(FOR NO KEY UPDATE, SQLite에서는 무시). 같은 리소스의 공개 범위
+    쓰기와 리소스 삭제는 차례로 일어나고, 기다리는 동안 리소스가 지워졌으면 VisibilityNotFoundError다.
+    """
+    resource = session.get(
+        _RESOURCE_MODELS[resource_type],
+        resource_id,
+        with_for_update={"key_share": True} if for_update else None,
+        populate_existing=for_update,
+    )
     if not resource or resource.owner_id != current_user.sub:
         raise VisibilityNotFoundError()
 
@@ -60,7 +69,7 @@ async def set_visibility(
 
     소유자만 접근권한을 설정할 수 있습니다.
     """
-    _require_resource_owner(session, resource_type, resource_id, current_user)
+    _require_resource_owner(session, resource_type, resource_id, current_user, for_update=True)
 
     service = VisibilityService(session, current_user)
     service.set_visibility(
@@ -93,7 +102,7 @@ async def patch_visibility(
     소유자만 바꿀 수 있습니다. 준 필드만 바꾸고, add_*·remove_*는 지금 허용 목록에 더하고 뺍니다.
     레벨을 다른 레벨로 바꾸면 이전 레벨의 허용 목록은 지워집니다.
     """
-    _require_resource_owner(session, resource_type, resource_id, current_user)
+    _require_resource_owner(session, resource_type, resource_id, current_user, for_update=True)
 
     service = VisibilityService(session, current_user)
     service.patch_visibility(resource_type, resource_id, data)
@@ -141,7 +150,7 @@ async def delete_visibility(
 
     소유자만 접근권한을 삭제할 수 있습니다.
     """
-    _require_resource_owner(session, resource_type, resource_id, current_user)
+    _require_resource_owner(session, resource_type, resource_id, current_user, for_update=True)
 
     service = VisibilityService(session, current_user)
     service.delete_visibility(resource_type, resource_id)
