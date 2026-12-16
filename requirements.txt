@@ -29,7 +29,7 @@ attrs==26.1.0
     #   referencing
 cachetools==7.2.8
     # via -r requirements.in
-certifi==2026.1.4
+certifi==2026.10.18
     # via
     #   httpcore
     #   httpx
