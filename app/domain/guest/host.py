@@ -31,6 +31,11 @@ class GuestHost(Protocol):
         """resource_id 리소스가 지금 게스트를 받는지. 읽기만 하고 세션을 커밋하지 않는다."""
         ...
 
+    def lock(self, session: Session, resource_id: UUID) -> bool:
+        """resource_id 리소스 행을 트랜잭션 끝까지 공유 잠금으로 잡고, 있으면 True.
+        리소스 삭제가 진행 중이면 기다리고, 그동안 지워졌으면 False. 리소스를 바꾸는 요청은 기다리지 않는다."""
+        ...
+
 
 _hosts: dict[ResourceType, GuestHost] = {}
 
@@ -49,3 +54,9 @@ def host_status(session: Session, resource_type: ResourceType, resource_id: UUID
     if host is None:
         return GuestHostStatus.MISSING
     return host.guest_status(session, resource_id)
+
+
+def lock_host(session: Session, resource_type: ResourceType, resource_id: UUID) -> bool:
+    """호스트 리소스 행을 공유 잠금으로 잡고 있으면 True (GuestHost.lock). 등록되지 않은 리소스 종류는 False"""
+    host = _hosts.get(resource_type)
+    return host is not None and host.lock(session, resource_id)

@@ -10,8 +10,9 @@
 - 정리(discard_stale_guests): 게스트가 있는 리소스마다 호스트 상태를 읽어 EXPIRED·MISSING이면 discard_resource_guests로
   폐기한다. 하루 한 번 실행(POST /internal/accounts/purge, app/api/internal.py)이 부른다.
   GUEST_ENABLED와 상관없이 폐기한다. 한 리소스의 실패는 로그로 남기고 다음 리소스로 넘어간다
-- 가져오기(import_guest): 게스트 행을 잠근 한 트랜잭션에서 리소스가 게스트의 것을 넘겨받고(merge 콜백) 게스트 행·약관 동의를
-  지운 뒤 커밋하고, Kratos identity를 지운다. CLOSED 리소스의 게스트도 가져온다. 잠금을 기다리지 못하면 되돌리고 409
+- 가져오기(import_guest): 게스트 행을 잠근 한 트랜잭션에서 리소스 행을 공유 잠금으로 잡고, 리소스가 게스트의 것을
+  넘겨받고(merge 콜백) 게스트 행·약관 동의를 지운 뒤 커밋하고, Kratos identity를 지운다. CLOSED 리소스의 게스트도 가져온다.
+  잠금을 기다리지 못하면 되돌리고 409. 기다리는 동안 리소스가 지워졌으면 MISSING처럼 폐기하고 404
 - 이름 찾기(lookup)와 생성(create). 게스트 이름(정규형)은 guest.name에 두고, 리소스 안에서 겹치지 않는 것은
   UNIQUE (resource_type, resource_id, name)이 보장한다. 로그인 식별자(handle)는 "<게스트 행 id>@guest.invalid"
 - 약관 동의는 회원과 같은 consent 테이블에 게스트의 identity id로 둔다 (app/domain/consent). 생성은 동의를 기록하지 않고,
@@ -53,7 +54,7 @@ from app.domain.guest.exceptions import (
     GuestNotFoundError,
     GuestServiceUnavailableError,
 )
-from app.domain.guest.host import GuestHostStatus, host_status
+from app.domain.guest.host import GuestHostStatus, host_status, lock_host
 from app.domain.guest.model import Guest
 from app.domain.guest.schema.dto import (
     GuestConsentRead,
@@ -224,6 +225,10 @@ IMPORT_LOCK_TIMEOUT = "5s"
 _LOCK_NOT_AVAILABLE = "55P03"  # NOWAIT 잠금 실패와 lock_timeout의 SQLSTATE
 
 
+class _HostMissing(Exception):
+    """가져오기 트랜잭션이 호스트 리소스를 잡으려 했을 때 이미 지워졌다"""
+
+
 def _import_rows(
         identity_id: str,
         resource_type: ResourceType,
@@ -236,6 +241,8 @@ def _import_rows(
         guest = crud.get_guest_by_identity(session, identity_id, for_update=True, key_share=False)
         if guest is None or guest.resource_type != resource_type or guest.resource_id != resource_id:
             raise GuestNotFoundError()
+        if not lock_host(session, resource_type, resource_id):
+            raise _HostMissing()
         result = merge(session, guest)
         _delete_with_event(session, guest)
         consent_service.delete_consents(session, [identity_id])
@@ -252,9 +259,10 @@ async def import_guest(
 
     - 게스트 행이 없거나 다른 리소스의 게스트면 GuestNotFoundError. 리소스가 EXPIRED·MISSING이면 접근 정책대로
       게스트를 폐기하고 GuestNotFoundError. CLOSED는 가져온다(게스트와 그 기록이 남아 있는 상태다)
-    - 한 트랜잭션: 게스트 행을 잠그고(FOR UPDATE) 다시 확인한 뒤 merge(세션, 게스트 행), 게스트 행 삭제와
-      GuestDiscarded, 약관 동의 삭제. 어디서든 실패하면 모두 되돌린다. 커밋한 뒤에 Kratos identity를 지운다
-      (폐기와 같다. 실패는 로그만 남긴다)
+    - 한 트랜잭션: 게스트 행을 잠그고(FOR UPDATE) 다시 확인하고, 리소스 행을 공유 잠금으로 잡은 뒤(lock_host)
+      merge(세션, 게스트 행), 게스트 행 삭제와 GuestDiscarded, 약관 동의 삭제. 어디서든 실패하면 모두 되돌린다.
+      커밋한 뒤에 Kratos identity를 지운다 (폐기와 같다. 실패는 로그만 남긴다)
+    - 리소스 삭제가 진행 중이었으면 기다렸다가 MISSING과 같다: 게스트를 폐기하고 GuestNotFoundError
     - merge가 잡으려는 잠금을 다른 트랜잭션이 쥐고 있거나(NOWAIT, lock_timeout) 다른 요청과 unique 제약에 걸리면
       되돌리고 GuestImportConflictError
     """
@@ -265,6 +273,9 @@ async def import_guest(
         raise GuestNotFoundError()
     try:
         result = await run_in_threadpool(_import_rows, identity_id, resource_type, resource_id, merge)
+    except _HostMissing:
+        await discard_guest(identity_id)
+        raise GuestNotFoundError() from None
     except IntegrityError:
         raise GuestImportConflictError() from None
     except OperationalError as e:

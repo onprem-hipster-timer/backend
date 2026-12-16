@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
 
+from app.crud import meeting as meeting_crud
 from app.domain.dateutil.service import ensure_utc_naive
 from app.domain.guest.host import GuestHostStatus, register_guest_host
 from app.domain.visibility.enums import ResourceType
@@ -45,6 +46,9 @@ class MeetingGuestHost:
         if not meeting.allow_guests or not is_public(session, ResourceType.MEETING, meeting.id, meeting.owner_id):
             return GuestHostStatus.CLOSED
         return GuestHostStatus.OPEN
+
+    def lock(self, session: Session, resource_id: UUID) -> bool:
+        return meeting_crud.lock_meeting_for_share(session, resource_id)
 
 
 def register() -> None:

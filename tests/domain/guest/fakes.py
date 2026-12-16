@@ -125,3 +125,6 @@ class FakeHost:
 
     def guest_status(self, session, resource_id: UUID) -> GuestHostStatus:
         return self.statuses.get(resource_id, GuestHostStatus.MISSING)
+
+    def lock(self, session, resource_id: UUID) -> bool:
+        return self.statuses.get(resource_id, GuestHostStatus.MISSING) != GuestHostStatus.MISSING
