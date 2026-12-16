@@ -72,13 +72,27 @@ class TagService:
         """모든 태그 그룹 조회"""
         return crud.get_all_tag_groups(self.session, self.owner_id)
 
-    def update_tag_group(self, group_id: UUID, data: TagGroupUpdate) -> TagGroup:
-        """태그 그룹 업데이트"""
-        tag_group = crud.get_tag_group(self.session, group_id, self.owner_id)
+    def _lock_group(self, group_id: UUID, delete: bool = False) -> TagGroup:
+        """그룹 행을 잠그고 읽는다(지울 때는 FOR UPDATE, 아니면 FOR NO KEY UPDATE). 그룹과 그 태그를 쓰는 요청은
+        이 잠금에서 차례로 일어나고, 기다리는 동안 그룹이 지워졌으면 TagGroupNotFoundError"""
+        tag_group = crud.get_tag_group(self.session, group_id, self.owner_id, for_update=True, key_share=not delete)
         if not tag_group:
             _raise_group_not_found(group_id)
+        return tag_group
 
-        return crud.update_tag_group(self.session, tag_group, data)
+    def _get_tag_for_write(self, tag_id: UUID) -> Tag:
+        """태그가 든 그룹 행 → 태그 행 순서로 잠그고 다시 읽는다. 기다리는 동안 태그가 지워졌으면 TagNotFoundError"""
+        tag = crud.get_tag(self.session, tag_id, self.owner_id)
+        if not tag or not crud.get_tag_group(self.session, tag.group_id, self.owner_id, for_update=True, key_share=True):
+            _raise_tag_not_found(tag_id)
+        tag = crud.get_tag(self.session, tag_id, self.owner_id, for_update=True)
+        if not tag:
+            _raise_tag_not_found(tag_id)
+        return tag
+
+    def update_tag_group(self, group_id: UUID, data: TagGroupUpdate) -> TagGroup:
+        """태그 그룹 업데이트"""
+        return crud.update_tag_group(self.session, self._lock_group(group_id), data)
 
     def delete_tag_group(self, group_id: UUID) -> None:
         """
@@ -87,9 +101,7 @@ class TagService:
         - 태그: CASCADE로 함께 삭제 (할 일·일정·타이머에서 그 태그 연결도 사라진다)
         - 할 일은 태그 그룹이 아니라 할 일 그룹에 속하므로 그대로 둔다
         """
-        tag_group = crud.get_tag_group(self.session, group_id, self.owner_id)
-        if not tag_group:
-            _raise_group_not_found(group_id)
+        tag_group = self._lock_group(group_id, delete=True)
 
         crud.delete_tag_group(self.session, tag_group)
 
@@ -99,10 +111,8 @@ class TagService:
 
     def create_tag(self, data: TagCreate) -> Tag:
         """태그 생성"""
-        # 그룹 존재 확인
-        tag_group = crud.get_tag_group(self.session, data.group_id, self.owner_id)
-        if not tag_group:
-            _raise_group_not_found(data.group_id)
+        # 그룹 존재 확인 (그룹 행을 잠가 같은 그룹의 태그 쓰기와 그룹 삭제를 기다린다)
+        self._lock_group(data.group_id)
 
         # 그룹 내 태그 이름 중복 확인
         existing = crud.get_tag_by_name_in_group(self.session, data.group_id, data.name, self.owner_id)
@@ -136,9 +146,7 @@ class TagService:
 
     def update_tag(self, tag_id: UUID, data: TagUpdate) -> Tag:
         """태그 업데이트"""
-        tag = crud.get_tag(self.session, tag_id, self.owner_id)
-        if not tag:
-            _raise_tag_not_found(tag_id)
+        tag = self._get_tag_for_write(tag_id)
 
         # 이름 변경 시 중복 확인
         if data.name is not None and data.name != tag.name:
@@ -152,11 +160,10 @@ class TagService:
         """
         태그 삭제 (일정에서 태그 연결만 제거, 일정은 유지)
         
-        모든 태그가 삭제되었으면 그룹도 자동 삭제됩니다.
+        모든 태그가 삭제되었으면 그룹도 자동 삭제됩니다. 그룹 행을 잠근 뒤 남은 태그를 보므로, 같은 그룹의 태그 만들기·삭제가
+        겹쳐도 앞 요청이 남긴 상태로 판단합니다.
         """
-        tag = crud.get_tag(self.session, tag_id, self.owner_id)
-        if not tag:
-            _raise_tag_not_found(tag_id)
+        tag = self._get_tag_for_write(tag_id)
 
         group_id = tag.group_id
         crud.delete_tag(self.session, tag)

@@ -31,13 +31,25 @@ def create_tag_group(session: Session, tag_group: TagGroup) -> TagGroup:
     return tag_group
 
 
-def get_tag_group(session: Session, group_id: UUID, owner_id: str) -> Optional[TagGroup]:
-    """태그 그룹 조회 (owner_id 검증 포함)"""
+def get_tag_group(
+        session: Session,
+        group_id: UUID,
+        owner_id: str,
+        for_update: bool = False,
+        key_share: bool = False,
+) -> Optional[TagGroup]:
+    """태그 그룹 조회 (owner_id 검증 포함)
+
+    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, 지우지 않고 바꿀 때는 key_share=True로 FOR NO KEY UPDATE,
+    SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 None
+    """
     statement = (
         select(TagGroup)
         .where(TagGroup.id == group_id)
         .where(TagGroup.owner_id == owner_id)
     )
+    if for_update:
+        statement = statement.with_for_update(key_share=key_share).execution_options(populate_existing=True)
     return session.exec(statement).first()
 
 
@@ -82,13 +94,19 @@ def create_tag(session: Session, tag: Tag) -> Tag:
     return tag
 
 
-def get_tag(session: Session, tag_id: UUID, owner_id: str) -> Optional[Tag]:
-    """태그 조회 (owner_id 검증 포함)"""
+def get_tag(session: Session, tag_id: UUID, owner_id: str, for_update: bool = False) -> Optional[Tag]:
+    """태그 조회 (owner_id 검증 포함)
+
+    for_update=True면 트랜잭션 끝까지 행을 잠그고(FOR NO KEY UPDATE, SQLite에서는 무시), 세션에 이미 올라온 객체도
+    잠근 뒤의 DB 값으로 덮어쓴다. 그동안 지워졌으면 None
+    """
     statement = (
         select(Tag)
         .where(Tag.id == tag_id)
         .where(Tag.owner_id == owner_id)
     )
+    if for_update:
+        statement = statement.with_for_update(key_share=True).execution_options(populate_existing=True)
     return session.exec(statement).first()
 
 
