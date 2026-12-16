@@ -6,6 +6,7 @@ Visibility CRUD 함수
 from typing import Optional
 from uuid import UUID
 
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from app.models.visibility import (
@@ -193,13 +194,8 @@ def remove_from_allow_list(
 
 
 def clear_allow_list(session: Session, visibility_id: UUID) -> int:
-    """허용 목록 전체 삭제"""
-    entries = get_allow_list(session, visibility_id)
-    count = len(entries)
-    for entry in entries:
-        session.delete(entry)
-    session.flush()
-    return count
+    """허용 목록 전체 삭제 (한 DELETE 문. 친구 끊기 등이 먼저 지운 항목은 건너뛴다). 지운 수"""
+    return session.execute(delete(VisibilityAllowList).where(VisibilityAllowList.visibility_id == visibility_id)).rowcount
 
 
 def set_allow_list(
@@ -338,13 +334,10 @@ def remove_email_from_allow_list(
 
 
 def clear_email_allow_list(session: Session, visibility_id: UUID) -> int:
-    """이메일 허용 목록 전체 삭제"""
-    entries = get_email_allow_list(session, visibility_id)
-    count = len(entries)
-    for entry in entries:
-        session.delete(entry)
-    session.flush()
-    return count
+    """이메일 허용 목록 전체 삭제 (한 DELETE 문. 회원 파기가 먼저 지운 항목은 건너뛴다). 지운 수"""
+    return session.execute(
+        delete(VisibilityAllowEmail).where(VisibilityAllowEmail.visibility_id == visibility_id)
+    ).rowcount
 
 
 def set_email_allow_list(
@@ -387,28 +380,20 @@ def remove_user_from_all_allow_lists(
     """
     특정 소유자의 모든 리소스 AllowList에서 사용자 제거
     
-    친구 삭제 시 해당 친구가 포함된 모든 AllowList를 정리하기 위해 사용
+    친구 삭제 시 해당 친구가 포함된 모든 AllowList를 정리하기 위해 사용.
+    한 DELETE 문이라 공개 범위 변경이 먼저 지운 항목은 건너뛴다.
     
     :param session: DB 세션
     :param owner_id: 리소스 소유자 ID
     :param user_id: 제거할 사용자 ID
     :return: 제거된 항목 수
     """
-    statement = (
-        select(VisibilityAllowList)
-        .join(ResourceVisibility)
-        .where(
-            ResourceVisibility.owner_id == owner_id,
-            VisibilityAllowList.allowed_user_id == user_id,
-        )
+    owned = select(ResourceVisibility.id).where(ResourceVisibility.owner_id == owner_id)
+    statement = delete(VisibilityAllowList).where(
+        VisibilityAllowList.allowed_user_id == user_id,
+        VisibilityAllowList.visibility_id.in_(owned),
     )
-    entries = list(session.exec(statement).all())
-    count = len(entries)
-    for entry in entries:
-        session.delete(entry)
-    if count > 0:
-        session.flush()
-    return count
+    return session.execute(statement).rowcount
 
 
 # ============================================================
