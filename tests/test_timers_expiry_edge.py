@@ -14,6 +14,7 @@
 기본 동작은 tests/test_timers_expiry.py.
 """
 from datetime import datetime, timedelta, UTC
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -21,7 +22,9 @@ from sqlalchemy import update
 from sqlmodel import Session
 
 from app.db.session import _session_manager
+from app.domain.timer import event_handlers as timer_event_handlers, service as timer_service
 from app.domain.timer.model import TimerSession
+from app.domain.timer.schema import dto as timer_dto
 
 ALLOCATED = 60
 
@@ -40,6 +43,16 @@ def _set(timer_id: str, **values) -> None:
 
 def _ago(seconds: int) -> datetime:
     return datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def frozen_now(monkeypatch) -> datetime:
+    """타이머 서비스·응답 DTO·연결 타이머 핸들러가 읽는 현재 시각(UTC naive)을 한 시각으로 고정한다"""
+    now = _ago(0)
+    monkeypatch.setattr(timer_service, "datetime", SimpleNamespace(now=lambda tz=None: now))
+    monkeypatch.setattr(timer_dto, "utc_now_naive", lambda: now)
+    monkeypatch.setattr(timer_event_handlers, "utc_now_naive", lambda: now)
+    return now
 
 
 def _utc(value: str) -> datetime:
@@ -214,12 +227,12 @@ def _todo(client) -> dict:
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("ran, expired", [(ALLOCATED - 2, False), (ALLOCATED, True)])
-def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, ran, expired):
+@pytest.mark.parametrize("ran, expired", [(ALLOCATED - 0.000001, False), (ALLOCATED, True)])
+def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, frozen_now, ran, expired):
     """Todo 변경 시점에 할당 시간을 다 썼을 때만 expire가 앞선다"""
     todo = _todo(e2e_client)
     timer_id = _create(e2e_client, todo_id=todo["id"])["id"]
-    _set(timer_id, started_at=_ago(ran))
+    _set(timer_id, started_at=frozen_now - timedelta(seconds=ran))
     after_commit_items.clear()
 
     assert e2e_client.patch(f"/v1/todos/{todo['id']}", json={"deadline": "2024-01-20T10:00:00Z"}).status_code == 200
