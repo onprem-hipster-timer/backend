@@ -297,15 +297,15 @@ def test_repeated_linked_change_materializes_once(e2e_client, after_commit_items
 
 
 @pytest.mark.e2e
-def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client):
+def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client, frozen_now):
     timer_id = e2e_client.post("/v1/timers", json={"title": "경계", "allocated_duration": 1500}).json()["id"]
-    _set(timer_id, started_at=_ago(100))
+    _set(timer_id, started_at=frozen_now - timedelta(seconds=100))
 
     response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 100})
     assert response.status_code == 422
     assert response.json()["error_type"] == "AllocatedDurationTooShortError"
 
-    response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 102})
+    response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 101})
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "RUNNING"
     assert response.json()["elapsed_time"] == 0
