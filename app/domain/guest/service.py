@@ -410,10 +410,11 @@ def _valid_name(name: object) -> bool:
 
 
 def _rename_guest(guest_id: UUID, name: str) -> bool:
-    """guest.name을 바꾸고 GuestRenamed를 발행해 커밋한다. 리소스의 다른 게스트가 그 이름이면 False"""
+    """guest.name을 바꾸고 GuestRenamed를 발행해 커밋한다. 리소스의 다른 게스트가 그 이름이면 False.
+    게스트 행을 잠그고 읽어(FOR NO KEY UPDATE) 폐기·가져오기가 진행 중이면 기다리고, 그동안 지워졌으면 False"""
     try:
         with _transaction() as session:
-            guest = session.get(Guest, guest_id)
+            guest = session.get(Guest, guest_id, with_for_update={"key_share": True}, populate_existing=True)
             if guest is None:
                 return False
             guest.name = name
