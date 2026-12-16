@@ -37,13 +37,20 @@ def get_meeting(
         session: Session,
         meeting_id: UUID,
         owner_id: str,
+        for_update: bool = False,
 ) -> Optional[Meeting]:
-    """ID로 일정 조율 조회 (owner_id 검증 포함)"""
+    """ID로 일정 조율 조회 (owner_id 검증 포함)
+
+    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고,
+    그동안 지워졌으면 None
+    """
     statement = (
         select(Meeting)
         .where(Meeting.id == meeting_id)
         .where(Meeting.owner_id == owner_id)
     )
+    if for_update:
+        statement = statement.with_for_update()
     return session.exec(statement).first()
 
 

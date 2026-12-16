@@ -1,10 +1,12 @@
-"""PostgreSQL에서 같은 참여자를 쓰는 요청이 겹칠 때
+"""PostgreSQL에서 같은 미팅·참여자를 쓰는 요청이 겹칠 때
 
-가능 시간 저장(replace_time_slots)과 회원 참여자 빼기(remove_participant)는 참여자 행을 잠그고 다시 확인한 뒤 쓴다.
+가능 시간 저장(replace_time_slots)과 회원 참여자 빼기(remove_participant)는 참여자 행을, 미팅 삭제(delete_meeting)는
+미팅 행을 잠그고 다시 확인한 뒤 쓴다.
 
 - 같은 참여자의 저장 둘이 겹치면 나중 저장이 앞의 저장을 기다렸다가 통째로 바꾼다. 두 답이 섞이지 않는다
 - 참여자 빼기가 진행 중이면 저장은 기다렸다가 MeetingParticipantNotFoundError이고 가능 시간은 남지 않는다
 - 같은 참여자를 두 번 빼면 나중 것은 기다렸다가 MeetingParticipantNotFoundError다
+- 같은 미팅을 두 번 지우면 나중 것은 기다렸다가 MeetingNotFoundError다
 - 이미 지워진 행을 지우려 하지 않는다 (SQLAlchemy의 SAWarning을 오류로 본다)
 
 SQLite는 행을 잠그지 않으므로 TEST_DATABASE_URL이 PostgreSQL일 때만 돈다. 한쪽 트랜잭션을 커밋 전에 멈춰 두고
@@ -19,10 +21,13 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlmodel import Session, select
 
-from app.domain.meeting.exceptions import MeetingParticipantNotFoundError
+from app.domain.meeting.exceptions import MeetingNotFoundError, MeetingParticipantNotFoundError
 from app.domain.meeting.schema.dto import MeetingCreate, ParticipantCreate, TimeSlotCreate
 from app.domain.meeting.service import MeetingService
-from app.models.meeting import MeetingParticipant, MeetingTimeSlot
+from app.domain.visibility.enums import ResourceType, VisibilityLevel
+from app.domain.visibility.service import VisibilityService
+from app.models.meeting import Meeting, MeetingParticipant, MeetingTimeSlot
+from app.models.visibility import ResourceVisibility
 
 _DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 _IS_POSTGRESQL = _DATABASE_URL.startswith("postgresql")
@@ -175,3 +180,25 @@ def test_second_removal_waits_and_is_not_found(test_engine, test_user, participa
     with Session(test_engine) as session:
         assert session.get(MeetingParticipant, participant_id) is None
     assert _slots(test_engine, participant_id) == []
+
+
+def test_second_meeting_delete_waits_and_is_not_found(test_engine, test_user, participant, released):
+    meeting_id, participant_id = participant
+    with Session(test_engine) as session:
+        VisibilityService(session, test_user).set_visibility(ResourceType.MEETING, meeting_id, VisibilityLevel.PUBLIC)
+        session.commit()
+
+    first, second = _run_behind(
+        test_engine, test_user,
+        lambda service: service.delete_meeting(meeting_id),
+        lambda service: service.delete_meeting(meeting_id),
+        released,
+    )
+
+    first.result()
+    with pytest.raises(MeetingNotFoundError):
+        second.result()
+    with Session(test_engine) as session:
+        assert session.get(Meeting, meeting_id) is None
+        assert session.get(MeetingParticipant, participant_id) is None
+        assert session.exec(select(ResourceVisibility).where(ResourceVisibility.resource_id == meeting_id)).all() == []

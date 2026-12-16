@@ -169,11 +169,13 @@ class MeetingService:
     def delete_meeting(self, meeting_id: UUID) -> None:
         """
         일정 조율 삭제
+
+        미팅 행을 잠그고 읽는다. 같은 미팅을 지우는 다른 요청이 먼저 지웠으면 기다렸다가 MeetingNotFoundError다.
         
         :param meeting_id: 일정 조율 ID
         :raises MeetingNotFoundError: 일정 조율을 찾을 수 없는 경우
         """
-        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id)
+        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id, for_update=True)
         if not meeting:
             raise MeetingNotFoundError()
 
