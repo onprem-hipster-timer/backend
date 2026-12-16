@@ -697,7 +697,7 @@ async def guest_view(guest: Guest = Depends(require_guest_access(ResourceType.ME
 
 | 이벤트 | 언제 | 리소스가 할 일 |
 |--------|------|----------------|
-| `GuestDiscarded` | 게스트 행을 지운 뒤, 같은 트랜잭션 | 그 게스트에 대해 저장한 것을 지운다 |
+| `GuestDiscarded` | 게스트 행을 지운 뒤, 같은 트랜잭션. 게스트마다 한 번이고, 폐기와 가져오기가 겹치면 행을 지운 쪽만 낸다 | 그 게스트에 대해 저장한 것을 지운다 |
 | `GuestRenamed(name)` | `guest.name`을 바꾼 뒤, 같은 트랜잭션. Kratos가 바뀐 이름을 저장하기 직전이다 | 표시하는 이름을 바꾼다 |
 
 핸들러는 `@register(GuestDiscarded)`로 등록하고, 모듈을 `app/shared/messagebus.py`의 `register_handlers`에 더합니다([도메인 이벤트](../development/domain-events.ko.md)).

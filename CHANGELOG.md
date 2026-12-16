@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Fixed
+
+- **Guest discard overlapping a guest import**: a discard of the guest being imported (`DELETE /v1/guests/me`, the meeting owner removing the guest's participant, or discarding a resource's guests) waits for the import and then leaves the guest alone: `GuestDiscarded` is emitted once, by the import, instead of twice, and the discard does not count the guest (`guests_discarded` of the daily run included). Responses are unchanged.
 
 ---
 
