@@ -175,7 +175,7 @@ docker compose -f docker-compose.pq-key-exchange.yaml run --rm --build check
 docker compose -f docker-compose.pq-key-exchange.yaml down -v
 ```
 
-CI(`.github/workflows/pq-key-exchange.yml`)는 `Dockerfile`, `requirements.txt`나 이 확인을 바꾼 PR과 `main` 푸시, 그리고 기반 이미지의 변경을 잡도록 매주 월요일에 실행합니다.
+CI(`.github/workflows/pq-key-exchange.yml`)는 `Dockerfile`, `requirements.txt`나 이 확인을 바꾼 PR과 `main` 푸시에서 실행합니다. 기반 이미지와 두 서버 이미지는 digest로 고정되어 있어, Dependabot이 digest를 올리는 PR도 이 확인을 거칩니다.
 
 ## 게스트 계정 테스트의 Kratos
 
