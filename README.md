@@ -296,6 +296,8 @@ hipster-timer-backend/
 │   └── test_*_integration.py      # Integration tests
 ├── requirements.in               # Direct production dependencies
 ├── requirements.txt              # Full production deps (auto-generated)
+├── requirements-docs.in          # Direct docs build dependencies
+├── requirements-docs.txt         # Full docs build deps (auto-generated)
 ├── requirements-dev.in           # Direct dev dependencies
 ├── requirements-dev.txt          # Full dev deps (auto-generated)
 ├── Dockerfile
@@ -1038,7 +1040,9 @@ This project uses [pip-tools](https://pip-tools.readthedocs.io/) to manage depen
 |------|---------|
 | `requirements.in` | Direct production dependencies (human-edited) |
 | `requirements.txt` | Full dependency tree with pinned versions (auto-generated) |
-| `requirements-dev.in` | Direct development/test dependencies (human-edited) |
+| `requirements-docs.in` | Direct documentation build dependencies (human-edited). Includes `requirements.txt` because the docs build imports the app to generate the OpenAPI spec |
+| `requirements-docs.txt` | Full docs build dependency tree (auto-generated). The docs workflow installs it |
+| `requirements-dev.in` | Direct development/test dependencies (human-edited). Includes `requirements.txt` and `requirements-docs.in` |
 | `requirements-dev.txt` | Full dev dependency tree (auto-generated) |
 
 #### Common Commands
@@ -1049,10 +1053,12 @@ pip install pip-tools
 
 # Compile dependencies (after editing .in files)
 pip-compile --strip-extras requirements.in
+pip-compile --strip-extras requirements-docs.in
 pip-compile --strip-extras requirements-dev.in
 
 # Upgrade all dependencies to latest versions
 pip-compile --strip-extras --upgrade requirements.in
+pip-compile --strip-extras --upgrade requirements-docs.in
 pip-compile --strip-extras --upgrade requirements-dev.in
 
 # Upgrade a specific package
@@ -1060,14 +1066,17 @@ pip-compile --strip-extras --upgrade-package fastapi requirements.in
 
 # Sync your environment with requirements
 pip-sync requirements-dev.txt  # Development
+pip-sync requirements-docs.txt # Docs build
 pip-sync requirements.txt      # Production
 ```
+
+Compile in the order above: `requirements-docs.in` and `requirements-dev.in` include `requirements.txt`, and `requirements-dev.in` also includes `requirements-docs.in`.
 
 The lockfiles list packages without extras (`--strip-extras`, the pip-tools 8 default); the packages an extra pulls in are pinned on their own lines. The option is recorded in each lockfile's header, and Dependabot reads it from there when it regenerates them.
 
 #### Adding New Dependencies
 
-1. Add the package name to `requirements.in` (production) or `requirements-dev.in` (dev/test)
+1. Add the package name to `requirements.in` (production), `requirements-docs.in` (docs build) or `requirements-dev.in` (dev/test)
 2. Run `pip-compile` to regenerate the `.txt` file
 3. Run `pip-sync` to install
 

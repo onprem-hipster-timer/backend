@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - 'requirements-docs.txt'
       - 'app/**'  # OpenAPI 스펙 변경 감지
       - 'README.md'  # include-markdown → index.en.md
       - 'README.ko.md'  # include-markdown → index.ko.md
@@ -39,11 +40,10 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
+          cache-dependency-path: requirements-docs.txt
 
       - name: Install dependencies
-        run: |
-          pip install mkdocs mkdocs-material mkdocs-swagger-ui-tag mkdocs-static-i18n mkdocs-include-markdown-plugin
-          pip install -r requirements.txt
+        run: pip install -r requirements-docs.txt
 
       - name: Generate OpenAPI JSON
         run: |
