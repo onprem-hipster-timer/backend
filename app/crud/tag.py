@@ -9,6 +9,7 @@ Tag CRUD Operations
 from typing import List, Optional
 from uuid import UUID
 
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from app.domain.tag.schema.dto import TagGroupUpdate, TagUpdate
@@ -197,12 +198,8 @@ def delete_schedule_tag(session: Session, schedule_tag: ScheduleTag) -> None:
 
 
 def delete_all_schedule_tags(session: Session, schedule_id: UUID) -> None:
-    """일정의 모든 태그 제거"""
-    statement = select(ScheduleTag).where(ScheduleTag.schedule_id == schedule_id)
-    schedule_tags = session.exec(statement).all()
-    for st in schedule_tags:
-        session.delete(st)
-    # commit은 get_db_transactional이 처리
+    """일정의 모든 태그 제거 (한 DELETE 문. 태그 삭제가 함께 지운 연결은 건너뛴다)"""
+    session.execute(delete(ScheduleTag).where(ScheduleTag.schedule_id == schedule_id))
 
 
 # ============================================================
@@ -249,14 +246,10 @@ def delete_schedule_exception_tag(session: Session, exception_tag: ScheduleExcep
 
 
 def delete_all_schedule_exception_tags(session: Session, exception_id: UUID) -> None:
-    """예외 일정의 모든 태그 제거"""
-    statement = select(ScheduleExceptionTag).where(
-        ScheduleExceptionTag.schedule_exception_id == exception_id
+    """예외 일정의 모든 태그 제거 (한 DELETE 문. 태그 삭제가 함께 지운 연결은 건너뛴다)"""
+    session.execute(
+        delete(ScheduleExceptionTag).where(ScheduleExceptionTag.schedule_exception_id == exception_id)
     )
-    exception_tags = session.exec(statement).all()
-    for et in exception_tags:
-        session.delete(et)
-    # commit은 get_db_transactional이 처리
 
 
 # ============================================================
@@ -299,12 +292,8 @@ def delete_timer_tag(session: Session, timer_tag: TimerTag) -> None:
 
 
 def delete_all_timer_tags(session: Session, timer_id: UUID) -> None:
-    """타이머의 모든 태그 제거"""
-    statement = select(TimerTag).where(TimerTag.timer_id == timer_id)
-    timer_tags = session.exec(statement).all()
-    for tt in timer_tags:
-        session.delete(tt)
-    # commit은 get_db_transactional이 처리
+    """타이머의 모든 태그 제거 (한 DELETE 문. 태그 삭제가 함께 지운 연결은 건너뛴다)"""
+    session.execute(delete(TimerTag).where(TimerTag.timer_id == timer_id))
 
 
 # ============================================================
@@ -350,10 +339,5 @@ def delete_todo_tag(session: Session, todo_tag: "TodoTag") -> None:
 
 
 def delete_all_todo_tags(session: Session, todo_id: UUID) -> None:
-    """Todo의 모든 태그 제거"""
-    from app.models.tag import TodoTag
-    statement = select(TodoTag).where(TodoTag.todo_id == todo_id)
-    todo_tags = session.exec(statement).all()
-    for tt in todo_tags:
-        session.delete(tt)
-    # commit은 get_db_transactional이 처리
+    """Todo의 모든 태그 제거 (한 DELETE 문. 태그 삭제가 함께 지운 연결은 건너뛴다)"""
+    session.execute(delete(TodoTag).where(TodoTag.todo_id == todo_id))

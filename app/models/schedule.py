@@ -71,9 +71,10 @@ class Schedule(UUIDBase, TimestampMixin, table=True):
     source_todo: Optional["Todo"] = Relationship(back_populates="schedules")
 
     # 태그 관계 (다대다)
+    # 읽기 전용: 연결 행은 ScheduleTag로 쓰고(app/crud/tag.py), 항목이나 태그를 지우면 DB가 지운다(ON DELETE CASCADE)
     tags: List["Tag"] = Relationship(
         link_model=ScheduleTag,
-        sa_relationship_kwargs={"lazy": "selectin"}  # N+1 방지
+        sa_relationship_kwargs={"lazy": "selectin", "viewonly": True}  # N+1 방지
     )
 
 
@@ -97,7 +98,8 @@ class ScheduleException(UUIDBase, TimestampMixin, table=True):
     end_time: Optional[NaiveDatetime] = None
 
     # 태그 관계 (다대다)
+    # 읽기 전용: 연결 행은 ScheduleExceptionTag로 쓰고(app/crud/tag.py), 항목이나 태그를 지우면 DB가 지운다(ON DELETE CASCADE)
     tags: List["Tag"] = Relationship(
         link_model=ScheduleExceptionTag,
-        sa_relationship_kwargs={"lazy": "selectin"}  # N+1 방지
+        sa_relationship_kwargs={"lazy": "selectin", "viewonly": True}  # N+1 방지
     )

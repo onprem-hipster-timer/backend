@@ -71,7 +71,8 @@ class TimerSession(UUIDBase, TimestampMixin, table=True):
     todo: Optional["Todo"] = Relationship(back_populates="timers")
 
     # 태그 관계 (다대다)
+    # 읽기 전용: 연결 행은 TimerTag로 쓰고(app/crud/tag.py), 항목이나 태그를 지우면 DB가 지운다(ON DELETE CASCADE)
     tags: List["Tag"] = Relationship(
         link_model=TimerTag,
-        sa_relationship_kwargs={"lazy": "selectin"}  # N+1 방지
+        sa_relationship_kwargs={"lazy": "selectin", "viewonly": True}  # N+1 방지
     )
