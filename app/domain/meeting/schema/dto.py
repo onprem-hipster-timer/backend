@@ -11,8 +11,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil.relativedelta import relativedelta
-from pydantic import AfterValidator, ConfigDict, ValidationInfo, field_validator, model_validator
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, AfterValidator, ConfigDict, ValidationInfo, field_validator, model_validator
 
 from app.core.base_model import CustomModel
 from app.domain.dateutil.service import convert_utc_naive_to_timezone, ensure_utc_naive

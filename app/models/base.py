@@ -1,8 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from pydantic import NaiveDatetime
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, NaiveDatetime
 from sqlalchemy import inspect
 from sqlmodel import SQLModel, Field
 

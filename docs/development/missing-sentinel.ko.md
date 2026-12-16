@@ -2,7 +2,7 @@
 
 이 문서는 Update DTO에서 사용하는 `MISSING` sentinel 패턴과 부분 업데이트 처리 방식을 설명합니다.
 
-> **참고**: [Pydantic Experimental — MISSING Sentinel](https://docs.pydantic.dev/latest/concepts/experimental/#missing-sentinel)
+> **참고**: [Pydantic — MISSING sentinel](https://pydantic.dev/docs/validation/latest/concepts/types/#missing-sentinel)
 
 ---
 
@@ -11,7 +11,7 @@
 Update DTO는 Pydantic의 `MISSING` sentinel을 사용하여 "값을 보내지 않음"과 "명시적으로 `null`을 보냄"을 구분합니다.
 
 ```python
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING
 
 class TodoUpdate(CustomModel):
     title: str | None = MISSING
@@ -65,7 +65,7 @@ flowchart TD
 ## 3. Update DTO 작성
 
 ```python
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING
 
 class TodoUpdate(CustomModel):
     title: str | None = MISSING
@@ -84,15 +84,9 @@ class TodoUpdate(CustomModel):
 
 ---
 
-## 4. 제한사항
+## 4. 가져오는 곳
 
-!!! warning "Pydantic 실험적 기능"
-    `MISSING` sentinel은 Pydantic의 **실험적(experimental)** 기능입니다.
-
-    - Pydantic 버전 업그레이드 시 동작 변경 가능성 있음
-    - Pickling 미지원
-    - Pyright 1.1.402+에서 `enableExperimentalFeatures` 설정 필요
-    - [PEP 661 (Draft)](https://peps.python.org/pep-0661/) 기반
+`MISSING`은 `pydantic`에서 가져옵니다. `pydantic.experimental.missing_sentinel`은 Pydantic 2.14부터 폐기 경고(`PydanticDeprecatedSince214`)를 내고 3.0에서 없어집니다.
 
 ---
 
