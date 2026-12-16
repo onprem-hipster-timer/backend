@@ -41,8 +41,14 @@ def create_friendship(
     return friendship
 
 
-def get_friendship(session: Session, friendship_id: UUID) -> Optional[Friendship]:
-    """ID로 친구 관계 조회"""
+def get_friendship(session: Session, friendship_id: UUID, for_update: bool = False) -> Optional[Friendship]:
+    """ID로 친구 관계 조회
+
+    for_update=True면 트랜잭션 끝까지 행을 잠그고(FOR UPDATE, SQLite에서는 무시), 세션에 이미 올라온 객체도 잠근 뒤의
+    DB 값으로 덮어쓴다. 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 None
+    """
+    if for_update:
+        return session.get(Friendship, friendship_id, with_for_update=True, populate_existing=True)
     return session.get(Friendship, friendship_id)
 
 
@@ -50,8 +56,9 @@ def get_friendship_between(
         session: Session,
         user_id_1: str,
         user_id_2: str,
+        for_update: bool = False,
 ) -> Optional[Friendship]:
-    """두 사용자 간의 친구 관계 조회 (방향 무관)"""
+    """두 사용자 간의 친구 관계 조회 (방향 무관). for_update는 get_friendship과 같다"""
     statement = select(Friendship).where(
         or_(
             and_(
@@ -64,6 +71,8 @@ def get_friendship_between(
             ),
         )
     )
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     return session.exec(statement).first()
 
 

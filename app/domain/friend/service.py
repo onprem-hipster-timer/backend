@@ -35,6 +35,9 @@ class FriendService:
     - __init__(session, current_user) 패턴
     - CRUD 함수 직접 사용
     - 도메인 예외 발생
+
+    친구 관계를 바꾸거나 지우는 요청은 그 행을 잠그고(FOR UPDATE) 다시 읽는다. 겹친 요청은 앞 요청이 남긴 상태로 판단한다
+    (테스트: tests/domain/friend/test_write_concurrency.py).
     """
 
     def __init__(self, session: Session, current_user: CurrentUser):
@@ -113,7 +116,7 @@ class FriendService:
         :param friendship_id: 친구 관계 ID
         :return: 업데이트된 친구 관계
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         # 휴면 계정이 보낸 요청은 목록에서처럼 없는 것으로 본다
         if not friendship or profile_crud.is_dormant(self.session, friendship.requester_id):
             raise FriendshipNotFoundError()
@@ -145,7 +148,7 @@ class FriendService:
 
         :param friendship_id: 친구 관계 ID
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -170,7 +173,7 @@ class FriendService:
 
         :param friendship_id: 친구 관계 ID
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -198,7 +201,7 @@ class FriendService:
         :raises FriendshipNotFoundError: 친구 관계를 찾을 수 없는 경우
         :raises NotFriendsError: 해당 친구 관계에 속하지 않는 경우
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -235,7 +238,7 @@ class FriendService:
         if self.owner_id == target_user_id:
             raise CannotFriendSelfError()
 
-        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id)
+        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id, for_update=True)
 
         if existing:
             if existing.status == FriendshipStatus.BLOCKED and existing.blocked_by == self.owner_id:
@@ -293,7 +296,7 @@ class FriendService:
 
         :param target_user_id: 차단 해제할 사용자 ID
         """
-        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id)
+        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id, for_update=True)
 
         if not existing:
             raise FriendshipNotFoundError()
