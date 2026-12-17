@@ -35,6 +35,9 @@ class FriendService:
     - __init__(session, current_user) 패턴
     - CRUD 함수 직접 사용
     - 도메인 예외 발생
+
+    친구 관계를 바꾸거나 지우는 요청은 그 행을 잠그고(FOR UPDATE) 다시 읽는다. 겹친 요청은 앞 요청이 남긴 상태로 판단한다
+    (테스트: tests/domain/friend/test_write_concurrency.py).
     """
 
     def __init__(self, session: Session, current_user: CurrentUser):
@@ -113,7 +116,7 @@ class FriendService:
         :param friendship_id: 친구 관계 ID
         :return: 업데이트된 친구 관계
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         # 휴면 계정이 보낸 요청은 목록에서처럼 없는 것으로 본다
         if not friendship or profile_crud.is_dormant(self.session, friendship.requester_id):
             raise FriendshipNotFoundError()
@@ -145,7 +148,7 @@ class FriendService:
 
         :param friendship_id: 친구 관계 ID
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -170,7 +173,7 @@ class FriendService:
 
         :param friendship_id: 친구 관계 ID
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -198,7 +201,7 @@ class FriendService:
         :raises FriendshipNotFoundError: 친구 관계를 찾을 수 없는 경우
         :raises NotFriendsError: 해당 친구 관계에 속하지 않는 경우
         """
-        friendship = crud.get_friendship(self.session, friendship_id)
+        friendship = crud.get_friendship(self.session, friendship_id, for_update=True)
         if not friendship:
             raise FriendshipNotFoundError()
 
@@ -226,7 +229,8 @@ class FriendService:
         비즈니스 로직:
         - 자기 자신 차단 불가
         - 기존 친구 관계가 있으면 차단으로 변경
-        - 없으면 새로운 차단 관계 생성
+        - 없으면 새로운 차단 관계 생성. 그사이 다른 요청(상대의 차단, 친구 요청)이 관계를 먼저 만들면 양방향 유니크
+          제약이 막는다. SAVEPOINT만 되돌리고 그 관계를 잠가 다시 읽어 기존 관계처럼 차단으로 바꾼다
         - 차단 시 양쪽의 AllowList에서 상대방 제거
 
         :param target_user_id: 차단할 사용자 ID
@@ -235,36 +239,43 @@ class FriendService:
         if self.owner_id == target_user_id:
             raise CannotFriendSelfError()
 
-        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id)
+        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id, for_update=True)
 
-        if existing:
-            if existing.status == FriendshipStatus.BLOCKED and existing.blocked_by == self.owner_id:
-                # 이미 차단한 상태
-                return existing
-
-            # 기존 친구 관계가 있었다면 AllowList 정리
-            if existing.status == FriendshipStatus.ACCEPTED:
-                self._cleanup_allow_lists(target_user_id)
-
-            # 상태를 차단으로 변경
-            return crud.update_friendship_status(
-                self.session,
-                existing,
-                FriendshipStatus.BLOCKED,
-                blocked_by=self.owner_id,
-            )
-        else:
-            # 새로운 차단 관계 생성
-            friendship = crud.create_friendship(
-                self.session,
-                requester_id=self.owner_id,
-                addressee_id=target_user_id,
-                status=FriendshipStatus.BLOCKED,
-            )
-            friendship.blocked_by = self.owner_id
+        if existing is None:
+            # 새로운 차단 관계 생성. 앞서 쌓인 변경은 SAVEPOINT 밖에서 먼저 flush해, 그 변경의 IntegrityError를 여기서 삼키지 않는다
             self.session.flush()
-            self.session.refresh(friendship)
-            return friendship
+            try:
+                with self.session.begin_nested():
+                    friendship = crud.create_friendship(
+                        self.session,
+                        requester_id=self.owner_id,
+                        addressee_id=target_user_id,
+                        status=FriendshipStatus.BLOCKED,
+                    )
+                    friendship.blocked_by = self.owner_id
+                    self.session.flush()
+                self.session.refresh(friendship)
+                return friendship
+            except IntegrityError:
+                existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id, for_update=True)
+                if existing is None:
+                    raise
+
+        if existing.status == FriendshipStatus.BLOCKED and existing.blocked_by == self.owner_id:
+            # 이미 차단한 상태
+            return existing
+
+        # 기존 친구 관계가 있었다면 AllowList 정리
+        if existing.status == FriendshipStatus.ACCEPTED:
+            self._cleanup_allow_lists(target_user_id)
+
+        # 상태를 차단으로 변경
+        return crud.update_friendship_status(
+            self.session,
+            existing,
+            FriendshipStatus.BLOCKED,
+            blocked_by=self.owner_id,
+        )
 
     def _cleanup_allow_lists(self, other_user_id: str) -> None:
         """
@@ -293,7 +304,7 @@ class FriendService:
 
         :param target_user_id: 차단 해제할 사용자 ID
         """
-        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id)
+        existing = crud.get_friendship_between(self.session, self.owner_id, target_user_id, for_update=True)
 
         if not existing:
             raise FriendshipNotFoundError()

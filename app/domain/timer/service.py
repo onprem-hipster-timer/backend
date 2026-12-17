@@ -132,6 +132,8 @@ class TimerService:
             if not schedule_id and todo.schedules:
                 schedule_id = todo.schedules[0].id
 
+        self._lock_links(todo_id, schedule_id)
+
         # 타이머 생성 (status = RUNNING, started_at = 현재 시간)
         now = ensure_utc_naive(datetime.now(UTC))
         timer_data = {
@@ -157,6 +159,15 @@ class TimerService:
         self._enqueue_realtime(TimerAction.START, timer)
         return timer
 
+    def _lock_links(self, todo_id: UUID | None, schedule_id: UUID | None) -> None:
+        """연결할 Todo → 일정 순서로 공유 잠금(FOR KEY SHARE)을 잡는다(lock_todo_for_share, lock_schedule_for_share).
+        삭제가 진행 중이면 기다렸다가 TodoNotFoundError·ScheduleNotFoundError다. 잡은 동안의 삭제는 이 타이머를 본다.
+        FOR NO KEY UPDATE와 겹치지 않아, 다른 Todo·타이머를 이미 잠근 수정이 불러도 교착하지 않는다"""
+        if todo_id and not todo_crud.lock_todo_for_share(self.session, todo_id, self.owner_id):
+            raise TodoNotFoundError()
+        if schedule_id and not schedule_crud.lock_schedule_for_share(self.session, schedule_id, self.owner_id):
+            raise ScheduleNotFoundError()
+
     def get_timer(self, timer_id: UUID) -> TimerSession:
         """
         타이머 조회 (본인 소유만)
@@ -174,12 +185,13 @@ class TimerService:
 
         return timer
 
-    def _get_timer_for_finish(self, timer_id: UUID) -> TimerSession:
+    def _get_timer_for_write(self, timer_id: UUID) -> TimerSession:
         """
-        완료·취소 전에 연결 Todo 행 → 타이머 행 순서로 잠근 뒤 최신 값의 타이머를 반환
+        쓰기 전에 연결 Todo 행 → 타이머 행 순서로 잠근 뒤 최신 값의 타이머를 반환
 
-        Todo status 변경도 Todo 행을 먼저 쓰고 핸들러가 타이머를 쓰므로, 같은 순서로 잠가
+        Todo status 변경·삭제도 Todo 행을 먼저 쓰고 핸들러가 타이머를 쓰므로, 같은 순서로 잠가
         교착을 막는다. 두 조회 사이에 연결 Todo가 바뀌면 새 Todo는 타이머보다 늦게 잠긴다.
+        같은 타이머를 쓰는 요청은 차례로 일어나고, 기다리는 동안 지워졌으면 TimerNotFoundError다.
 
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         """
@@ -360,9 +372,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         if self._materialize_expiry(timer, now):
@@ -412,9 +422,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         self._materialize_expiry(timer, now)
@@ -463,7 +471,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = self._get_timer_for_finish(timer_id)
+        timer = self._get_timer_for_write(timer_id)
 
         if timer.status not in [TimerStatus.RUNNING.value, TimerStatus.PAUSED.value]:
             raise InvalidTimerStatusError(
@@ -526,7 +534,7 @@ class TimerService:
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         :raises InvalidTimerStatusError: 잘못된 상태 전이
         """
-        timer = self._get_timer_for_finish(timer_id)
+        timer = self._get_timer_for_write(timer_id)
 
         if timer.status not in [TimerStatus.RUNNING.value, TimerStatus.PAUSED.value]:
             raise InvalidTimerStatusError(
@@ -603,9 +611,7 @@ class TimerService:
         :raises ScheduleNotFoundError: schedule_id가 있지만 Schedule을 찾을 수 없는 경우
         :raises AllocatedDurationTooShortError: allocated_duration이 현재 경과 시간 이하인 경우
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         now = ensure_utc_naive(datetime.now(UTC))
         self._materialize_expiry(timer, now)
@@ -623,25 +629,17 @@ class TimerService:
         # 서비스에서 수동 처리할 컬럼 추적
         exclude_fields = []
 
-        # todo_id 처리 (요청에 포함된 경우에만)
+        # todo_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'todo_id' in update_data:
             new_todo_id = update_data['todo_id']
-            if new_todo_id is not None:
-                # 존재 및 권한 검증
-                todo = todo_crud.get_todo(self.session, new_todo_id, self.owner_id)
-                if not todo:
-                    raise TodoNotFoundError()
+            self._lock_links(new_todo_id, None)
             timer.todo_id = new_todo_id
             exclude_fields.append('todo_id')
 
-        # schedule_id 처리 (요청에 포함된 경우에만)
+        # schedule_id 처리 (요청에 포함된 경우에만). 존재 및 권한 검증은 _lock_links
         if 'schedule_id' in update_data:
             new_schedule_id = update_data['schedule_id']
-            if new_schedule_id is not None:
-                # 존재 및 권한 검증
-                schedule = schedule_crud.get_schedule(self.session, new_schedule_id, self.owner_id)
-                if not schedule:
-                    raise ScheduleNotFoundError()
+            self._lock_links(None, new_schedule_id)
             timer.schedule_id = new_schedule_id
             exclude_fields.append('schedule_id')
 
@@ -668,9 +666,7 @@ class TimerService:
         :param timer_id: 타이머 ID
         :raises TimerNotFoundError: 타이머를 찾을 수 없는 경우
         """
-        timer = crud.get_timer(self.session, timer_id, self.owner_id)
-        if not timer:
-            raise TimerNotFoundError()
+        timer = self._get_timer_for_write(timer_id)
 
         # 수신자는 접근권한 설정을 지우기 전에 계산한다
         recipients = self._realtime_recipients(timer_id)

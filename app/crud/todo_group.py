@@ -22,14 +22,33 @@ def create_todo_group(session: Session, todo_group: TodoGroup) -> TodoGroup:
     return todo_group
 
 
-def get_todo_group(session: Session, group_id: UUID, owner_id: str) -> Optional[TodoGroup]:
-    """할 일 그룹 조회 (owner_id 검증 포함)"""
+def get_todo_group(
+        session: Session,
+        group_id: UUID,
+        owner_id: str,
+        for_update: bool = False,
+        key_share: bool = False,
+) -> Optional[TodoGroup]:
+    """할 일 그룹 조회 (owner_id 검증 포함)
+
+    for_update=True면 트랜잭션 끝까지 행을 잠근다(FOR UPDATE, 지우지 않고 바꿀 때는 key_share=True로 FOR NO KEY UPDATE,
+    SQLite에서는 무시). 다른 트랜잭션이 잡고 있으면 기다리고, 그동안 지워졌으면 None
+    """
     statement = (
         select(TodoGroup)
         .where(TodoGroup.id == group_id)
         .where(TodoGroup.owner_id == owner_id)
     )
+    if for_update:
+        statement = statement.with_for_update(key_share=key_share).execution_options(populate_existing=True)
     return session.exec(statement).first()
+
+
+def lock_todo_group_for_share(session: Session, group_id: UUID) -> bool:
+    """그룹 행을 트랜잭션 끝까지 잠그고(FOR KEY SHARE, SQLite에서는 무시) 아직 있으면 True.
+    그룹 삭제가 잡고 있으면 기다리고, 그동안 지워졌으면 False. 그룹을 바꾸는 요청은 기다리지 않는다"""
+    statement = select(TodoGroup.id).where(TodoGroup.id == group_id).with_for_update(read=True, key_share=True)
+    return session.exec(statement).first() is not None
 
 
 def get_default_todo_group(session: Session, owner_id: str) -> Optional[TodoGroup]:

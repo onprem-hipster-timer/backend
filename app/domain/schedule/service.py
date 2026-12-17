@@ -276,7 +276,9 @@ class ScheduleService:
         :raises SourceTodoPolicyRequiredError: source-linked 일정인데 정책 누락
         :raises LinkedTimerPolicyRequiredError: 연결 타이머가 있는데 정책 누락
         """
-        schedule = self._get_schedule_for_write(schedule_id)
+        self._get_schedule_for_write(schedule_id)
+        # FOR UPDATE로 올린다. 이 일정에 타이머를 연결하는 요청(FOR KEY SHARE)이 끝나기를 기다렸다가 연결된 것을 읽는다
+        schedule = crud.get_schedule(self.session, schedule_id, self.owner_id, for_update=True, key_share=False)
 
         # source-linked 일정이면 source Todo 처리 정책 필수 (연결 없으면 불필요)
         if schedule.source_todo_id is not None and source_todo_policy is None:
@@ -464,7 +466,12 @@ class ScheduleService:
             instance_start: datetime,
             data: ScheduleUpdate,
     ) -> Schedule:
-        """반복 일정의 특정 인스턴스 수정"""
+        """반복 일정의 특정 인스턴스 수정
+
+        원본 일정 행을 먼저 잠근다. 같은 반복 일정의 회차 쓰기와 원본 삭제는 차례로 일어나고,
+        기다리는 동안 원본이 지워졌으면 ScheduleNotFoundError
+        """
+        self._get_schedule_for_write(parent_id)
         return self._recurring.update_recurring_instance(parent_id, instance_start, data, self.current_user)
 
     def delete_recurring_instance(
@@ -474,7 +481,12 @@ class ScheduleService:
             source_todo_policy: Optional[SourceTodoPolicy] = None,
             linked_timer_policy: Optional[LinkedTimerPolicy] = None,
     ) -> None:
-        """반복 일정의 특정 인스턴스 삭제"""
+        """반복 일정의 특정 인스턴스 삭제
+
+        원본 일정 행을 먼저 잠근다(update_recurring_instance와 같다). 마지막 회차들의 삭제가 겹쳐도 나중 삭제가
+        앞 삭제를 보고 원본을 지운다
+        """
+        self._get_schedule_for_write(parent_id)
         self._recurring.delete_recurring_instance(
             parent_id, instance_start, source_todo_policy, linked_timer_policy
         )

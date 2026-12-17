@@ -1,13 +1,14 @@
 """PostgreSQL에서 게스트 가져오기가 다른 요청과 겹칠 때 (POST /v1/meetings/{meeting_id}/guest-import)
 
-가져오기 트랜잭션은 게스트 행을 FOR UPDATE로 잠그고 다시 확인한 뒤, 회원·게스트 참여자와 그 가능 시간을 NOWAIT로
-잠근다. 그래서 겹친 요청은 한쪽 결과만 남는다.
+가져오기 트랜잭션은 게스트 행을 FOR UPDATE로 잠그고 다시 확인한 뒤, 미팅 행을 FOR KEY SHARE로 잡고, 회원·게스트 참여자와
+그 가능 시간을 NOWAIT로 잠근다. 그래서 겹친 요청은 한쪽 결과만 남는다.
 
 - 같은 게스트를 두 번 가져오면 하나만 가져오고 다른 하나는 게스트 행을 기다렸다가 404다
 - 게스트의 가능 시간 저장이 진행 중이면 가져오기는 기다리지 않고 409이고, 가져오기가 먼저 잠갔으면 저장은 기다렸다가
   참여자가 없어 MeetingParticipantNotFoundError다
 - 게스트 자기 삭제·생성자의 참여자 빼기·리소스의 게스트 폐기와 겹치면, 먼저 게스트 행을 잡은 쪽만 일어나고
   GuestDiscarded는 한 번이다
+- 미팅 삭제가 진행 중이면 가져오기는 기다렸다가 없는 미팅의 게스트처럼 404 GuestNotFoundError이고 게스트는 폐기된다
 - 커밋 전에는 다른 연결에서 바뀐 것이 보이지 않는다
 - 이미 지워진 행을 지우려 하지 않는다 (SQLAlchemy의 SAWarning을 오류로 본다)
 
@@ -37,6 +38,7 @@ from app.domain.meeting.visitor_service import MeetingGuestService
 from app.models.guest import Guest
 from app.models.meeting import MeetingParticipant, MeetingTimeSlot
 from app.models.visibility import ResourceType
+from tests.concurrency import run_behind
 from tests.domain.guest.helpers import guest_rows, make_guest
 from tests.domain.guest.meeting_helpers import MEMBER, OWNER, create_meeting, participate, set_slots
 
@@ -384,3 +386,21 @@ async def test_import_waits_for_open_discard_and_is_not_found(
     assert guest_rows() == []
     assert kratos.deleted == [guest.identity_id]
     assert _idle_in_transaction() == 0
+
+
+# ============ 미팅 삭제 ============
+
+@pytest.mark.parametrize("joined", [False, True], ids=["new-member", "joined-member"])
+def test_import_waiting_behind_meeting_delete_is_not_found(client, tokens, meeting_id, guest, joined):
+    if joined:
+        participate(client, meeting_id, tokens.member(MEMBER))
+    body = {"guest_token": tokens.make(guest.identity_id, "guest", name="게스트")}
+
+    first, second = run_behind(
+        lambda: client.delete(f"/v1/meetings/{meeting_id}", headers=tokens.member(OWNER)),
+        lambda: client.post(f"/v1/meetings/{meeting_id}/guest-import", json=body, headers=tokens.member(MEMBER)),
+    )
+
+    assert first.status_code == 200
+    assert (second.status_code, second.json()["error_type"]) == (404, "GuestNotFoundError")
+    assert guest_rows() == []

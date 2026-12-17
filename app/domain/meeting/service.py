@@ -132,7 +132,8 @@ class MeetingService:
         :raises InvalidMeetingError: 저장된 값에 수정 내용을 합친 미팅이 생성 규칙을 어기는 경우
             (방식의 규칙은 MODE_RULE_FIELDS가 바뀔 때만), allow_guests에 true를 보냈는데 공개 범위가 PUBLIC이 아닌 경우
         """
-        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id)
+        # 미팅 행을 잠그고 읽는다. 미팅 삭제·공개 범위 쓰기와 차례로 일어나고, 기다리는 동안 지워졌으면 MeetingNotFoundError
+        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id, for_update=True, key_share=True)
         if not meeting:
             raise MeetingNotFoundError()
 
@@ -199,10 +200,12 @@ class MeetingService:
         :param meeting_id: 일정 조율 ID
         :param data: 참여자 생성 데이터
         :return: (참여자, 새로 만들었는지)
-        :raises MeetingNotFoundError: 일정 조율이 없거나 접근할 수 없는 경우
+        :raises MeetingNotFoundError: 일정 조율이 없거나 접근할 수 없는 경우. 미팅 삭제가 진행 중이었으면 기다렸다가 이 오류다
         """
         # 접근 권한 확인
         self.get_meeting_with_access_check(meeting_id)
+        if not crud.lock_meeting_for_share(self.session, meeting_id):
+            raise MeetingNotFoundError()
 
         participant, created = self._get_or_create_participant(meeting_id, data)
         if not created:
@@ -218,9 +221,10 @@ class MeetingService:
 
         같은 사용자의 요청 둘이 동시에 만들려 하면 unique 제약(uq_meeting_participant_meeting_user)이
         하나만 남긴다. 진 쪽은 SAVEPOINT만 되돌리고 이긴 쪽의 참여자를 다시 읽는다.
+        있던 참여자는 잠그고 다시 확인한다. 기다리는 동안 소유자가 뺐으면 새로 만든다.
         """
         existing = crud.get_participant_by_user_id(self.session, meeting_id, self.owner_id)
-        if existing:
+        if existing and crud.lock_participant(self.session, existing.id):
             return existing, False
 
         # 앞서 쌓인 변경은 SAVEPOINT 밖에서 먼저 flush해, 그 변경의 IntegrityError를 여기서 삼키지 않는다

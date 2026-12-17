@@ -49,8 +49,8 @@ from app.shared.messagebus import register
 # ============================================================
 
 def _owned_timers(session: Session, timer_ids: Iterable[UUID], owner_id: str) -> list[TimerSession]:
-    """스냅샷된 타이머 중 남아 있고 owner 불변조건을 통과한 것"""
-    timers = timer_crud.get_timers_by_ids(session, list(timer_ids))
+    """스냅샷된 타이머 중 남아 있고 owner 불변조건을 통과한 것. 행을 잠그고 읽어, 그동안 다른 요청이 지운 타이머는 빠진다"""
+    timers = timer_crud.get_timers_by_ids(session, list(timer_ids), for_update=True)
     return [timer for timer in timers if timer.owner_id == owner_id]
 
 

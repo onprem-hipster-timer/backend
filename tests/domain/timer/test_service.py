@@ -417,6 +417,15 @@ def test_create_timer_invalid_todo_id(test_session, test_user):
         service.create_timer(timer_data)
 
 
+def test_update_missing_timer_with_missing_todo_is_timer_not_found(test_session, test_user):
+    """없는 타이머에 없는 Todo를 연결하면 타이머가 없다는 오류가 먼저다"""
+    from uuid import uuid4
+
+    service = TimerService(test_session, test_user)
+    with pytest.raises(TimerNotFoundError):
+        service.update_timer(uuid4(), TimerUpdate(todo_id=uuid4()))
+
+
 def test_get_timers_by_todo(test_session, sample_todo, test_user):
     """Todo의 모든 타이머 조회 테스트"""
     service = TimerService(test_session, test_user)

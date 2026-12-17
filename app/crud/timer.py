@@ -61,19 +61,27 @@ def get_timer_by_id(session: Session, timer_id: UUID) -> TimerSession | None:
     return session.get(TimerSession, timer_id)
 
 
-def get_timers_by_ids(session: Session, timer_ids: list[UUID]) -> list[TimerSession]:
+def get_timers_by_ids(session: Session, timer_ids: list[UUID], for_update: bool = False) -> list[TimerSession]:
     """
     여러 ID로 TimerSession 배치 조회 (소유자 검증 없음)
 
     공유 리소스 조회 시 N+1 문제 방지를 위해 사용
 
+    for_update=True면 id 순서로 트랜잭션 끝까지 행을 잠그고(FOR NO KEY UPDATE, SQLite에서는 무시),
+    세션에 이미 올라온 객체도 잠근 뒤의 DB 값으로 덮어쓴다. 기다리는 동안 지워진 행은 돌려주지 않는다.
+
     :param session: DB 세션
     :param timer_ids: 조회할 Timer ID 목록
+    :param for_update: 행을 잠글지
     :return: TimerSession 리스트
     """
     if not timer_ids:
         return []
     statement = select(TimerSession).where(TimerSession.id.in_(timer_ids))
+    if for_update:
+        statement = statement.order_by(TimerSession.id).with_for_update(key_share=True).execution_options(
+            populate_existing=True
+        )
     return list(session.exec(statement).all())
 
 

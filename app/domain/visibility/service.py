@@ -214,9 +214,9 @@ class VisibilityService:
         # SELECTED_FRIENDS 레벨인 경우 검증
         if level == VisibilityLevel.SELECTED_FRIENDS:
             if allowed_user_ids:
-                # 모든 사용자가 친구인지 확인
+                # 모든 사용자가 친구인지 확인. 친구 관계를 잡아 두어, 끊는 요청이 이 요청이 넣은 항목까지 지우게 한다
                 for user_id in allowed_user_ids:
-                    if not friendship_crud.is_friend(self.session, self.user_id, user_id):
+                    if not friendship_crud.is_friend(self.session, self.user_id, user_id, for_share=True):
                         raise CannotShareWithNonFriendError()
 
         # 접근권한 설정 생성/업데이트

@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.crud import meeting as crud
+from app.domain.guest.exceptions import GuestAccessDeniedError
 from app.domain.guest.model import Guest
 from app.domain.meeting.exceptions import MeetingNotFoundError, MeetingParticipantNotFoundError
 from app.domain.meeting.result_service import MeetingResultService
@@ -77,8 +78,14 @@ class MeetingGuestService(MeetingVisitorService):
         """게스트의 참여자를 만들고 (참여자, 새로 만들었는지)를 돌려준다. 이미 있으면 그 참여자.
 
         표시 이름은 게스트 이름이다. 같은 게스트의 요청 둘이 동시에 만들려 하면 UNIQUE(guest_id)가 하나만 남긴다.
+        미팅 삭제가 진행 중이면 기다렸다가 MeetingNotFoundError, 이 게스트의 폐기가 진행 중이면 기다렸다가
+        폐기된 게스트처럼 GuestAccessDeniedError다.
         """
         self.get_meeting(meeting_id)
+        if not crud.lock_meeting_for_share(self.session, meeting_id):
+            raise MeetingNotFoundError()
+        if self.session.get(Guest, self.guest.id, with_for_update={"read": True, "key_share": True}) is None:
+            raise GuestAccessDeniedError()
         existing = crud.get_participant_by_guest_id(self.session, self.guest.id)
         if existing is not None:
             return existing, False

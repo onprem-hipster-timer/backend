@@ -335,6 +335,8 @@ class RecurringScheduleService:
                 from app.shared.events import EventOrigin
                 from app.shared.uow import collect_event
 
+                # 원본 삭제처럼 FOR UPDATE로 올려, 타이머를 연결하는 요청이 끝나기를 기다렸다가 연결된 것을 읽는다
+                crud.get_schedule(self.session, parent_schedule.id, self.owner_id, for_update=True, key_share=False)
                 visibility_crud.delete_visibility_by_resource(
                     self.session, ResourceType.SCHEDULE, parent_schedule.id
                 )

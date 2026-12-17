@@ -109,9 +109,9 @@ class TodoService:
         if child_id is not None and parent_id == child_id:
             raise TodoSelfReferenceError()
 
-        # 부모 Todo 존재 확인
+        # 부모 Todo 존재 확인. 부모 행을 FOR KEY SHARE로 잡아, 부모 삭제가 진행 중이면 기다렸다가 이 오류다
         parent = crud.get_todo(self.session, parent_id, self.owner_id)
-        if not parent:
+        if not parent or not crud.lock_todo_for_share(self.session, parent_id, self.owner_id):
             raise TodoInvalidParentError()
 
         # 그룹 일관성 확인
@@ -547,7 +547,7 @@ class TodoService:
         moving_group = new_group_id is not None and new_group_id != todo.todo_group_id
         if moving_group:
             from app.domain.todo_group.service import TodoGroupService
-            TodoGroupService(self.session, self.current_user).get_todo_group(new_group_id)
+            TodoGroupService(self.session, self.current_user).resolve_group_id(new_group_id)
 
         # parent_id 변경 시 검증 (옮기면 새 그룹 기준)
         if 'parent_id' in update_dict:
@@ -703,7 +703,19 @@ class TodoService:
         :raises LinkedSchedulePolicyRequiredError: 연결 투영이 있는데 정책 누락
         :raises LinkedTimerPolicyRequiredError: 연결 타이머가 있는데 정책 누락
         """
-        todo = self.get_todo(todo_id)
+        # update_todo처럼 Todo 행을 먼저 잠근다. 같은 Todo를 쓰는 요청이 앞서 있으면 그 커밋 뒤의 상태로 판단하고,
+        # 기다리는 동안 지워졌으면 TodoNotFoundError
+        todo = crud.get_todo(self.session, todo_id, self.owner_id, for_update=True)
+        if not todo:
+            raise TodoNotFoundError()
+
+        # 자식 Todo는 루트로 승격 (parent_id를 NULL로 설정)
+        # 자식 Todo와 그에 연결된 Schedule은 삭제되지 않음
+        crud.detach_children(self.session, todo_id, self.owner_id)
+
+        # 자식 행 다음에 FOR UPDATE로 올린다. 이 Todo에 연결을 거는 요청(FOR KEY SHARE: 타이머·자식 연결)이 끝나기를
+        # 기다렸다가 연결된 것을 읽는다. 자식을 고치는 요청이 이 Todo를 공유 잠금으로 잡아도 교착하지 않도록 자식을 먼저 잡는다
+        todo = crud.get_todo(self.session, todo_id, self.owner_id, for_update=True, key_share=False)
 
         # source_todo_id·todo_id가 ondelete=SET NULL이라 Todo 삭제 flush 후에는
         # 연결 Schedule·타이머를 조회할 수 없다 — 삭제 전에 ID를 스냅샷해 이벤트에 싣는다
@@ -720,10 +732,6 @@ class TodoService:
             linked_timer_ids=tuple(t.id for t in timers),
             linked_timer_policy=linked_timer_policy,
         ))
-
-        # 자식 Todo는 루트로 승격 (parent_id를 NULL로 설정)
-        # 자식 Todo와 그에 연결된 Schedule은 삭제되지 않음
-        crud.detach_children(self.session, todo_id, self.owner_id)
 
         # 접근권한 설정 삭제
         visibility_crud.delete_visibility_by_resource(

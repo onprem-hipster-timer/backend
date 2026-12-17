@@ -59,11 +59,13 @@ def _get_owned_todo(session: Session, event) -> Todo | None:
 
 
 def _sync_projection_tags(session: Session, schedule_id: UUID, todo: Todo) -> None:
-    """투영 태그를 Todo 태그로 전체 교체. 소유자의 태그만 연결한다."""
+    """투영 태그를 Todo 태그로 전체 교체. 소유자의 태그만 연결하고, 잠그는 동안 지워진 태그는 뺀다(tag_crud.lock_tags)."""
     tag_crud.delete_all_schedule_tags(session, schedule_id)
-    for tag in todo.tags:
-        if tag.owner_id == todo.owner_id:
-            tag_crud.add_schedule_tag(session, schedule_id, tag.id)
+    tag_ids = [tag.id for tag in todo.tags]
+    remaining = tag_crud.lock_tags(session, tag_ids, todo.owner_id)
+    for tag_id in tag_ids:
+        if tag_id in remaining:
+            tag_crud.add_schedule_tag(session, schedule_id, tag_id)
 
 
 def _create_projection(session: Session, todo: Todo) -> Schedule:
@@ -100,11 +102,16 @@ def _delete_schedule_with_cleanup(
     """
     Schedule 삭제 + 접근권한 설정 cleanup (orphan visibility 방지)
 
+    일정 행을 먼저 잠근다. 공개 범위 쓰기(app/api/v1/visibility.py)도 일정 행을 잠그므로, 앞서 있던 그 요청이
+    남긴 설정까지 지운다. 기다리는 동안 일정이 지워졌으면 아무것도 하지 않는다.
+
     연결 타이머는 schedule_id가 SET NULL되기 전에 스냅샷해 ScheduleDeleted(origin=TODO,
     정책 없음)로 넘긴다 — 타이머 핸들러가 일정 연결만 해제하고 timer.updated를 보낸다.
     삭제되는 Todo에도 연결된 타이머(todo_timer_ids)는 그 Todo의 linked_timer_policy가
     처리하므로 제외한다.
     """
+    if schedule_crud.get_schedule(session, schedule.id, schedule.owner_id, for_update=True) is None:
+        return
     timers = timer_crud.get_timers_by_schedule(session, schedule.id, schedule.owner_id)
     collect_event(session, ScheduleDeleted(
         owner_id=schedule.owner_id,

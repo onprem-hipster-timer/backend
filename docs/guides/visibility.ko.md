@@ -174,6 +174,7 @@ DELETE /v1/visibility/{resource_type}/{resource_id}   # 접근권한 삭제 (PRI
 !!! info "소유권 검증"
     모든 Visibility API는 **리소스 소유자만** 호출할 수 있습니다.
     리소스가 없거나 소유자가 아니면 `404` `VisibilityNotFoundError`가 반환됩니다. 두 경우의 응답은 같습니다.
+    같은 리소스의 PUT·PATCH·DELETE와 리소스 삭제는 차례로 처리됩니다. 기다리는 동안 리소스가 지워지면 같은 `404`입니다.
 
 ### PUT — 접근권한 설정/변경
 

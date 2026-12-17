@@ -62,13 +62,19 @@ class Schedule(UUIDBase, TimestampMixin, table=True):
     )
 
     # Relationship
-    timers: List["TimerSession"] = Relationship(back_populates="schedule")
+    # 일정을 지우면 DB가 타이머의 schedule_id를 비운다(ON DELETE SET NULL). ORM은 타이머를 불러 따로 비우지 않아,
+    # 그사이 다른 요청이 지운 타이머를 다시 쓰지 않는다
+    timers: List["TimerSession"] = Relationship(
+        back_populates="schedule",
+        sa_relationship_kwargs={"passive_deletes": True},
+    )
     source_todo: Optional["Todo"] = Relationship(back_populates="schedules")
 
     # 태그 관계 (다대다)
+    # 읽기 전용: 연결 행은 ScheduleTag로 쓰고(app/crud/tag.py), 항목이나 태그를 지우면 DB가 지운다(ON DELETE CASCADE)
     tags: List["Tag"] = Relationship(
         link_model=ScheduleTag,
-        sa_relationship_kwargs={"lazy": "selectin"}  # N+1 방지
+        sa_relationship_kwargs={"lazy": "selectin", "viewonly": True}  # N+1 방지
     )
 
 
@@ -92,7 +98,8 @@ class ScheduleException(UUIDBase, TimestampMixin, table=True):
     end_time: Optional[NaiveDatetime] = None
 
     # 태그 관계 (다대다)
+    # 읽기 전용: 연결 행은 ScheduleExceptionTag로 쓰고(app/crud/tag.py), 항목이나 태그를 지우면 DB가 지운다(ON DELETE CASCADE)
     tags: List["Tag"] = Relationship(
         link_model=ScheduleExceptionTag,
-        sa_relationship_kwargs={"lazy": "selectin"}  # N+1 방지
+        sa_relationship_kwargs={"lazy": "selectin", "viewonly": True}  # N+1 방지
     )
