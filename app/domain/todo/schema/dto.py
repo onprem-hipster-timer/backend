@@ -11,8 +11,7 @@ from enum import Enum
 from typing import Optional, List
 from uuid import UUID
 
-from pydantic import ConfigDict, field_validator, model_validator
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, ConfigDict, field_validator, model_validator
 
 from app.core.base_model import CustomModel
 from app.domain.dateutil.service import convert_utc_naive_to_timezone, ensure_utc_naive

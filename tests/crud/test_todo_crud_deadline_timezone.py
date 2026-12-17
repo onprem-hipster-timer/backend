@@ -22,7 +22,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING
 
 from app.crud.todo import create_todo, update_todo
 from app.domain.todo_group.schema.dto import TodoGroupCreate

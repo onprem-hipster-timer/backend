@@ -7,8 +7,7 @@ from math import ceil
 from typing import List
 from uuid import UUID
 
-from pydantic import ValidationError
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 

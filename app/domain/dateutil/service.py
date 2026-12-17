@@ -97,19 +97,6 @@ def convert_utc_naive_to_timezone(
     return utc_aware.astimezone(tz)
 
 
-def format_datetime_for_rrule(dt: datetime) -> str:
-    """
-    RRULE UNTIL 형식으로 datetime 변환
-
-    UTC naive datetime을 RRULE의 UNTIL 형식으로 변환합니다.
-    UTC naive datetime이므로 'Z' 접미사는 붙이지 않습니다.
-
-    :param dt: UTC naive datetime 객체
-    :return: RRULE UNTIL 형식 문자열 (예: "20240129T235959")
-    """
-    return dt.strftime('%Y%m%dT%H%M%S')
-
-
 def is_datetime_within_tolerance(
         dt1: datetime,
         dt2: datetime,

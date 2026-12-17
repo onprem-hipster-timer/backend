@@ -10,8 +10,7 @@ from datetime import datetime
 from typing import Optional, List, Dict
 from uuid import UUID
 
-from pydantic import ConfigDict, field_validator
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, ConfigDict, field_validator
 
 from app.core.base_model import CustomModel
 from app.utils.validators import validate_color

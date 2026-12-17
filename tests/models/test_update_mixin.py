@@ -4,7 +4,7 @@ UpdateMixin.apply_update Tests
 import uuid
 from datetime import datetime
 
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING
 
 from tests.models.conftest import FakeUpdateDTO
 

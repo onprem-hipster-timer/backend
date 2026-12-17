@@ -1025,20 +1025,22 @@ docker compose logs -f
 pip install pip-tools
 
 # 의존성 컴파일 (.in 파일 편집 후)
-pip-compile requirements.in
-pip-compile requirements-dev.in
+pip-compile --strip-extras requirements.in
+pip-compile --strip-extras requirements-dev.in
 
 # 모든 의존성을 최신 버전으로 업그레이드
-pip-compile --upgrade requirements.in
-pip-compile --upgrade requirements-dev.in
+pip-compile --strip-extras --upgrade requirements.in
+pip-compile --strip-extras --upgrade requirements-dev.in
 
 # 특정 패키지만 업그레이드
-pip-compile --upgrade-package fastapi requirements.in
+pip-compile --strip-extras --upgrade-package fastapi requirements.in
 
 # 환경을 requirements와 동기화
 pip-sync requirements-dev.txt  # 개발 환경
 pip-sync requirements.txt      # 프로덕션
 ```
+
+lockfile에는 extra 없이 패키지 이름만 적습니다(`--strip-extras`, pip-tools 8의 기본값). extra가 가져오는 패키지는 각자 따로 고정됩니다. 이 옵션은 lockfile 머리말에 기록되고, Dependabot은 lockfile을 다시 만들 때 머리말에서 이 옵션을 읽어 그대로 씁니다.
 
 #### 새 의존성 추가하기
 
@@ -1049,7 +1051,7 @@ pip-sync requirements.txt      # 프로덕션
 ```bash
 # 예시: httpx 추가
 echo "httpx" >> requirements.in
-pip-compile requirements.in
+pip-compile --strip-extras requirements.in
 pip-sync requirements.txt
 ```
 

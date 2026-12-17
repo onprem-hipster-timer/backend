@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Security
+
+- **Runtime dependency updates**: the lockfiles move `anyio` to 4.16.0, `certifi` to 2026.11.20, `graphql-core` to 3.3.2, `opentelemetry-api` to 1.45.2 and `mako` to 1.4.3, at or above the versions named in their security advisories. All five come in through other packages (FastAPI, HTTPX, Strawberry, Alembic, MCP); `requirements.in` is unchanged.
+
+### Changed
+
+- **FastAPI 0.168.1**: the lockfiles move `fastapi` from 0.165.0 to 0.168.1. It imports the OpenTelemetry logs API from `opentelemetry.logs` when `opentelemetry-api` provides it (1.46 and later) and from `opentelemetry._logs` otherwise. REST, GraphQL and MCP behaviour is unchanged.
+- **Alembic path separator**: `alembic.ini` sets `path_separator = os` in place of the deprecated `version_path_separator`; `prepend_sys_path` and `version_locations` are split on `os.pathsep`. The deploy treats this as a migration change and waits for the migration approval; no revision is added.
+- **Lockfiles without extras**: `requirements.txt` and `requirements-dev.txt` are compiled with `pip-compile --strip-extras` (recorded in their headers, which Dependabot reads), so they list `uvicorn`, `sqlalchemy`, `psycopg` and others without `[extra]`; the packages those extras pull in stay pinned on their own lines and the installed set is the same. The commands in `README.md` and `README.ko.md` include the option.
+- **`MISSING` from `pydantic`**: the Update DTOs, `UpdateMixin` and their tests import `MISSING` from `pydantic` instead of `pydantic.experimental.missing_sentinel`, which is deprecated since Pydantic 2.14. Docs: `docs/development/missing-sentinel.ko.md`.
+- **Recurrence end applied while expanding**: a recurring schedule's `recurrence_end` is applied while its occurrences are expanded instead of being appended to the rule as `UNTIL`, so a rule with `COUNT` is no longer combined with `UNTIL` (RFC 5545 forbids both; python-dateutil deprecates it). The occurrences are the same: the series ends at `COUNT` or `recurrence_end`, whichever comes first, and a rule with its own `UNTIL` keeps ignoring `recurrence_end`. Tests: `tests/domain/schedule/test_recurring_schedule.py`.
+- **Pinned image base**: `Dockerfile` builds from `python:3.14-slim` pinned by digest, so the weekly Dependabot `docker` update reads it and refreshes the digest. It ignores Python minor and major versions; moving to another Python version is done together with recompiling the lockfiles and the Python version in CI. `Dockerfile` no longer takes the `PYTHON_VERSION` build argument; `Dockerfile.test` still does, for the version matrix.
+- **Compose image updates**: a weekly Dependabot `docker-compose` update refreshes the digest-pinned images in `docker-compose.test.yaml`, `docker-compose.python-matrix.yaml` and `docker-compose.pq-key-exchange.yaml`; PostgreSQL major versions stay as set in each file.
+- **Post-quantum key exchange check**: `.github/workflows/pq-key-exchange.yml` no longer runs every Monday; it runs on PRs and `main` pushes that change `Dockerfile`, `requirements.txt` or the check, which includes Dependabot PRs that move the pinned image digests.
+- **Pinned workflow actions**: every external action in `.github/workflows/` is pinned to a commit SHA with its version in a comment; the weekly Dependabot `github-actions` update bumps both.
 
 ---
 

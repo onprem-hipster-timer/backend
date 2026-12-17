@@ -10,8 +10,7 @@ from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from uuid import UUID
 
-from pydantic import ConfigDict, field_validator, model_validator
-from pydantic.experimental.missing_sentinel import MISSING
+from pydantic import MISSING, ConfigDict, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.core.base_model import CustomModel
