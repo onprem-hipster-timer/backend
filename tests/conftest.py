@@ -44,6 +44,24 @@ def after_commit_items():
     set_after_commit_sink(previous)
 
 
+# ============ 타이머가 읽는 현재 시각 ============
+
+@pytest.fixture
+def frozen_timer_now(monkeypatch):
+    """타이머 서비스·응답 DTO·연결 타이머 핸들러가 읽는 현재 시각(UTC naive)을 한 시각으로 고정한다"""
+    from datetime import datetime, UTC
+    from types import SimpleNamespace
+
+    from app.domain.timer import event_handlers, service
+    from app.domain.timer.schema import dto
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    monkeypatch.setattr(service, "datetime", SimpleNamespace(now=lambda tz=None: now))
+    monkeypatch.setattr(dto, "utc_now_naive", lambda: now)
+    monkeypatch.setattr(event_handlers, "utc_now_naive", lambda: now)
+    return now
+
+
 # ============ DB 세션 추적 ============
 
 @pytest.fixture

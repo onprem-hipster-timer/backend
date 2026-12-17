@@ -10,18 +10,18 @@ from typing import List, Tuple
 
 import pytest
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.main import app
 
 
 def get_all_routes(application: FastAPI) -> List[Tuple[str, str, str]]:
     """
-    앱의 모든 라우트를 (method, path, endpoint_name) 튜플 리스트로 반환
+    앱의 모든 라우트(포함한 라우터의 경로까지)를 (method, path, endpoint_name) 튜플 리스트로 반환
     """
     routes = []
-    for route in application.routes:
-        if isinstance(route, APIRoute):
+    for route in iter_route_contexts(application.routes):
+        if isinstance(route.original_route, APIRoute):
             for method in route.methods:
                 routes.append((method, route.path, route.endpoint.__name__))
     return routes
@@ -39,8 +39,8 @@ def find_duplicate_routes(application: FastAPI) -> List[dict]:
     """
     route_map = defaultdict(list)
 
-    for route in application.routes:
-        if isinstance(route, APIRoute):
+    for route in iter_route_contexts(application.routes):
+        if isinstance(route.original_route, APIRoute):
             for method in route.methods:
                 key = (method, route.path)
                 route_map[key].append(route.endpoint.__name__)
