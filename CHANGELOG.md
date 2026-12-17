@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.17-483e9cd] - 2026-12-17
+
 ### Security
 
 - **Runtime dependency updates**: the lockfiles move `anyio` to 4.16.0, `certifi` to 2026.11.20, `graphql-core` to 3.3.2, `opentelemetry-api` to 1.45.2 and `mako` to 1.4.3, at or above the versions named in their security advisories. All five come in through other packages (FastAPI, HTTPX, Strawberry, Alembic, MCP); `requirements.in` is unchanged.
@@ -679,7 +685,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.17-483e9cd...HEAD
+[v2026.12.17-483e9cd]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...v2026.12.17-483e9cd
 [v2026.12.11-791f89d]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...v2026.12.11-791f89d
 [v2026.12.11-3a20b58]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...v2026.12.11-3a20b58
 [v2026.12.11-0a77825]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...v2026.12.11-0a77825
