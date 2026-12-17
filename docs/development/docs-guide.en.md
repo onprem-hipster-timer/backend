@@ -203,21 +203,40 @@ Supported languages: [MkDocs Material Localization](https://squidfunk.github.io/
 
 ## Previewing Locally
 
+The docs build tools are pinned in `requirements-docs.txt`. A development environment set up from `requirements-dev.txt` already has them.
+
 ```bash
 # Install dependencies (first time only)
-pip install mkdocs mkdocs-material mkdocs-static-i18n mkdocs-include-markdown-plugin mkdocs-render-swagger-plugin
+pip install -r requirements-docs.txt
 
-# Run development server
-mkdocs serve
+# Generate docs/api/openapi.json and run the development server (on Windows, .\scripts\serve-docs.ps1)
+./scripts/serve-docs.sh
 
 # View in browser
 # http://127.0.0.1:8000
+```
+
+CI (`.github/workflows/docs.yml`) builds with `mkdocs build --strict` on every PR that touches the docs, and deploys the build to <https://onprem-hipster-timer.github.io/backend/> once it is merged into `main`. `--strict` fails the build on any warning. Build with the same command before opening a PR. A missing `docs/api/openapi.json`, which the Swagger UI on the REST API page reads, is also a warning, so run the script above once before building.
+
+```bash
+mkdocs build --strict
 ```
 
 ### Language-specific URLs
 
 - Korean: `http://127.0.0.1:8000/`
 - English: `http://127.0.0.1:8000/en/`
+
+### Material for MkDocs End-of-Life Warning
+
+`mkdocs serve` and `mkdocs build` print a warning that Material for MkDocs reaches end of life on May 5, 2027 and suggest trying its successor, [Zensical](https://zensical.org/). The warning does not affect the build output and does not fail a `--strict` build.
+
+This site is still built with Material for MkDocs. Zensical ignores the configuration of plugins that are not in its [MkDocs plugin compatibility list](https://zensical.org/docs/compatibility/mkdocs/plugins/), and two plugins this site uses are not in that list.
+
+- `i18n` (mkdocs-static-i18n) builds the Korean pages under `/` and the English pages under `/en/`. A Zensical build does not create these per-language URLs.
+- `swagger-ui-tag` (mkdocs-swagger-ui-tag) embeds Swagger UI in the [REST API](../api/rest-api.en.md) page. A Zensical build leaves that page without Swagger UI.
+
+Both are items in the Zensical backlog: [mkdocs-static-i18n support](https://github.com/zensical/backlog/issues/1) and [OpenAPI documentation](https://github.com/zensical/backlog/issues/62). Once Zensical supports both, the docs build moves to Zensical and the warning goes away.
 
 ---
 
@@ -230,10 +249,28 @@ mkdocs serve
 
 ### Links
 
-**Links within the same language** (recommended):
+Write links between pages without the language suffix.
 
 ```markdown
 See the [Authentication Guide](../guides/auth.md) for details.
+```
+
+The build points such a link to the page in the same language, or to the Korean page when that language has none. Pages that exist only in Korean are also published on the English site (`/en/`), and the English site has no `.ko.md` of a page that has an English version, so a link written with `.ko.md` cannot find its target there.
+
+To link to a section of a page that has a translation, give its heading an ID that both languages share and link to that ID. Generated IDs follow the heading text, so they differ between languages.
+
+```markdown
+## Proxy Settings (Cloudflare / Trusted Proxy) { #proxy-settings }
+```
+
+```markdown
+[Proxy Settings](../getting-started/configuration.md#proxy-settings)
+```
+
+Repository root files that the site includes as they are (README, CONTRIBUTING and others) are also read on GitHub, so they link with real file names. Links from them to files outside `docs/` have no target on the site, so write those as GitHub URLs.
+
+```markdown
+[SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md)
 ```
 
 **External links**:
@@ -267,7 +304,7 @@ Store images in the `docs/assets/` folder.
 
 1. Fork the repository or create a branch
 2. Write/edit documentation
-3. Preview locally with `mkdocs serve`
+3. Preview locally and build with `mkdocs build --strict`
 4. Create a Pull Request
 5. Merge after review
 

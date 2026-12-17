@@ -296,6 +296,8 @@ hipster-timer-backend/
 │   └── test_*_integration.py      # 통합 테스트
 ├── requirements.in               # 프로덕션 직접 의존성
 ├── requirements.txt              # 프로덕션 전체 의존성 (자동 생성)
+├── requirements-docs.in          # 문서 빌드 직접 의존성
+├── requirements-docs.txt         # 문서 빌드 전체 의존성 (자동 생성)
 ├── requirements-dev.in           # 개발 직접 의존성
 ├── requirements-dev.txt          # 개발 전체 의존성 (자동 생성)
 ├── Dockerfile
@@ -1015,7 +1017,9 @@ docker compose logs -f
 |------|------|
 | `requirements.in` | 프로덕션 직접 의존성 (사람이 편집) |
 | `requirements.txt` | 버전이 고정된 전체 의존성 트리 (자동 생성) |
-| `requirements-dev.in` | 개발/테스트 직접 의존성 (사람이 편집) |
+| `requirements-docs.in` | 문서 빌드 직접 의존성 (사람이 편집). 문서 빌드가 앱에서 OpenAPI 명세를 만들므로 `requirements.txt`를 포함 |
+| `requirements-docs.txt` | 문서 빌드 전체 의존성 트리 (자동 생성). 문서 워크플로가 설치 |
+| `requirements-dev.in` | 개발/테스트 직접 의존성 (사람이 편집). `requirements.txt`와 `requirements-docs.in`을 포함 |
 | `requirements-dev.txt` | 개발 환경 전체 의존성 트리 (자동 생성) |
 
 #### 주요 명령어
@@ -1026,10 +1030,12 @@ pip install pip-tools
 
 # 의존성 컴파일 (.in 파일 편집 후)
 pip-compile --strip-extras requirements.in
+pip-compile --strip-extras requirements-docs.in
 pip-compile --strip-extras requirements-dev.in
 
 # 모든 의존성을 최신 버전으로 업그레이드
 pip-compile --strip-extras --upgrade requirements.in
+pip-compile --strip-extras --upgrade requirements-docs.in
 pip-compile --strip-extras --upgrade requirements-dev.in
 
 # 특정 패키지만 업그레이드
@@ -1037,14 +1043,17 @@ pip-compile --strip-extras --upgrade-package fastapi requirements.in
 
 # 환경을 requirements와 동기화
 pip-sync requirements-dev.txt  # 개발 환경
+pip-sync requirements-docs.txt # 문서 빌드
 pip-sync requirements.txt      # 프로덕션
 ```
+
+컴파일은 위 순서대로 합니다. `requirements-docs.in`과 `requirements-dev.in`은 `requirements.txt`를 포함하고, `requirements-dev.in`은 `requirements-docs.in`도 포함합니다.
 
 lockfile에는 extra 없이 패키지 이름만 적습니다(`--strip-extras`, pip-tools 8의 기본값). extra가 가져오는 패키지는 각자 따로 고정됩니다. 이 옵션은 lockfile 머리말에 기록되고, Dependabot은 lockfile을 다시 만들 때 머리말에서 이 옵션을 읽어 그대로 씁니다.
 
 #### 새 의존성 추가하기
 
-1. `requirements.in` (프로덕션) 또는 `requirements-dev.in` (개발/테스트)에 패키지 이름 추가
+1. `requirements.in` (프로덕션), `requirements-docs.in` (문서 빌드) 또는 `requirements-dev.in` (개발/테스트)에 패키지 이름 추가
 2. `pip-compile` 실행하여 `.txt` 파일 재생성
 3. `pip-sync` 실행하여 설치
 
