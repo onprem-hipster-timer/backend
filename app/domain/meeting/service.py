@@ -168,11 +168,13 @@ class MeetingService:
     def delete_meeting(self, meeting_id: UUID) -> None:
         """
         일정 조율 삭제
+
+        미팅 행을 잠그고 읽는다. 같은 미팅을 지우는 다른 요청이 먼저 지웠으면 기다렸다가 MeetingNotFoundError다.
         
         :param meeting_id: 일정 조율 ID
         :raises MeetingNotFoundError: 일정 조율을 찾을 수 없는 경우
         """
-        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id)
+        meeting = crud.get_meeting(self.session, meeting_id, self.owner_id, for_update=True)
         if not meeting:
             raise MeetingNotFoundError()
 
@@ -284,8 +286,10 @@ class MeetingService:
         """
         참여자 빼기 (소유자만)
 
-        회원 참여자는 지운다. 게스트 참여자는 지우지 않고 그 게스트의 identity id를 돌려준다.
+        회원 참여자는 잠그고 다시 확인한 뒤 지운다. 기다리는 동안 다른 요청이 지웠으면 MeetingParticipantNotFoundError.
+        게스트 참여자는 지우지 않고 그 게스트의 identity id를 돌려준다.
         부르는 쪽이 게스트 서비스의 discard_guest로 게스트를 폐기하면 DB가 참여자를 지운다.
+        폐기는 자기 트랜잭션에서 지우므로 게스트 참여자는 이 세션에서 잠그지 않는다(잠그면 폐기가 이 요청이 끝날 때까지 기다린다).
         어느 쪽이든 가능 시간은 DB의 ON DELETE CASCADE가 지운다.
 
         :param meeting_id: 일정 조율 ID
@@ -301,6 +305,8 @@ class MeetingService:
             raise MeetingParticipantNotFoundError()
 
         if participant.guest_id is None:
+            if not crud.lock_participant(self.session, participant.id, key_share=False):
+                raise MeetingParticipantNotFoundError()
             crud.delete_participant(self.session, participant)
             return None
 
@@ -459,6 +465,12 @@ def replace_time_slots(
         participant_id: UUID,
         time_slots: List[TimeSlotCreate],
 ) -> List[MeetingTimeSlot]:
-    """참여자의 시간 슬롯을 모두 지우고 time_slots로 바꾼다"""
+    """참여자의 시간 슬롯을 모두 지우고 time_slots로 바꾼다
+
+    참여자 행을 먼저 잠근다(crud.lock_participant). 같은 참여자의 저장은 차례로 일어나 나중 것이 통째로 바꾸고,
+    기다리는 동안 참여자가 지워졌으면(참여자 빼기, 게스트 폐기·가져오기) MeetingParticipantNotFoundError
+    """
+    if not crud.lock_participant(session, participant_id):
+        raise MeetingParticipantNotFoundError()
     crud.delete_participant_time_slots(session, participant_id)
     return [crud.create_time_slot(session, participant_id, slot_data) for slot_data in time_slots]

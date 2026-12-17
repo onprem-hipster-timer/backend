@@ -49,14 +49,25 @@ def get_guest_by_name(session: Session, resource_type: ResourceType, resource_id
     return session.exec(statement).first()
 
 
-def list_resource_guests(session: Session, resource_type: ResourceType, resource_id: UUID) -> list[Guest]:
-    """리소스의 게스트를 만든 순서대로"""
+def list_resource_guests(
+        session: Session,
+        resource_type: ResourceType,
+        resource_id: UUID,
+        for_update: bool = False,
+) -> list[Guest]:
+    """리소스의 게스트를 만든 순서대로
+
+    for_update=True면 트랜잭션 끝까지 행을 잠그고(FOR UPDATE, SQLite에서는 무시), 기다리는 동안 다른 트랜잭션이
+    지운 행은 돌려주지 않는다.
+    """
     statement = (
         select(Guest)
         .where(Guest.resource_type == resource_type)
         .where(Guest.resource_id == resource_id)
         .order_by(Guest.created_at, Guest.id)
     )
+    if for_update:
+        statement = statement.with_for_update()
     return list(session.exec(statement).all())
 
 
