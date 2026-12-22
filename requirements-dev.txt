@@ -43,7 +43,7 @@ bracex==3.2.3
     # via wcmatch
 build==1.4.0
     # via pip-tools
-cachetools==7.2.8
+cachetools==8.0.0
     # via -r requirements.txt
 certifi==2026.11.20
     # via
@@ -204,9 +204,9 @@ pluggy==1.6.0
     # via
     #   pytest
     #   pytest-cov
-psycopg==3.3.9
+psycopg==3.3.10
     # via -r requirements.txt
-psycopg-binary==3.3.9
+psycopg-binary==3.3.10
     # via -r requirements.txt
 pycparser==3.0
     # via
@@ -306,7 +306,7 @@ starlette==1.10.0
     #   fastapi
     #   mcp
     #   sse-starlette
-strawberry-graphql==0.341.3
+strawberry-graphql==0.345.1
     # via -r requirements.txt
 truststore==0.10.5
     # via

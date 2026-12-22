@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Image dependencies in a virtual environment**: `Dockerfile` installs `requirements.txt` into a virtual environment at `/opt/venv` in a separate build stage and copies only that environment into the image, so pip no longer warns about running as root during the build. `/opt/venv/bin` comes first on `PATH`; `python`, `pip`, `uvicorn` and `alembic` in the container (the default command, commands passed to the entrypoint such as the migration job, `scripts/check_pq_key_exchange.py`) run from it. The packages are no longer in the system `site-packages`: an image built `FROM` this one adds packages with the `pip` on `PATH`, not `/usr/local/bin/pip`. The entrypoint, user switch, port, volume and the other environment variables are unchanged.
+- **Pinned gosu**: `Dockerfile` takes `gosu` 1.20 from its GitHub release (`gosu-amd64`, `gosu-arm64`) with `ADD --checksum`, using the values from the release's signed `SHA256SUMS`, instead of installing the unpinned Debian package (1.17) with `apt-get`; the build no longer runs `apt-get`. `gosu` is at `/usr/local/bin/gosu` instead of `/usr/sbin/gosu`, and the entrypoint still finds it on `PATH`. The image builds for `linux/amd64` and `linux/arm64`, the platforms the workflow publishes. Dependabot does not update `gosu`; the comment above the checksums in `Dockerfile` lists the steps for a new release.
+
+---
+
+## [v2026.12.17-483e9cd] - 2026-12-17
+
 ### Security
 
 - **Runtime dependency updates**: the lockfiles move `anyio` to 4.16.0, `certifi` to 2026.11.20, `graphql-core` to 3.3.2, `opentelemetry-api` to 1.45.2 and `mako` to 1.4.3, at or above the versions named in their security advisories. All five come in through other packages (FastAPI, HTTPX, Strawberry, Alembic, MCP); `requirements.in` is unchanged.
@@ -679,7 +688,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.17-483e9cd...HEAD
+[v2026.12.17-483e9cd]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...v2026.12.17-483e9cd
 [v2026.12.11-791f89d]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...v2026.12.11-791f89d
 [v2026.12.11-3a20b58]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-0a77825...v2026.12.11-3a20b58
 [v2026.12.11-0a77825]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-5a2ad69...v2026.12.11-0a77825
