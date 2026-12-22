@@ -55,16 +55,16 @@ def _make_friends(client_a, client_b) -> None:
 
 
 @pytest.mark.e2e
-def test_expiry_after_resume_uses_stored_elapsed(e2e_client):
+def test_expiry_after_resume_uses_stored_elapsed(e2e_client, frozen_timer_now):
     """일시정지(elapsed 20) 뒤 재개하고 50초가 지나면 만료. 만료 시각은 재개 + 40초"""
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=_ago(20))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=20))
     paused = e2e_client.patch(f"/v1/timers/{timer_id}/pause").json()
-    assert 20 <= paused["elapsed_time"] < 25
+    assert paused["elapsed_time"] == 20
     stored_elapsed = paused["elapsed_time"]
 
     assert e2e_client.patch(f"/v1/timers/{timer_id}/resume").status_code == 200
-    resumed_at = _ago(50)
+    resumed_at = frozen_timer_now - timedelta(seconds=50)
     _set(timer_id, started_at=resumed_at)
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
@@ -77,12 +77,12 @@ def test_expiry_after_resume_uses_stored_elapsed(e2e_client):
 
 
 @pytest.mark.e2e
-def test_not_expired_one_second_before_after_resume(e2e_client):
+def test_not_expired_one_second_before_after_resume(e2e_client, frozen_timer_now):
     timer_id = _create(e2e_client)["id"]
-    _set(timer_id, started_at=_ago(20))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=20))
     e2e_client.patch(f"/v1/timers/{timer_id}/pause")
     e2e_client.patch(f"/v1/timers/{timer_id}/resume")
-    _set(timer_id, started_at=_ago(ALLOCATED - 20 - 5))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=ALLOCATED - 20 - 1))
 
     body = e2e_client.get(f"/v1/timers/{timer_id}").json()
 
@@ -214,12 +214,12 @@ def _todo(client) -> dict:
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("ran, expired", [(ALLOCATED - 2, False), (ALLOCATED, True)])
-def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, ran, expired):
+@pytest.mark.parametrize("ran, expired", [(ALLOCATED - 0.000001, False), (ALLOCATED, True)])
+def test_todo_change_at_expiry_boundary(e2e_client, after_commit_items, frozen_timer_now, ran, expired):
     """Todo 변경 시점에 할당 시간을 다 썼을 때만 expire가 앞선다"""
     todo = _todo(e2e_client)
     timer_id = _create(e2e_client, todo_id=todo["id"])["id"]
-    _set(timer_id, started_at=_ago(ran))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=ran))
     after_commit_items.clear()
 
     assert e2e_client.patch(f"/v1/todos/{todo['id']}", json={"deadline": "2024-01-20T10:00:00Z"}).status_code == 200
@@ -284,15 +284,15 @@ def test_repeated_linked_change_materializes_once(e2e_client, after_commit_items
 
 
 @pytest.mark.e2e
-def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client):
+def test_patch_equal_to_used_is_422_and_one_above_keeps_running(e2e_client, frozen_timer_now):
     timer_id = e2e_client.post("/v1/timers", json={"title": "경계", "allocated_duration": 1500}).json()["id"]
-    _set(timer_id, started_at=_ago(100))
+    _set(timer_id, started_at=frozen_timer_now - timedelta(seconds=100))
 
     response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 100})
     assert response.status_code == 422
     assert response.json()["error_type"] == "AllocatedDurationTooShortError"
 
-    response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 102})
+    response = e2e_client.patch(f"/v1/timers/{timer_id}", json={"allocated_duration": 101})
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "RUNNING"
     assert response.json()["elapsed_time"] == 0

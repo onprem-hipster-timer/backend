@@ -199,13 +199,13 @@ class TestTimerFinishesTodo:
 
 class TestTodoFinishesTimers:
     def test_done_completes_running_timer_with_running_segment(
-            self, session, test_engine, group_id, after_commit_items):
+            self, session, test_engine, group_id, after_commit_items, frozen_timer_now):
         todo = _todo(session, group_id)
         timer = _timer(session, todo_id=todo.id)
         session.execute(
             update(TimerSession)
             .where(TimerSession.id == timer.id)
-            .values(started_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=120))
+            .values(started_at=frozen_timer_now - timedelta(seconds=120))
         )
         session.commit()
         after_commit_items.clear()
@@ -214,7 +214,7 @@ class TestTodoFinishesTimers:
 
         stored = _stored_timer(test_engine, timer.id)
         assert stored.status == "COMPLETED"
-        assert stored.elapsed_time >= 120
+        assert stored.elapsed_time == 120
         assert stored.ended_at is not None
         assert stored.pause_history[-1]["action"] == "stop"
         [item] = after_commit_items

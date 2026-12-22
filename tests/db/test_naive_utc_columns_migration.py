@@ -27,6 +27,7 @@ from app.core.constants import TimerStatus
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PREVIOUS_REVISION = "c4d7e8f1a2b3"
+NAIVE_UTC_REVISION = "561746fec396"
 
 _TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
@@ -168,7 +169,7 @@ def test_upgrade_converts_timestamptz_to_naive_utc_and_downgrade_restores(
         assert before
         assert set(before.values()) == {"timestamp with time zone"}
 
-        command.upgrade(config, "head")
+        command.upgrade(config, NAIVE_UTC_REVISION)
 
         after_upgrade = _timestamp_column_types(engine, metadata)
         assert after_upgrade.keys() == before.keys()
