@@ -41,7 +41,7 @@ beautifulsoup4==4.14.3
     # via mkdocs-swagger-ui-tag
 bracex==3.2.3
     # via wcmatch
-cachetools==7.2.8
+cachetools==8.0.0
     # via -r requirements.txt
 certifi==2026.11.20
     # via
@@ -186,9 +186,9 @@ pathspec==1.0.4
     # via mkdocs
 platformdirs==4.5.1
     # via mkdocs-get-deps
-psycopg==3.3.9
+psycopg==3.3.10
     # via -r requirements.txt
-psycopg-binary==3.3.9
+psycopg-binary==3.3.10
     # via -r requirements.txt
 pycparser==3.0
     # via
@@ -269,7 +269,7 @@ starlette==1.10.0
     #   fastapi
     #   mcp
     #   sse-starlette
-strawberry-graphql==0.341.3
+strawberry-graphql==0.345.1
     # via -r requirements.txt
 truststore==0.10.5
     # via
@@ -317,7 +317,7 @@ watchdog==6.0.0
     # via mkdocs
 watchfiles==1.1.1
     # via -r requirements.txt
-wcmatch==12.0.3
+wcmatch==13.0
     # via mkdocs-include-markdown-plugin
 websockets==16.0
     # via -r requirements.txt
