@@ -325,7 +325,7 @@
             "title"
           ],
           "additionalProperties": false,
-          "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. start_time and end_time are required unless all_day is given. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO."
+          "description": "The new schedule. Times are ISO 8601; a time without an offset is UTC. start_time and end_time are required unless all_day is given. recurrence_rule is an RFC 5545 RRULE without the 'RRULE:' prefix, e.g. FREQ=WEEKLY;BYDAY=MO. To end the series, add COUNT or UNTIL in UTC (e.g. UNTIL=20261231T235959Z) to the rule, or give recurrence_end."
         }
       },
       "required": [

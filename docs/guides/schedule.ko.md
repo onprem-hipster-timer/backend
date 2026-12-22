@@ -436,6 +436,9 @@ function renderScheduleDetails(schedule: Schedule) {
    - `recurrence_rule`은 RRULE 형식을 따릅니다
    - 예: `"FREQ=WEEKLY;BYDAY=MO"` (매주 월요일)
    - 예: `"FREQ=DAILY;INTERVAL=2"` (2일마다)
+   - 반복을 끝내려면 규칙에 `COUNT`나 `UNTIL`을 적거나 `recurrence_end`를 보냅니다. 둘 이상이면 먼저 닿는 쪽에서 끝납니다
+   - `UNTIL`은 UTC로 적습니다. `"FREQ=WEEKLY;BYDAY=MO;UNTIL=20240129T100000Z"`는 2024-01-29 10:00(UTC)에 시작하는 회차까지 반복합니다
+   - 시간대 없는 `UNTIL`(`20240129T100000`)도 UTC 시각으로 읽고, 날짜만 있는 `UNTIL`(`20240129`)은 그날 00:00(UTC)으로 읽습니다
 
 ## 요약
 
