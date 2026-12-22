@@ -33,7 +33,7 @@ services:
       - mlkem-certs:/certs
 
   postgres-mlkem:
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     depends_on:
       mlkem-certs:
         condition: service_completed_successfully
@@ -56,7 +56,7 @@ services:
       - mlkem-certs:/certs:ro
 
   https-mlkem:
-    image: nginx/nginx-unprivileged:1.31.9-alpine@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6
+    image: nginx/nginx-unprivileged:1.31.11-alpine@sha256:49e1d0154e09907c0042c8ac6c48b760c3f1a36d0859bbe29be7738134d794b8
     depends_on:
       mlkem-certs:
         condition: service_completed_successfully
