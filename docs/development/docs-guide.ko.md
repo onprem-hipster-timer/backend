@@ -204,21 +204,40 @@ MkDocs Material 테마 UI도 해당 언어로 보이게 하려면, 테마가 그
 
 ## 로컬에서 문서 확인
 
+문서 빌드 도구는 `requirements-docs.txt`에 버전이 고정되어 있습니다. `requirements-dev.txt`로 만든 개발 환경에는 이미 들어 있습니다.
+
 ```bash
 # 의존성 설치 (최초 1회)
-pip install mkdocs mkdocs-material mkdocs-static-i18n mkdocs-include-markdown-plugin mkdocs-render-swagger-plugin
+pip install -r requirements-docs.txt
 
-# 개발 서버 실행
-mkdocs serve
+# docs/api/openapi.json을 만들고 개발 서버 실행 (Windows는 .\scripts\serve-docs.ps1)
+./scripts/serve-docs.sh
 
 # 브라우저에서 확인
 # http://127.0.0.1:8000
+```
+
+CI(`.github/workflows/docs.yml`)는 문서에 닿는 PR마다 `mkdocs build --strict`로 빌드하고, `main`에 병합되면 그 빌드 결과를 <https://onprem-hipster-timer.github.io/backend/>에 배포합니다. `--strict`는 경고가 하나라도 있으면 빌드를 실패시킵니다. PR을 올리기 전에 같은 명령으로 빌드합니다. REST API 페이지의 Swagger UI가 읽는 `docs/api/openapi.json`이 없어도 경고가 나므로, 위 스크립트를 한 번 실행한 뒤에 빌드합니다.
+
+```bash
+mkdocs build --strict
 ```
 
 ### 언어별 확인
 
 - 한국어: `http://127.0.0.1:8000/`
 - 영어: `http://127.0.0.1:8000/en/`
+
+### Material for MkDocs 지원 종료 경고
+
+`mkdocs serve`와 `mkdocs build`는 Material for MkDocs의 지원이 2027년 5월 5일에 끝나니 후속 도구인 [Zensical](https://zensical.org/)을 써 보라는 경고를 출력합니다. 이 경고는 빌드 결과에 영향을 주지 않고 `--strict` 빌드도 실패시키지 않습니다.
+
+이 문서 사이트는 아직 Material for MkDocs로 빌드합니다. Zensical은 [MkDocs 플러그인 호환 표](https://zensical.org/docs/compatibility/mkdocs/plugins/)에 없는 플러그인의 설정을 무시하는데, 이 사이트가 쓰는 아래 두 플러그인이 그 표에 없습니다.
+
+- `i18n`(mkdocs-static-i18n)은 한국어 페이지를 `/`에, 영어 페이지를 `/en/`에 만듭니다. Zensical로 빌드하면 언어별 주소가 만들어지지 않습니다.
+- `swagger-ui-tag`(mkdocs-swagger-ui-tag)는 [REST API](../api/rest-api.ko.md) 페이지에 Swagger UI를 넣습니다. Zensical로 빌드하면 이 페이지에 Swagger UI가 나오지 않습니다.
+
+두 기능은 Zensical 백로그의 [mkdocs-static-i18n 지원](https://github.com/zensical/backlog/issues/1)과 [OpenAPI 문서](https://github.com/zensical/backlog/issues/62) 항목입니다. Zensical이 두 기능을 지원하면 문서 빌드를 Zensical로 옮기고, 그때 이 경고도 사라집니다.
 
 ---
 
@@ -231,10 +250,28 @@ mkdocs serve
 
 ### 링크
 
-**같은 언어 내 링크** (권장):
+문서끼리의 링크는 언어 접미사 없이 씁니다.
 
 ```markdown
-자세한 내용은 [인증 가이드](../guides/auth.ko.md)를 참고하세요.
+자세한 내용은 [인증 가이드](../guides/auth.md)를 참고하세요.
+```
+
+빌드는 이 링크를 같은 언어의 문서로 잇고, 그 언어의 문서가 없으면 한국어 문서로 잇습니다. 한국어 문서만 있는 페이지는 영어 사이트(`/en/`)에도 실리는데, 영어 사이트에는 영어 문서가 있는 페이지의 `.ko.md`가 없어서 `.ko.md`로 쓴 링크가 대상을 찾지 못합니다.
+
+번역이 있는 문서의 절로 링크하려면 그 제목에 두 언어가 함께 쓰는 ID를 붙이고 그 ID로 링크합니다. 자동으로 만드는 ID는 제목 글자를 따르므로 언어마다 다릅니다.
+
+```markdown
+## 프록시 설정 (Cloudflare / 신뢰할 수 있는 프록시) { #proxy-settings }
+```
+
+```markdown
+[프록시 설정](../getting-started/configuration.md#proxy-settings)
+```
+
+사이트에 그대로 싣는 저장소 루트 파일(README, CONTRIBUTING 등)은 GitHub에서도 읽으므로 실제 파일 이름으로 링크합니다. 그중 `docs/` 밖의 파일로 거는 링크는 사이트에 대상이 없으니 GitHub 주소로 씁니다.
+
+```markdown
+[SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md)
 ```
 
 **외부 링크**:
@@ -268,7 +305,7 @@ mkdocs serve
 
 1. 저장소 Fork 또는 브랜치 생성
 2. 문서 작성/수정
-3. `mkdocs serve`로 로컬 확인
+3. 로컬에서 확인하고 `mkdocs build --strict`로 빌드
 4. Pull Request 생성
 5. 리뷰 후 병합
 

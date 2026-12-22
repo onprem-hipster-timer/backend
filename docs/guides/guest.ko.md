@@ -574,7 +574,7 @@ Kratos는 저장하기 전에 설정 훅을 부르고, backend는 다음 조건�
 
 ### 약관 동의 상태 — `GET /v1/guests/me/consent`
 
-게스트 JWT가 필요합니다. Turnstile 토큰은 받지 않습니다. 현재 약관 버전에 동의하지 않았어도 부를 수 있습니다. 필드는 회원 프로필(`GET /v1/users/me`)의 같은 이름 필드와 뜻이 같습니다([REST API](../api/rest-api.ko.md)).
+게스트 JWT가 필요합니다. Turnstile 토큰은 받지 않습니다. 현재 약관 버전에 동의하지 않았어도 부를 수 있습니다. 필드는 회원 프로필(`GET /v1/users/me`)의 같은 이름 필드와 뜻이 같습니다([REST API](../api/rest-api.md)).
 
 ```json
 {"consent_version": "2026-11-19", "consent_required": true, "consent_notice": null}
@@ -798,7 +798,7 @@ graph TD
 - Turnstile 토큰의 사용 기록도 backend 인스턴스의 메모리에 있어 인스턴스마다 따로입니다. Cloudflare siteverify도 같은 토큰을 두 번 통과시키지 않습니다.
 - 게스트는 비밀번호를 바꾸거나 찾을 수 없습니다. 비밀번호를 잊으면 그 이름으로 다시 들어갈 수 없고, 다른 이름으로 새 게스트를 만듭니다.
 - 리소스 하나의 게스트는 100명까지입니다(`MAX_GUESTS_PER_RESOURCE`). 수는 넣기 전에 세므로, 100명 경계에서 동시에 만들면 동시 요청 수만큼 넘을 수 있습니다. 폐기된 게스트의 자리는 다시 쓸 수 있고, 가득 찬 리소스에서도 이름 찾기·로그인·이름 변경은 됩니다.
-- IP당 한도는 backend가 접속 주소를 바르게 알 때만 지켜집니다. backend 앞에 프록시가 있으면 backend가 그 프록시의 요청만 받게 합니다([프록시 설정](../getting-started/configuration.ko.md#프록시-설정-cloudflare--신뢰할-수-있는-프록시), [레이트 리밋](../development/rate-limit.ko.md)).
+- IP당 한도는 backend가 접속 주소를 바르게 알 때만 지켜집니다. backend 앞에 프록시가 있으면 backend가 그 프록시의 요청만 받게 합니다([프록시 설정](../getting-started/configuration.md#proxy-settings), [레이트 리밋](../development/rate-limit.ko.md)).
 
 ## 관련 코드
 

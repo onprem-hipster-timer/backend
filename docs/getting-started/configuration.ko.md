@@ -169,7 +169,7 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
 
 > 📖 **상세 가이드**: [Rate Limiting 가이드](../development/rate-limit.ko.md)
 
-## 프록시 설정 (Cloudflare / 신뢰할 수 있는 프록시)
+## 프록시 설정 (Cloudflare / 신뢰할 수 있는 프록시) { #proxy-settings }
 
 | 변수 | 설명 | 기본값 |
 |------|------|--------|

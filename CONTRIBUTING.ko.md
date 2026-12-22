@@ -2,6 +2,8 @@
 
 **[English version](CONTRIBUTING.md)**
 
+<!-- docs:start -->
+
 Hipster Timer Backend에 관심을 가져주셔서 감사합니다. 이 문서는 기여 절차와 가이드라인을 설명합니다.
 
 ## 목차
@@ -294,7 +296,7 @@ CI 파이프라인이 릴리스 시 `[Unreleased]`를 실제 버전으로 변환
 
 - **질문**: [Discussion](https://github.com/onprem-hipster-timer/backend/discussions) 열기
 - **버그**: [Issue](https://github.com/onprem-hipster-timer/backend/issues) 생성
-- **보안**: [SECURITY.md](SECURITY.md) 참조
+- **보안**: [SECURITY.md](https://github.com/onprem-hipster-timer/backend/blob/main/SECURITY.md) 참조
 
 ---
 
