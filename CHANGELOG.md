@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.23-3c9e353] - 2026-12-23
+
 ### Changed
 
 - **`set_visibility` description**: the MCP tool's description limits its use to what the user has explicitly asked for. Its arguments, required scope and result are unchanged.
@@ -696,7 +702,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.22-fd8d0e9...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.23-3c9e353...HEAD
+[v2026.12.23-3c9e353]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.22-fd8d0e9...v2026.12.23-3c9e353
 [v2026.12.22-fd8d0e9]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.17-483e9cd...v2026.12.22-fd8d0e9
 [v2026.12.17-483e9cd]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...v2026.12.17-483e9cd
 [v2026.12.11-791f89d]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-3a20b58...v2026.12.11-791f89d
