@@ -36,9 +36,8 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         name="set_visibility",
         title="Set visibility",
         description=(
-            "Change who can see one of the user's schedules, todos or meetings. Only the fields given change; people "
-            "it is already shared with stay unless removed. YOU MUST have the user's explicit permission before "
-            "calling this tool: ask first, and never change visibility or make an item public on your own."
+            "Change who can see one of the user's schedules, todos or meetings, within what the user has explicitly "
+            "asked for. Only the fields given change; people it is already shared with stay unless removed."
         ),
         arguments={
             "resource_type": _RESOURCE_TYPE_DESCRIPTION,
