@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **`set_visibility` description**: the MCP tool's description limits its use to what the user has explicitly asked for. Its arguments, required scope and result are unchanged.
 
 ---
 
