@@ -78,7 +78,7 @@ cryptography==50.0.2
     #   -r requirements.txt
     #   joserfc
     #   pyjwt
-fastapi==0.168.1
+fastapi==0.168.3
     # via -r requirements.txt
 ghp-import==2.1.0
     # via mkdocs
@@ -169,7 +169,7 @@ mkdocs-get-deps==0.2.0
     # via mkdocs
 mkdocs-include-markdown-plugin==7.3.2
     # via -r requirements-docs.in
-mkdocs-material==9.8.2
+mkdocs-material==9.8.3
     # via
     #   -r requirements-docs.in
     #   mkdocs-static-i18n
@@ -262,7 +262,7 @@ python-dotenv==1.2.4
     #   -r requirements.txt
     #   pydantic-settings
     #   pytest-dotenv
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via
     #   -r requirements.txt
     #   mcp
@@ -294,7 +294,7 @@ sqlalchemy==2.1.10
     #   -r requirements.txt
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.50
+sqlmodel==0.0.51
     # via -r requirements.txt
 sse-starlette==3.7.1
     # via
@@ -344,11 +344,11 @@ tzdata==2026.6
     #   python-dateutil
 urllib3==2.8.0
     # via requests
-uvicorn==0.55.0
+uvicorn==0.56.0
     # via
     #   -r requirements.txt
     #   mcp
-uvloop==0.23.0 ; sys_platform != "win32"
+uvloop==0.24.0 ; sys_platform != "win32"
     # via -r requirements.txt
 watchdog==6.0.0
     # via mkdocs
