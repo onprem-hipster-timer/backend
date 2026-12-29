@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **`destructiveHint` on MCP read tools**: `tools/list` gives every read tool `destructiveHint: false`, so each tool states `readOnlyHint`, `destructiveHint` and `openWorldHint`. Write tools are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
 
 ---
 

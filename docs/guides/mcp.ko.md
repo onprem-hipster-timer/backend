@@ -148,7 +148,7 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_met
 
 도구는 표의 REST 경로를 backend 안에서 부르고, 그 응답을 줄여 답합니다([도구의 결과](#도구의-결과)). 인증, 계정 확인, 입력 검증, 오류, 요청 한도는 그 REST 경로와 같습니다.
 
-`GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. 바꾸기·지우기 도구는 `destructiveHint`가 `true`입니다.
+`GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. `destructiveHint`는 바꾸기·지우기 도구에서 `true`이고, 읽기 도구와 만들기 도구에서 `false`입니다.
 
 PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
