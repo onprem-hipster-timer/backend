@@ -24,6 +24,7 @@ class McpTool(CustomModel):
     extend는 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙이다. full이어도 쓴다 (result.py가 쓴다).
     body_input은 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO다 (BodyInput).
     scope는 쓰기 scope 대신 요구하는 scope의 설정 이름이다 (MCP_WRITE_SCOPE나 MCP_VISIBILITY_SCOPE). 값은 부를 때 설정에서 읽는다 (bind.py).
+    open_world는 다른 사람에게 보이는 내용을 바꿀 수 있는 도구에서 True다 (openWorldHint).
     path_enums는 enum인 경로 자리 인자가 받는 값을 그 enum 값의 일부로 줄인다 (bind.py). REST 경로는 그대로다
     """
     model_config = ConfigDict(frozen=True)
@@ -39,5 +40,6 @@ class McpTool(CustomModel):
     body_input: type[BodyInput] | None = None
     destructive: bool = False
     idempotent: bool = False
+    open_world: bool = False
     scope: Literal["MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE"] | None = None
     path_enums: dict[str, tuple[str, ...]] = {}

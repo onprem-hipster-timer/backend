@@ -75,6 +75,10 @@ WRITE_TOOLS = sorted(name for name, entry in _tools(app).items() if entry.writes
 # 쓰기 scope 대신 공개 범위 scope를 요구하는 도구
 VISIBILITY_TOOLS = ["set_visibility"]
 OTHER_WRITE_TOOLS = [name for name in WRITE_TOOLS if name not in VISIBILITY_TOOLS]
+# 다른 사람에게 보이는 내용을 바꿀 수 있는 도구
+OPEN_WORLD_TOOLS = [
+    "join_meeting", "set_meeting_availability", "set_visibility", "update_meeting", "update_schedule", "update_todo",
+]
 
 
 def _challenge(name: str) -> str:
@@ -508,12 +512,13 @@ def test_쓰기_도구는_쓰기_세션_하나만_연다(mcp, items, sessions, n
 
 
 @pytest.mark.parametrize("name", sorted(TOOLS))
-def test_도구_목록은_읽기_여부와_파괴_여부를_도구마다_적는다(mcp, name):
-    """readOnlyHint는 GET 경로의 도구에서만 참이고, destructiveHint는 읽기 도구와 만들기 도구에서 거짓이다"""
+def test_도구_목록은_읽기와_파괴와_공개_여부를_도구마다_적는다(mcp, name):
+    """readOnlyHint는 GET 경로의 도구에서만 참이고, destructiveHint는 읽기 도구와 만들기 도구에서 거짓이다.
+    openWorldHint는 OPEN_WORLD_TOOLS에서만 참이다"""
     tools = {entry["name"]: entry for entry in mcp.post("tools/list").json()["result"]["tools"]}
     annotations = tools[name]["annotations"]
     assert annotations["readOnlyHint"] is (_tools(app)[name].method == "GET")
-    assert annotations["openWorldHint"] is False
+    assert annotations["openWorldHint"] is (name in OPEN_WORLD_TOOLS)
     assert annotations["destructiveHint"] is (_tools(app)[name].writes and not name.startswith("create_"))
 
 

@@ -67,6 +67,7 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         extend=with_url,
         destructive=True,
         idempotent=True,
+        open_world=True,
     ),
     McpTool(
         name="delete_meeting",
@@ -94,6 +95,7 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         body="participant",
         destructive=True,
         idempotent=True,
+        open_world=True,
     ),
     McpTool(
         name="set_meeting_availability",
@@ -117,6 +119,7 @@ MEETING_TOOLS: tuple[McpTool, ...] = (
         body="time_slots",
         destructive=True,
         idempotent=True,
+        open_world=True,
     ),
     McpTool(
         name="get_meeting_availability",

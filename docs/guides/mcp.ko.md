@@ -150,6 +150,16 @@ WWW-Authenticate: Bearer scope="mcp:read mcp:write mcp:visibility", resource_met
 
 `GET` 경로를 부르는 도구가 읽기 도구입니다. 도구 목록의 `readOnlyHint`는 읽기 도구에서 `true`입니다. `destructiveHint`는 바꾸기·지우기 도구에서 `true`이고, 읽기 도구와 만들기 도구에서 `false`입니다.
 
+`openWorldHint`는 다른 사람에게 보이는 내용을 바꿀 수 있는 도구에서 `true`입니다.
+
+| `openWorldHint`가 `true`인 도구 | 다른 사람에게 보이는 것 |
+|------|------|
+| `set_visibility` | 공유하거나 공개한 일정, 할 일, 미팅 |
+| `update_schedule`, `update_todo`, `update_meeting` | 이미 공유하거나 공개한 항목의 바뀐 내용 |
+| `join_meeting`, `set_meeting_availability` | 미팅 참여자의 이름과 가능 시간 |
+
+그 밖의 도구는 `false`입니다. 만들기 도구가 만든 항목은 나만 볼 수 있고, 읽기 도구와 지우기 도구는 새로 공개하는 내용이 없습니다.
+
 PostgreSQL에서 읽기 도구는 READ ONLY 트랜잭션으로 읽습니다.
 
 ### 도구의 인자
@@ -239,7 +249,7 @@ REST의 경로·쿼리 매개변수는 도구의 인자이고, 요청 본문은 
 
 두 도구 모두 반복 일정은 회차의 `parent_id`를 `resource_id`로 줍니다. 공개 범위는 반복 일정 전체에 적용되고, 회차 하나만 따로 정할 수는 없습니다. 회차의 `id`를 주면 없는 일정과 같은 `404`입니다.
 
-`set_visibility`의 도구 설명은 사용 범위를 사용자가 명시적으로 요청한 변경으로 한정합니다.
+`set_visibility`의 도구 설명은 공개로 바꾸면 누구에게 보이는지와, 사용자가 공개 범위를 바꿔 달라고 했을 때만 쓰는 도구라는 점을 알립니다.
 
 `set_visibility`에는 쓰기 scope 대신 공개 범위 scope(`MCP_VISIBILITY_SCOPE`)가 필요합니다. 쓰기 scope로는 공개 범위를 바꾸지 못하고, 공개 범위 scope로는 다른 쓰기 도구를 부르지 못합니다.
 

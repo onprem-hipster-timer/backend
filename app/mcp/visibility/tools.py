@@ -36,8 +36,10 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         name="set_visibility",
         title="Set visibility",
         description=(
-            "Change who can see one of the user's schedules, todos or meetings, within what the user has explicitly "
-            "asked for. Only the fields given change; people it is already shared with stay unless removed."
+            "Change who can see one of the user's schedules, todos or meetings. It can share the item with other "
+            "users or, with level public, make it visible to every signed-in user; a public meeting can also be seen "
+            "by people who are not signed in. Use it only when the user asks to change who can see the item. Only "
+            "the fields given change; people it is already shared with stay unless removed."
         ),
         arguments={
             "resource_type": _RESOURCE_TYPE_DESCRIPTION,
@@ -46,7 +48,8 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
                 "Only the fields to change. level is the visibility: private (only the user), friends (all of the "
                 "user's friends), selected (the friends in the user id list), allowed_emails (signed-in users whose "
                 "verified email is in the email list or whose email domain is in the domain list) or public "
-                "(everyone); without level the level stays. Use add_user_ids and remove_user_ids (level selected), "
+                "(every signed-in user, and for a meeting also people who are not signed in); without level the "
+                "level stays. Use add_user_ids and remove_user_ids (level selected), "
                 "and add_emails, remove_emails, add_domains and remove_domains (level allowed_emails) to change who "
                 "it is shared with; a list the level does not use is an error. Changing level to a different level "
                 "discards the lists of the previous level."
@@ -56,6 +59,7 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         body="changes",
         destructive=True,
         idempotent=True,
+        open_world=True,
         scope="MCP_VISIBILITY_SCOPE",
         path_enums=_RESOURCE_TYPES,
     ),
