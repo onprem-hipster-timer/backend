@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.29-fd8ec53] - 2026-12-29
+
 ### Changed
 
 - **`destructiveHint` on MCP read tools**: `tools/list` gives every read tool `destructiveHint: false`, so each tool states `readOnlyHint`, `destructiveHint` and `openWorldHint`. Write tools are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
@@ -704,7 +710,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.23-3c9e353...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-fd8ec53...HEAD
+[v2026.12.29-fd8ec53]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.23-3c9e353...v2026.12.29-fd8ec53
 [v2026.12.23-3c9e353]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.22-fd8d0e9...v2026.12.23-3c9e353
 [v2026.12.22-fd8d0e9]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.17-483e9cd...v2026.12.22-fd8d0e9
 [v2026.12.17-483e9cd]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.11-791f89d...v2026.12.17-483e9cd
