@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.29-9bacb9d] - 2026-12-29
+
 ### Changed
 
 - **`set_visibility` description**: the tool description lists the levels and says that the people an item is shared with stay only while the level stays the same; changing the level discards the lists of the previous level.
@@ -721,7 +727,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-a9ffdc8...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-9bacb9d...HEAD
+[v2026.12.29-9bacb9d]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-a9ffdc8...v2026.12.29-9bacb9d
 [v2026.12.29-a9ffdc8]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-fd8ec53...v2026.12.29-a9ffdc8
 [v2026.12.29-fd8ec53]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.23-3c9e353...v2026.12.29-fd8ec53
 [v2026.12.23-3c9e353]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.22-fd8d0e9...v2026.12.23-3c9e353
