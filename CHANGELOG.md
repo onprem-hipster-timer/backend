@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes._
+
+---
+
+## [v2026.12.29-a9ffdc8] - 2026-12-29
+
 ### Changed
 
 - **`openWorldHint` on MCP tools**: `tools/list` gives `openWorldHint: true` to the tools that can change what other people see: `set_visibility`, `update_schedule`, `update_todo`, `update_meeting`, `join_meeting` and `set_meeting_availability`. Every other tool keeps `false`. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
@@ -713,7 +719,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-fd8ec53...HEAD
+[Unreleased]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-a9ffdc8...HEAD
+[v2026.12.29-a9ffdc8]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.29-fd8ec53...v2026.12.29-a9ffdc8
 [v2026.12.29-fd8ec53]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.23-3c9e353...v2026.12.29-fd8ec53
 [v2026.12.23-3c9e353]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.22-fd8d0e9...v2026.12.23-3c9e353
 [v2026.12.22-fd8d0e9]: https://github.com/onprem-hipster-timer/backend/compare/v2026.12.17-483e9cd...v2026.12.22-fd8d0e9
