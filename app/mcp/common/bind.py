@@ -82,13 +82,18 @@ def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool
     path_enums = _path_enums(tool, openapi, operation, method, path)
     local = _local_args(method, operation)
     writes = method != "GET"
-    hints = {"destructive_hint": tool.destructive, "idempotent_hint": tool.idempotent} if writes else {}
     definition = Tool(
         name=tool.name,
         title=tool.title,
         description=tool.description,
         input_schema=_input_schema(tool, openapi, operation, method, path, local, path_enums),
-        annotations=ToolAnnotations(title=tool.title, read_only_hint=not writes, open_world_hint=False, **hints),
+        annotations=ToolAnnotations(
+            title=tool.title,
+            read_only_hint=not writes,
+            destructive_hint=writes and tool.destructive,
+            idempotent_hint=tool.idempotent if writes else None,
+            open_world_hint=False,
+        ),
     )
     return BoundTool(
         tool=tool, method=method, path=path, local=local, definition=definition, path_enums=path_enums,

@@ -91,7 +91,7 @@ sequenceDiagram
 | `body_input` | 본문 인자 중 MCP가 해석해 REST 본문의 필드를 채우는 DTO (`BodyInput`) |
 | `shape` | 도구 결과(목록이면 항목 하나)를 줄이는 도메인의 규칙. 없으면 `compact`만 쓴다 |
 | `extend` | 도구 결과(목록이면 항목 하나)에 더하는 도메인의 규칙. `full`이어도 쓴다 |
-| `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint` |
+| `destructive`, `idempotent` | 쓰기 도구의 `destructiveHint`, `idempotentHint`. 읽기 도구는 `destructiveHint`가 늘 `false`이고 `idempotentHint`가 없다 |
 | `scope` | 쓰기 scope 대신 요구하는 scope의 설정 이름 (`"MCP_WRITE_SCOPE"`나 `"MCP_VISIBILITY_SCOPE"`, 다른 값이면 도구를 정의할 때 실패). 값은 부를 때 설정에서 읽는다 |
 | `path_enums` | enum인 경로 인자가 받는 값을 그 enum 값의 일부로 줄인다 (예: `{"resource_type": ("schedule", "todo", "meeting")}`). `inputSchema`의 `enum`도 이 값이다. 비었거나 그 enum에 없는 값이면 도구 정의를 만들 때 실패한다 |
 

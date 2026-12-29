@@ -1,6 +1,7 @@
 [
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List schedules"
@@ -113,6 +114,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get a schedule"
@@ -596,6 +598,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List todos"
@@ -725,6 +728,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List todo groups"
@@ -807,6 +811,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get a todo"
@@ -1168,6 +1173,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List meetings"
@@ -1213,6 +1219,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get a meeting"
@@ -1639,6 +1646,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get meeting availability"
@@ -1691,6 +1699,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get a meeting result"
@@ -1730,6 +1739,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List tag groups"
@@ -1764,6 +1774,7 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get visibility"

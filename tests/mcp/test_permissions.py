@@ -508,13 +508,13 @@ def test_쓰기_도구는_쓰기_세션_하나만_연다(mcp, items, sessions, n
 
 
 @pytest.mark.parametrize("name", sorted(TOOLS))
-def test_도구의_readOnlyHint는_GET_경로의_도구에서만_참이다(mcp, name):
+def test_도구_목록은_읽기_여부와_파괴_여부를_도구마다_적는다(mcp, name):
+    """readOnlyHint는 GET 경로의 도구에서만 참이고, destructiveHint는 읽기 도구와 만들기 도구에서 거짓이다"""
     tools = {entry["name"]: entry for entry in mcp.post("tools/list").json()["result"]["tools"]}
     annotations = tools[name]["annotations"]
     assert annotations["readOnlyHint"] is (_tools(app)[name].method == "GET")
     assert annotations["openWorldHint"] is False
-    if _tools(app)[name].writes:
-        assert annotations["destructiveHint"] is (not name.startswith("create_"))
+    assert annotations["destructiveHint"] is (_tools(app)[name].writes and not name.startswith("create_"))
 
 
 @pytest.fixture
