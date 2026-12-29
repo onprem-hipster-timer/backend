@@ -86,6 +86,7 @@ SCHEDULE_TOOLS: tuple[McpTool, ...] = (
         body_input=AllDayInput,
         destructive=True,
         idempotent=True,
+        open_world=True,
     ),
     McpTool(
         name="delete_schedule",

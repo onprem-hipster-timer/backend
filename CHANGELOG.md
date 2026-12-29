@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **`openWorldHint` on MCP tools**: `tools/list` gives `openWorldHint: true` to the tools that can change what other people see: `set_visibility`, `update_schedule`, `update_todo`, `update_meeting`, `join_meeting` and `set_meeting_availability`. Every other tool keeps `false`. Docs: `docs/guides/mcp.ko.md`, `docs/development/mcp-tools.ko.md`.
 
 ---
 

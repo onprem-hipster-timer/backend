@@ -112,6 +112,7 @@ TODO_TOOLS: tuple[McpTool, ...] = (
         shape=slim_todo,
         destructive=True,
         idempotent=True,
+        open_world=True,
     ),
     McpTool(
         name="delete_todo",

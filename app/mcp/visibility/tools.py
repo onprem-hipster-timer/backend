@@ -56,6 +56,7 @@ VISIBILITY_TOOLS: tuple[McpTool, ...] = (
         body="changes",
         destructive=True,
         idempotent=True,
+        open_world=True,
         scope="MCP_VISIBILITY_SCOPE",
         path_enums=_RESOURCE_TYPES,
     ),

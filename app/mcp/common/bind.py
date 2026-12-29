@@ -92,7 +92,7 @@ def bind(tool: McpTool, routes: Sequence[BaseRoute], openapi: dict) -> BoundTool
             read_only_hint=not writes,
             destructive_hint=writes and tool.destructive,
             idempotent_hint=tool.idempotent if writes else None,
-            open_world_hint=False,
+            open_world_hint=tool.open_world,
         ),
     )
     return BoundTool(

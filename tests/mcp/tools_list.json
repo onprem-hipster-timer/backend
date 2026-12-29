@@ -342,7 +342,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Update a schedule"
     },
@@ -982,7 +982,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Update a todo"
     },
@@ -1362,7 +1362,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Update a meeting"
     },
@@ -1526,7 +1526,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Join a meeting"
     },
@@ -1576,7 +1576,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Set meeting availability"
     },
@@ -1816,7 +1816,7 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
-      "openWorldHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false,
       "title": "Set visibility"
     },
