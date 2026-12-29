@@ -452,8 +452,9 @@ def test_도구_설명과_서버_안내는_공개_범위를_바꾸기_전에_사
     from tests.mcp.conftest import LEGACY
 
     tools = {tool["name"]: tool for tool in mcp.post("tools/list").json()["result"]["tools"]}
-    assert "Use it only when the user asks to change who can see the item." in tools["set_visibility"]["description"]
+    assert "Use it when the user asks to change who can see the item." in tools["set_visibility"]["description"]
     assert "Only the fields given change" in tools["set_visibility"]["description"]
+    assert "changing the level discards the lists of the previous level" in tools["set_visibility"]["description"]
     changes = tools["set_visibility"]["inputSchema"]["properties"]["changes"]["description"]
     assert "Changing level to a different level discards the lists of the previous level." in changes
     instructions = Mcp(client, mcp_token(tokens, READ), LEGACY).initialize().json()["result"]["instructions"]

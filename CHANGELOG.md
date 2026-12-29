@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Changed
+
+- **`set_visibility` description**: the tool description lists the levels and says that the people an item is shared with stay only while the level stays the same; changing the level discards the lists of the previous level.
 
 ---
 
