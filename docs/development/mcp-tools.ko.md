@@ -229,6 +229,7 @@ pytest tests/mcp/ tests/core/test_auth_mcp.py
 | `tests/mcp/test_visibility.py` | 공개 범위 도구, enum 경로 인자의 확인 |
 | `tests/mcp/test_rest_call.py` | 도구가 부르는 REST 요청의 사용자와 헤더, 경로 인자, REST 오류의 도구 오류 |
 | `tests/mcp/test_permissions.py` | scope, 토큰 종류, 계정 상태, 리소스 주인, 세션 종류 |
+| `tests/mcp/test_scope_description.py` | scope가 모자란 `403`과 도구 오류의 설명 |
 | `tests/mcp/test_boundary.py` | 헤더와 본문의 적는 방식과 상관없이 같은 판정 |
 | `tests/mcp/test_rate_limit.py` | 요청 한도 |
 | `tests/core/test_auth_mcp.py` | MCP 토큰 검증과 scope 확인 |

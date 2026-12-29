@@ -4,6 +4,7 @@
 """
 import copy
 import itertools
+import re
 import uuid
 from contextlib import contextmanager
 
@@ -28,6 +29,14 @@ MISSING_CHALLENGE = f'Bearer scope="mcp:read mcp:write mcp:visibility", resource
 INVALID_CHALLENGE = (
     f'Bearer error="invalid_token", scope="mcp:read mcp:write mcp:visibility", resource_metadata="{METADATA}"'
 )
+
+
+def without_description(header: str) -> str:
+    """scope가 모자란 403의 WWW-Authenticate에서 error_description을 뺀 것. 있어야 한다 (내용은 tests/mcp/test_scope_description.py)"""
+    rest, removed = re.subn(r' error_description="[^"]+",', "", header)
+    assert removed == 1, header
+    return rest
+
 
 START = "2024-01-01T10:00:00Z"
 END = "2024-01-01T12:00:00Z"

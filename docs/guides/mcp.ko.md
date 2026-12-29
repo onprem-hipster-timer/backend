@@ -28,6 +28,7 @@ flowchart LR
 | `MCP_WRITE_SCOPE` | `mcp:write` | 데이터를 바꾸는 도구에 더 필요한 scope |
 | `MCP_VISIBILITY_SCOPE` | `mcp:visibility` | `set_visibility`에 쓰기 scope 대신 필요한 scope |
 | `MCP_APP_URL` | - | 앱의 주소. 미팅 도구 결과의 공유 링크(`url`)와 계정 상태 도구 오류의 `hint`에 넣는다([미팅의 공유 링크](#미팅의-공유-링크), [권한](#4-권한)) |
+| `MCP_CONNECTED_APPS_URL` | - | 사용자가 연결된 앱의 연결을 끊는 화면의 주소. scope가 모자란 `403`의 설명에 넣는다([권한](#4-권한)) |
 
 `MCP_RESOURCE`는 MCP 클라이언트가 접속하는 주소 그대로입니다. 클라이언트는 이 값을 토큰 요청의 `resource`로 보내고, 인증 서버는 그 값을 토큰의 `aud`에 넣습니다.
 
@@ -330,8 +331,20 @@ MCP로 만든 미팅은 비공개로 시작합니다. 다른 사람이 미팅의
 
 ```http
 HTTP/1.1 403 Forbidden
-WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", error_description="<설명>", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+
+{"detail": "<설명>"}
 ```
+
+`error_description`과 `detail`은 같은 영어 설명입니다. scope를 다시 요청하지 않는 클라이언트의 사용자도 해결 방법을 알 수 있도록, 토큰에 없는 권한과 그 권한을 켜서 다시 연결하는 방법을 적습니다.
+
+```text
+This connection was approved without write permission. Permissions are chosen when the connection is approved and cannot be changed afterwards. The user can disconnect it at https://account.example.com/connections and turn on write permission on the approval screen when connecting again. A token issued earlier stays valid until it expires, so if this error continues after that, disconnecting this server in this app and connecting again clears it.
+```
+
+연결을 끊는 화면의 주소는 `MCP_CONNECTED_APPS_URL`이고, 비어 있으면 주소 없이 설명합니다.
+
+읽기 권한만 없으면 권한을 켜라는 말 없이 다시 연결하는 방법만 적습니다. 읽기 권한은 승인하면 늘 있기 때문입니다.
 
 공개 범위 scope가 없는 토큰으로 `set_visibility`를 부르면 같은 `403`에 `scope="mcp:read mcp:visibility"`를 담아 답합니다.
 

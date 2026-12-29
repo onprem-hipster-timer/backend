@@ -188,18 +188,18 @@ MCP 경로는 `MCP_READ_SCOPE`가 있어야 합니다.
 
 쓰기 도구를 부르는 요청은 도구를 실행하기 전에 읽기 scope와 그 도구의 scope를 함께 확인합니다. 둘 중 하나라도 없으면 두 scope를 한 번에 요구합니다.
 
-scope가 모자라면 `403`과 함께 필요한 scope를 모두 `WWW-Authenticate` 헤더에 담아 답합니다(RFC 6750 3.1). 클라이언트는 이 scope로 토큰을 다시 받습니다.
+scope가 모자라면 `403`과 함께 필요한 scope를 모두 `WWW-Authenticate` 헤더에 담아 답합니다(RFC 6750 3.1). 클라이언트는 이 scope로 토큰을 다시 받습니다. `error_description`과 응답 본문의 `detail`에는 없는 권한과 다시 연결하는 방법이 있습니다([MCP 서버의 권한](mcp.ko.md#4-권한)).
 
 ```http
 HTTP/1.1 403 Forbidden
-WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read mcp:write", error_description="<설명>", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
 
 쓰기 도구를 부르지 않는 요청에서 읽기 scope가 없으면 읽기 scope만 요구합니다.
 
 ```http
 HTTP/1.1 403 Forbidden
-WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:read", error_description="<설명>", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
 ```
 
 scope 이름은 공백, 큰따옴표, 역슬래시가 없는 출력 가능한 ASCII 문자열이어야 하고 둘이 달라야 합니다. 아니면 backend가 기동하지 않습니다.

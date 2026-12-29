@@ -26,6 +26,7 @@ from tests.domain.guest.conftest import Tokens
 from tests.mcp.conftest import (
     END, INVALID_CHALLENGE, LEGACY, MEETING, MISSING, MODERN, RANGE, READ, READ_CHALLENGE, START, VISIBILITY,
     VISIBILITY_CHALLENGE, WRITE, WRITE_CHALLENGE, Mcp, mcp_token, reset_tool_definitions,
+    without_description,
 )
 
 @pytest.fixture
@@ -117,7 +118,7 @@ def test_읽기_scope만_있는_토큰의_쓰기_도구는_실행_전에_403이�
     opened = len(db_sessions.opened)
     r = reader.call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == _challenge(name)
+    assert without_description(r.headers["WWW-Authenticate"]) == _challenge(name)
     assert len(db_sessions.opened) == opened
     assert _snapshot(mcp) == before
 
@@ -127,14 +128,14 @@ def test_읽기_scope만_있는_토큰의_쓰기_도구는_실행_전에_403이�
 def test_읽기_scope가_없는_토큰의_쓰기_도구는_읽기_scope와_도구의_scope를_한_번에_요구한다(client, tokens, items, name, scopes):
     r = Mcp(client, mcp_token(tokens, *scopes)).call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == _challenge(name)
+    assert without_description(r.headers["WWW-Authenticate"]) == _challenge(name)
 
 
 @pytest.mark.parametrize("name", READ_TOOLS)
 def test_scope가_없는_토큰의_읽기_도구는_읽기_scope만_요구한다(client, tokens, items, name):
     r = Mcp(client, mcp_token(tokens)).call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == READ_CHALLENGE
+    assert without_description(r.headers["WWW-Authenticate"]) == READ_CHALLENGE
 
 
 @pytest.mark.parametrize("name", WRITE_TOOLS)
@@ -157,7 +158,7 @@ def test_공개_범위_scope가_없는_토큰으로_공개_범위를_바꾸면_�
         "set_visibility", sample_arguments(items)["set_visibility"],
     )
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == VISIBILITY_CHALLENGE
+    assert without_description(r.headers["WWW-Authenticate"]) == VISIBILITY_CHALLENGE
     assert len(db_sessions.opened) == opened
     assert _meeting_level(mcp, items) == before
 
@@ -174,7 +175,7 @@ def test_쓰기_scope_없이_공개_범위_scope만_있으면_다른_쓰기_도�
     before = _snapshot(mcp)
     r = Mcp(client, mcp_token(tokens, READ, VISIBILITY)).call(name, sample_arguments(items)[name])
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == WRITE_CHALLENGE
+    assert without_description(r.headers["WWW-Authenticate"]) == WRITE_CHALLENGE
     assert _snapshot(mcp) == before
 
 
@@ -561,7 +562,8 @@ def test_쓰기_도구를_가리지_못해도_쓰기_세션이_쓰기_scope를_�
     # reader는 2026-07-28 요청이라 /mcp는 헤더로 쓰기 도구 호출을 가린다
     monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
     refused = reader.error("delete_todo", {"todo_id": items["todo"]})
-    assert refused == {"status_code": 403, "detail": "Insufficient scope"}
+    assert refused["status_code"] == 403
+    assert "without write permission." in refused["detail"]
     with Session(db) as session:
         assert session.get(Todo, uuid.UUID(items["todo"])) is not None
 
@@ -573,7 +575,8 @@ def test_공개_범위_도구를_가리지_못해도_쓰기_세션이_공개_범
     before = _meeting_level(mcp, items)
     writer = Mcp(client, mcp_token(tokens, READ, WRITE))
     refused = writer.error("set_visibility", sample_arguments(items)["set_visibility"])
-    assert refused == {"status_code": 403, "detail": "Insufficient scope"}
+    assert refused["status_code"] == 403
+    assert "without permission to change who can see items." in refused["detail"]
     assert _meeting_level(mcp, items) == before
 
 
@@ -583,6 +586,7 @@ def test_쓰기_도구를_가리지_못해도_공개_범위_scope로는_쓰기_�
     monkeypatch.setattr(server, "called_tool_by_headers", lambda scope: None)
     sharer = Mcp(client, mcp_token(tokens, READ, VISIBILITY))
     refused = sharer.error("delete_todo", {"todo_id": items["todo"]})
-    assert refused == {"status_code": 403, "detail": "Insufficient scope"}
+    assert refused["status_code"] == 403
+    assert "without write permission." in refused["detail"]
     with Session(db) as session:
         assert session.get(Todo, uuid.UUID(items["todo"])) is not None

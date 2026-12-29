@@ -15,7 +15,7 @@ OIDCClient.verify_token의 기본 audience 검사가 401로 거절한다.
 scope는 토큰에서만 읽는다. scp 클레임(문자열 목록)이나 scope 클레임(공백으로 나눈 문자열, RFC 9068).
 401과 403의 WWW-Authenticate에는 보호 리소스 메타데이터 주소(resource_metadata, RFC 9728 5.1)가 들어간다.
 scope가 모자라면 403과 WWW-Authenticate: Bearer error="insufficient_scope", scope="<그 요청에 필요한 scope 전부>",
-resource_metadata="..." (RFC 6750 3.1)
+error_description="<없는 권한과 다시 연결하는 방법>", resource_metadata="..." (RFC 6750 3.1). detail도 같은 설명이다
 
 테스트: tests/core/test_auth_mcp.py, tests/mcp/
 """
@@ -85,11 +85,37 @@ def _all_scopes() -> str:
     return " ".join(app_config.settings.mcp_scopes)
 
 
-def _insufficient_scope(*required: str) -> HTTPException:
+def _missing_permission_text(missing: set[str]) -> str:
+    """토큰에 없는 scope(missing)의 권한과 그 권한을 얻는 방법. MCP 클라이언트가 사용자에게 전하는 설명이다
+
+    error_description에 그대로 넣으므로 큰따옴표·역슬래시 없는 ASCII로만 쓴다 (RFC 6750 3). 주소는 기동할 때 확인한다
+    """
+    settings = app_config.settings
+    read = ["read permission"] if settings.MCP_READ_SCOPE in missing else []
+    # 승인 화면에서 켜고 끄는 권한. 읽기 권한은 승인하면 늘 있다
+    optional = [label for scope, label in (
+        (settings.MCP_WRITE_SCOPE, "write permission"),
+        (settings.MCP_VISIBILITY_SCOPE, "permission to change who can see items"),
+    ) if scope in missing]
+    at = f" at {settings.MCP_CONNECTED_APPS_URL}" if settings.MCP_CONNECTED_APPS_URL else ""
+    reconnect = (
+        f"turn on {' and '.join(optional)} on the approval screen when connecting again" if optional else "connect again"
+    )
+    return (
+        f"This connection was approved without {' and '.join(read + optional)}. Permissions are chosen when the "
+        f"connection is approved and cannot be changed afterwards. The user can disconnect it{at} and {reconnect}. "
+        "A token issued earlier stays valid until it expires, so if this error continues after that, disconnecting "
+        "this server in this app and connecting again clears it."
+    )
+
+
+def _insufficient_scope(user: CurrentUser, *required: str) -> HTTPException:
+    """required 중 user의 토큰에 없는 scope가 있을 때의 403"""
+    description = _missing_permission_text(set(required) - token_scopes(user.raw_claims))
     return HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Insufficient scope",
-        headers=_challenge(error="insufficient_scope", scope=" ".join(required)),
+        detail=description,
+        headers=_challenge(error="insufficient_scope", scope=" ".join(required), error_description=description),
     )
 
 
@@ -148,7 +174,7 @@ def require_mcp_scopes(user: CurrentUser, scope: str | None) -> None:
     settings = app_config.settings
     required = [settings.MCP_READ_SCOPE, *([scope] if scope else [])]
     if settings.OIDC_ENABLED and not set(required) <= token_scopes(user.raw_claims):
-        raise _insufficient_scope(*required)
+        raise _insufficient_scope(user, *required)
 
 
 async def require_mcp_write_scope(connection: HTTPConnection) -> None:
@@ -165,4 +191,4 @@ async def require_mcp_write_scope(connection: HTTPConnection) -> None:
     settings = app_config.settings
     scope = connection.scope["state"][MCP_TOOL_SCOPE]
     if settings.OIDC_ENABLED and scope not in token_scopes(user.raw_claims):
-        raise _insufficient_scope(settings.MCP_READ_SCOPE, scope)
+        raise _insufficient_scope(user, settings.MCP_READ_SCOPE, scope)

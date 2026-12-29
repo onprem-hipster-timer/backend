@@ -15,7 +15,7 @@ from sqlmodel import Session
 
 from app.models.todo import Todo
 from tests.mcp.conftest import (
-    ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token,
+    ACCEPT, LEGACY, MCP_RESOURCE, METADATA, MISSING_CHALLENGE, MODERN, READ, WRITE, Mcp, mcp_token, without_description,
     openapi_with, reset_tool_definitions, started,
 )
 
@@ -273,7 +273,7 @@ def test_401과_403의_resource_metadata는_MCP_resource에서_만들고_요청�
     assert _raw(client, "{}", host).headers["WWW-Authenticate"] == (
         f'Bearer scope="mcp:read mcp:write mcp:visibility", resource_metadata="{url}"'
     )
-    assert _raw(client, "{}", host | mcp_token(tokens, aud=[mcp_resource])).headers["WWW-Authenticate"] == (
+    assert without_description(_raw(client, "{}", host | mcp_token(tokens, aud=[mcp_resource])).headers["WWW-Authenticate"]) == (
         f'Bearer error="insufficient_scope", scope="mcp:read", resource_metadata="{url}"'
     )
 
@@ -286,11 +286,11 @@ def test_scope_이름은_요청할_때의_설정을_따른다(client, mcp_on, to
     mcp_on("MCP_VISIBILITY_SCOPE", "calendar.share")
     r = Mcp(client, mcp_token(tokens, READ, WRITE)).post("tools/list")
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == (
+    assert without_description(r.headers["WWW-Authenticate"]) == (
         f'Bearer error="insufficient_scope", scope="calendar.read", resource_metadata="{METADATA}"'
     )
     r = Mcp(client, mcp_token(tokens, "calendar.read")).call("create_todo", {"todo": {"title": "쓰기"}})
-    assert r.headers["WWW-Authenticate"] == (
+    assert without_description(r.headers["WWW-Authenticate"]) == (
         f'Bearer error="insufficient_scope", scope="calendar.read calendar.write", resource_metadata="{METADATA}"'
     )
     assert _raw(client, "{}", {}).headers["WWW-Authenticate"] == (
@@ -304,7 +304,7 @@ def test_공개_범위_scope_이름은_요청할_때의_설정을_따른다(clie
     arguments = {"resource_type": "todo", "resource_id": str(uuid.UUID(int=1)), "changes": {"level": "public"}}
     r = Mcp(client, mcp_token(tokens, READ, WRITE, "mcp:visibility")).call("set_visibility", arguments)
     assert r.status_code == 403
-    assert r.headers["WWW-Authenticate"] == (
+    assert without_description(r.headers["WWW-Authenticate"]) == (
         f'Bearer error="insufficient_scope", scope="mcp:read calendar.share", resource_metadata="{METADATA}"'
     )
     # 공개 범위 scope를 통과하면 REST가 없는 할 일로 답한다

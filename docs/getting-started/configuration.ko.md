@@ -102,6 +102,7 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
 | `MCP_WRITE_SCOPE` | MCP 경로에서 데이터를 바꾸는 요청(만들기·바꾸기·지우기 도구)에 더 필요한 scope | `mcp:write` |
 | `MCP_VISIBILITY_SCOPE` | 공개 범위 도구(`set_visibility`)에 쓰기 scope 대신 필요한 scope. 세 scope 이름은 공백·쉼표·큰따옴표·역슬래시 없는 출력 가능한 ASCII이고, `openid`·`offline`·`offline_access`가 아니고, 서로 달라야 기동한다 | `mcp:visibility` |
 | `MCP_APP_URL` | 사용자가 미팅을 열고 약관에 동의하고 탈퇴를 취소하는 앱의 주소. 미팅 도구 결과의 공유 링크(`url`, `<주소>/meetings/<미팅 id>`)와 약관 미동의(`428`)·탈퇴 신청(`423`) 도구 오류의 `hint`에 넣는다. 비우면 `url`을 넣지 않고, `hint`는 주소 없이 안내한다. 공백·제어 문자 없는 http(s) 주소가 아니면 기동하지 않는다 ([MCP 서버](../guides/mcp.ko.md#4-권한)) | - |
+| `MCP_CONNECTED_APPS_URL` | 사용자가 연결된 앱의 연결을 끊는 화면의 주소. MCP 토큰의 scope가 모자란 `403`의 설명(`error_description`, `detail`)에 넣는다. 비우면 주소 없이 설명한다. 공백·제어 문자·큰따옴표·역슬래시 없는 ASCII http(s) 주소가 아니면 기동하지 않는다 ([MCP 서버](../guides/mcp.ko.md#4-권한)) | - |
 | `HIPSTER_TIMER_AUTH_ADMIN_URL` | 인증 서버의 `/identity/` 주소 (예: `https://auth.example.com/identity/`). 인증 서버의 관리 API를 이 아래 경로로 부른다. 회원 탈퇴 때 세션 폐기·identity 삭제, 게스트 identity 생성·삭제에 쓴다. 비우면 호출하지 않고, 파기한 계정의 identity 삭제는 설정될 때까지 남는다 | - |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_ID` | admin API 토큰을 받는 클라이언트의 id. 설정하면 admin 요청마다 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. 비우면 헤더 없이 부른다 (관리 리스너) ([Kratos admin API](../guides/auth.ko.md#kratos-admin-api)) | - |
 | `HIPSTER_TIMER_AUTH_ADMIN_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |

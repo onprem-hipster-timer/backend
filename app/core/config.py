@@ -116,6 +116,9 @@ class Settings(BaseSettings):
     # 사용자가 약관 동의·탈퇴 취소를 하는 앱의 주소. 계정 상태 도구 오류의 hint에 넣는다(app/mcp/common/hint.py).
     # 비우면 넣지 않는다. http(s)만 받는다
     MCP_APP_URL: str = ""
+    # 사용자가 연결된 앱의 연결을 끊는 화면의 주소. scope가 모자란 403의 설명에 넣는다(app/core/auth/mcp.py).
+    # 비우면 넣지 않는다. WWW-Authenticate 헤더에 그대로 들어가 큰따옴표·역슬래시 없는 ASCII http(s) 주소만 받는다
+    MCP_CONNECTED_APPS_URL: str = ""
 
     # 인증 서버의 관리 API (/identity/ 주소). 탈퇴 때 세션 폐기·identity 삭제에 쓰며, 비어 있으면 호출하지 않는다
     HIPSTER_TIMER_AUTH_ADMIN_URL: str = ""  # 예: https://auth.example.com/identity/
@@ -219,9 +222,9 @@ class Settings(BaseSettings):
             _require_http_url("CONSENT_NEXT_URL", self.CONSENT_NEXT_URL)
         return self
 
-    @field_validator("MCP_APP_URL", mode="before")
+    @field_validator("MCP_APP_URL", "MCP_CONNECTED_APPS_URL", mode="before")
     @classmethod
-    def strip_mcp_app_url(cls, value):
+    def strip_mcp_urls(cls, value):
         return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
@@ -229,6 +232,16 @@ class Settings(BaseSettings):
         """MCP_APP_URL이 있는데 http(s) 주소가 아니면 기동 실패"""
         if self.MCP_APP_URL:
             _require_http_url("MCP_APP_URL", self.MCP_APP_URL)
+        return self
+
+    @model_validator(mode="after")
+    def validate_mcp_connected_apps_url(self) -> Self:
+        """MCP_CONNECTED_APPS_URL이 있는데 http(s) 주소가 아니거나 error_description(RFC 6750 3)에 쓸 수 없는 문자가 있으면 기동 실패"""
+        url = self.MCP_CONNECTED_APPS_URL
+        if url:
+            _require_http_url("MCP_CONNECTED_APPS_URL", url)
+            if not url.isascii() or '"' in url or "\\" in url:
+                raise ValueError("MCP_CONNECTED_APPS_URL은 큰따옴표·역슬래시 없는 출력 가능한 ASCII 문자열이어야 합니다")
         return self
 
     @model_validator(mode="after")

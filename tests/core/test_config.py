@@ -452,3 +452,26 @@ class TestMcpSettings:
     def test_앱_주소에_공백이나_제어_문자가_있으면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="MCP_APP_URL에는 공백이나 제어 문자"):
             Settings(MCP_APP_URL=value)
+
+    def test_연결된_앱_주소는_기본이_비어_있다(self, monkeypatch):
+        monkeypatch.delenv("MCP_CONNECTED_APPS_URL", raising=False)
+        assert Settings(_env_file=None).MCP_CONNECTED_APPS_URL == ""
+
+    @pytest.mark.parametrize("value", ["", "  ", " https://account.example.com/connections ", "http://localhost:3000/a?b=1#c"])
+    def test_연결된_앱_주소는_http_주소를_받고_앞뒤_공백을_뗀다(self, value):
+        assert Settings(MCP_CONNECTED_APPS_URL=value).MCP_CONNECTED_APPS_URL == value.strip()
+
+    @pytest.mark.parametrize("value", ["account.example.com", "ftp://account.example.com", "https://"])
+    def test_연결된_앱_주소가_http_주소가_아니면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="MCP_CONNECTED_APPS_URL은 http:// 또는 https:// 주소여야"):
+            Settings(MCP_CONNECTED_APPS_URL=value)
+
+    @pytest.mark.parametrize("value", ["https://account.example.com/a b", "https://account.example.com/\r\nX: y", "https://a.example.com/\x7f"])
+    def test_연결된_앱_주소에_공백이나_제어_문자가_있으면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="MCP_CONNECTED_APPS_URL에는 공백이나 제어 문자"):
+            Settings(MCP_CONNECTED_APPS_URL=value)
+
+    @pytest.mark.parametrize("value", ['https://account.example.com/"', "https://account.example.com/\\a", "https://account.example.com/연결"])
+    def test_연결된_앱_주소에_큰따옴표나_역슬래시나_ASCII가_아닌_문자가_있으면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="MCP_CONNECTED_APPS_URL은 큰따옴표·역슬래시 없는 출력 가능한 ASCII"):
+            Settings(MCP_CONNECTED_APPS_URL=value)

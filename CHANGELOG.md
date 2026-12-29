@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **Explanation in the MCP insufficient-scope response**: the 403 for an MCP token that lacks a scope carries an explanation as `error_description` in `WWW-Authenticate` and as `detail` in the body (previously `"Insufficient scope"`): which permission the connection lacks (read, write, or changing who can see items) and that the user can disconnect it and turn the permission on when connecting again. The check before the write session gives the same `detail` in the tool error. The status, `error="insufficient_scope"`, `scope` and `resource_metadata` are unchanged. New setting `MCP_CONNECTED_APPS_URL` (empty by default) puts the URL of the page where users disconnect connected apps into the explanation; startup fails unless it is an ASCII http(s) URL without spaces, control characters, double quotes or backslashes. REST responses are unchanged. Docs: `docs/guides/mcp.ko.md`, `docs/guides/auth.ko.md`, `docs/getting-started/configuration.ko.md`, `docs/getting-started/configuration.en.md`.
 
 ---
 
