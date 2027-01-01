@@ -454,7 +454,32 @@ class TestSubscription:
 
         assert _rows(ledger) == []
 
-    def test_이미_있는_구독을_다시_등록하면_예약하지_않는다(self, me, ledger):
+    def test_다른_사용자가_구독을_넘겨받으면_그_사용자의_타이머를_예약하고_앞_사용자의_알림은_보내지_않는다(
+            self, multi_user_e2e, me, ledger, after_commit_items,
+    ):
+        device = Device("https://push.example.com/shared")
+        other = Client(multi_user_e2e.as_user("user-b"))
+        me.subscribe(device)
+        mine = me.start(title="앞 사용자")
+        before = _row(ledger, mine)
+        theirs = other.start(title="새 사용자")
+        assert _row(ledger, theirs) is None
+        after_commit_items.clear()
+
+        other.subscribe(device)
+
+        row = _row(ledger, theirs)
+        assert (row.owner_id, row.status, row.due_at, row.expires_at) == ("user-b", PENDING, END, END + 10 * MINUTE)
+        assert _kicks(after_commit_items) == [END]
+        assert _row(ledger, mine) == before
+
+        result = ledger.run(END)
+
+        assert (result.sent, result.skipped) == (1, 1)
+        assert [message.body for _, message in ledger.sender.sent] == ["새 사용자 · 25분"]
+        assert (_row(ledger, mine).status, _row(ledger, mine).last_error) == (SKIPPED, "no_subscription")
+
+    def test_이미_있는_내_구독을_다시_등록하면_예약하지_않는다(self, me, ledger):
         device = Device()
         me.subscribe(device)
         timer_id = me.start()

@@ -76,7 +76,8 @@ class PushService:
         """endpoint의 구독을 만들거나 바꾸고, 소유자를 현재 사용자로 둔다
 
         사용자의 구독이 PUSH_SUBSCRIPTION_LIMIT를 넘으면 가장 오래 등록되지 않은 구독부터 지운다.
-        구독이 없는 동안 시작한 타이머에는 종료 알림이 없으므로, 구독을 만들면 실행 중인 타이머의 종료 알림을 예약한다.
+        구독이 없는 동안 시작한 타이머에는 종료 알림이 없으므로, 구독을 만들거나 다른 사용자에게서
+        넘겨받으면 실행 중인 타이머의 종료 알림을 예약한다.
         """
         settings = app_config.settings
         values = {
@@ -89,14 +90,14 @@ class PushService:
             "last_seen_at": utc_now_naive(),
         }
         subscription = crud.get_by_endpoint_for_update(self.session, data.endpoint)
-        is_new = subscription is None
-        if is_new:
+        is_new_to_owner = subscription is None or subscription.owner_id != self.owner_id
+        if subscription is None:
             subscription = self._create(data, values)
         subscription.sqlmodel_update(data.model_dump(), update=values)
         self.session.flush()
         for stale in crud.get_subscriptions(self.session, self.owner_id)[settings.PUSH_SUBSCRIPTION_LIMIT:]:
             crud.delete_subscription(self.session, stale)
-        if is_new:
+        if is_new_to_owner:
             schedule_running_timers(self.session, self.owner_id)
         return subscription
 

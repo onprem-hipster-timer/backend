@@ -2,7 +2,7 @@
 타이머 종료 알림의 예약
 
 타이머마다 알림 하나(`timer:{timer_id}:finished`)를 종료 기준 시각(app/domain/timer/expiry.py end_reference_time)에 맞춘다.
-타이머가 바뀌었을 때(event_handlers.py)와 구독을 만들었을 때(app/domain/push/service.py) 쓴다.
+타이머가 바뀌었을 때(event_handlers.py)와 구독이 생겼을 때(app/domain/push/service.py) 쓴다.
 
 테스트: tests/domain/notification/test_timer_finished.py
 """

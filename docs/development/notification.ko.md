@@ -297,7 +297,7 @@ sequenceDiagram
 
 - 리졸버는 종료 기준 시각이 없으면 건너뛰고(`Skip`), 지금보다 뒤면 그 시각으로 미루고(`Reschedule`), 됐으면 보냅니다(`Send`).
 - **발송은 타이머 행을 바꾸지 않습니다.** 만료는 다음 명령이 올 때 확정합니다 ([타이머 가이드](../guides/timer.ko.md#만료)).
-- 구독이 없는 동안 시작한 타이머에는 행이 없습니다. 그래서 `PushService.register`가 구독을 새로 만들면 `schedule_running_timers`가 소유자의 실행 중인 타이머 가운데 아직 끝나지 않은 것을 같은 `sync_timer_finished`로 예약합니다.
+- 구독이 없는 동안 시작한 타이머에는 행이 없습니다. 그래서 `PushService.register`가 구독을 새로 만들거나 다른 사용자의 구독을 넘겨받으면 `schedule_running_timers`가 소유자의 실행 중인 타이머 가운데 아직 끝나지 않은 것을 같은 `sync_timer_finished`로 예약합니다.
 
 ### 5.4 `run_due()`의 처리 순서
 
