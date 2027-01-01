@@ -91,6 +91,15 @@ def test_반복_일정의_회차를_조회하고_그_회차만_바꾸고_지운�
     assert len(mcp.ok("list_schedules", RANGE)["items"]) == 4
 
 
+def test_UNTIL을_UTC로_적은_반복_일정은_그_시각의_회차까지_목록에_나온다(mcp):
+    series = _schedule(mcp, recurrence_rule="FREQ=WEEKLY;BYDAY=MO;UNTIL=20240115T100000Z")
+    occurrences = mcp.ok("list_schedules", RANGE)["items"]
+    assert {item["parent_id"] for item in occurrences} == {series["id"]}
+    assert [item["instance_start"] for item in occurrences] == [
+        "2024-01-01T10:00:00+0000", "2024-01-08T10:00:00+0000", "2024-01-15T10:00:00+0000",
+    ]
+
+
 def test_일정을_바꾸고_지운다(mcp, rest):
     created = _schedule(mcp)
     changed = mcp.ok("update_schedule", {"schedule_id": created["id"], "changes": {"title": "바뀐 회의", "description": None}})

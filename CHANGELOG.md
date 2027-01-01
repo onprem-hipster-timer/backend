@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Fixed
+
+- **`UNTIL` in UTC**: a recurrence rule may end with `UNTIL` in UTC (`UNTIL=20240205T100000Z`), the form RFC 5545 requires for a start time in UTC; creating or updating a schedule with it no longer fails with `Invalid recurrence rule`. Every form of `UNTIL` is read as UTC: with `Z` it is that instant, without a time zone it is that time in UTC, and a date alone is 00:00 UTC of that day, as before. An occurrence that starts exactly at `UNTIL` is included. `UNTIL` with any other offset is still rejected. A stored rule with both `COUNT` and `UNTIL` expands to the same occurrences without python-dateutil's deprecation warning. Tests: `tests/domain/schedule/test_recurring_schedule.py`, `tests/mcp/test_tools.py`.
+- **Rule `UNTIL` with `recurrence_end`**: a series whose rule has its own `UNTIL` and that also has `recurrence_end` ends at whichever comes first. Before, the rule's `UNTIL` replaced `recurrence_end` only when the listed range started before `recurrence_end`, and deleting the occurrences up to `recurrence_end` deleted the series while later occurrences were still listed. Tests: `tests/domain/schedule/test_recurring_schedule.py`.
 
 ---
 
