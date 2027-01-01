@@ -4,13 +4,13 @@
 재시도와 기한은 tests/realtime/test_publisher.py가 본다.
 """
 import asyncio
-import logging
 import time
 
 import httpx
 import pytest
 
 import app.core.config as app_config
+from app.realtime import publisher as publisher_module
 from app.realtime import worker_client
 from app.realtime.publisher import CloudflarePublisher, create_publisher
 from app.realtime.worker_client import create_worker_client
@@ -110,15 +110,16 @@ async def test_토큰을_받지_못하면_한_번_더_시도하고_Worker는_부
     assert (await _post(client)).ok
 
 
-async def test_publisher는_발급자가_답하지_않아도_예외_없이_로그만_남긴다(worker, auth_server, caplog):  # noqa: F811
+async def test_publisher는_발급자가_답하지_않아도_예외_없이_로그만_남긴다(worker, auth_server, monkeypatch):  # noqa: F811
+    logged = []
+    monkeypatch.setattr(publisher_module.logger, "warning", lambda msg, *args: logged.append(msg % args))
     auth_server.token_down = True
     publisher = create_publisher(asyncio.get_running_loop())
     assert isinstance(publisher, CloudflarePublisher)
 
-    with caplog.at_level(logging.WARNING, logger="app.realtime.publisher"):
-        await asyncio.to_thread(publisher.publish, {"user-a"}, MESSAGE)
+    await asyncio.to_thread(publisher.publish, {"user-a"}, MESSAGE)
 
-    assert "realtime_push_failed id=event-1 users=1 status=None error=token" in caplog.messages
+    assert logged == ["realtime_push_failed id=event-1 users=1 status=None error=token"]
 
 
 async def test_토큰이_기한_안에_오지_않으면_포기하고_늦게_온_토큰은_다음_호출이_쓴다(worker, monkeypatch):

@@ -4,7 +4,6 @@
 """
 import asyncio
 import json
-import logging
 from datetime import UTC, datetime
 
 import httpx
@@ -63,6 +62,14 @@ def scheduler(monkeypatch, auth_server):  # noqa: F811
     worker_client._shared_credentials.cache_clear()
 
 
+@pytest.fixture
+def warnings(monkeypatch) -> list[str]:
+    """Waker가 남긴 경고 로그"""
+    lines = []
+    monkeypatch.setattr(waker_module.logger, "warning", lambda msg, *args: lines.append(msg % args))
+    return lines
+
+
 @pytest_asyncio.fixture
 async def waker(scheduler):
     waker = create_waker(asyncio.get_running_loop())
@@ -109,13 +116,13 @@ async def test_publisher와_토큰_하나를_함께_쓰고_한쪽이_401을_받�
 
 
 @pytest.mark.parametrize("first", [503, httpx.ReadTimeout("slow"), httpx.ConnectError("down")])
-async def test_일시_오류는_한_번_다시_보낸다(waker, scheduler, caplog, first):
+async def test_일시_오류는_한_번_다시_보낸다(waker, scheduler, warnings, first):
     scheduler.responses = [first]
 
     await _kick(waker)
 
     assert len(scheduler.requests) == 2
-    assert "notification_wake_failed" not in caplog.text
+    assert warnings == []
 
 
 @pytest.mark.parametrize("answers,requests,reason", [
@@ -127,36 +134,35 @@ async def test_일시_오류는_한_번_다시_보낸다(waker, scheduler, caplo
     ([307], 1, "status=307 error=None"),
 ])
 async def test_보내지_못하면_예외_없이_로그를_남기고_다음_kick은_다시_보낸다(
-        waker, scheduler, caplog, answers, requests, reason,
+        waker, scheduler, warnings, answers, requests, reason,
 ):
     scheduler.responses = list(answers)
 
-    with caplog.at_level(logging.WARNING, logger="app.wakeup.waker"):
-        await _kick(waker)
+    await _kick(waker)
 
     assert len(scheduler.requests) == requests
-    assert f"notification_wake_failed due_at=2027-01-01T12:00:00.123456+00:00 {reason}" in caplog.messages
+    assert warnings == [f"notification_wake_failed due_at=2027-01-01T12:00:00.123456+00:00 {reason}"]
 
     await _kick(waker)
     assert len(scheduler.requests) == requests + 1
 
 
-async def test_기한을_넘기면_다시_보내지_않는다(waker, scheduler, monkeypatch, caplog):
+async def test_기한을_넘기면_다시_보내지_않는다(waker, scheduler, monkeypatch, warnings):
     monkeypatch.setattr(waker_module, "WAKE_DEADLINE_SECONDS", 0)
 
     await _kick(waker)
 
     assert scheduler.requests == []
-    assert "error=deadline" in caplog.text
+    assert warnings == ["notification_wake_failed due_at=2027-01-01T12:00:00.123456+00:00 status=None error=deadline"]
 
 
 async def test_토큰을_받지_못하면_예외_없이_로그를_남기고_발급자가_돌아오면_보낸다(
-        waker, scheduler, auth_server, caplog,  # noqa: F811
+        waker, scheduler, auth_server, warnings,  # noqa: F811
 ):
     auth_server.token_down = True
     await _kick(waker)
     assert scheduler.requests == []
-    assert "error=token" in caplog.text
+    assert warnings == ["notification_wake_failed due_at=2027-01-01T12:00:00.123456+00:00 status=None error=token"]
 
     auth_server.token_down = False
     await _kick(waker)
