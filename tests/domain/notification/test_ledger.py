@@ -65,7 +65,9 @@ class TestSchedule:
     @pytest.mark.parametrize("status", [SENT, SENDING, SKIPPED, FAILED])
     def test_끝났거나_보내는_중인_알림을_다른_시각으로_예약하면_처음부터_다시_보낸다(self, ledger, status):
         ledger.schedule("k", NOW)
-        ledger.change("k", status=status, attempts=3, retry_at=NOW + 2 * HOUR, claimed_at=NOW, sent_at=NOW, last_error="503")
+        ledger.change(
+            "k", status=status, attempts=3, retry_at=NOW + 2 * HOUR, claimed_at=NOW, sent_at=NOW, last_error="503",
+        )
 
         ledger.schedule("k", NOW + HOUR)
 

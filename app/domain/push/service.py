@@ -3,7 +3,8 @@ Push Service
 
 Web Push 구독의 등록·삭제, 시험 전송, 전송 결과에 따른 구독 정리
 
-테스트: tests/domain/push/test_service.py, tests/test_push_subscriptions_e2e.py, tests/domain/notification/test_timer_finished.py
+테스트: tests/domain/push/test_service.py, tests/test_push_subscriptions_e2e.py,
+tests/domain/notification/test_timer_finished.py
 """
 import hashlib
 from datetime import datetime, timedelta

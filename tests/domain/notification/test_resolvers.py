@@ -137,7 +137,9 @@ class TestTimerFinished:
     def test_종료_기준_시각까지_조금이라도_남았으면_그_시각과_그로부터_10분으로_미룬다(self, test_session):
         ends_at = NOW + timedelta(microseconds=1)
 
-        assert self._decide(test_session, started_at=ends_at - 25 * MINUTE) == Reschedule(ends_at, ends_at + 10 * MINUTE)
+        decision = self._decide(test_session, started_at=ends_at - 25 * MINUTE)
+
+        assert decision == Reschedule(ends_at, ends_at + 10 * MINUTE)
 
     def test_재개한_타이머는_남은_시간으로_종료를_판단한다(self, test_session):
         resumed = {"elapsed_time": 20 * 60, "started_at": NOW - 4 * MINUTE}
