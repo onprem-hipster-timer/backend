@@ -25,6 +25,9 @@ OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES51
 _SCOPE_TOKEN = re.compile(r"[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]+")
 # 인증 서버가 따로 다루어 MCP scope 이름으로 쓸 수 없는 scope
 _RESERVED_SCOPES = ("openid", "offline", "offline_access")
+# PUSH_ENDPOINT_ALLOWED_HOSTS의 항목 하나 (소문자 호스트 이름, 앞에 *.을 붙일 수 있다)
+_HOST_LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+_ALLOWED_HOST = re.compile(rf"(\*\.)?{_HOST_LABEL}(\.{_HOST_LABEL})*")
 # MCP scope 설정의 이름. 읽기·쓰기·공개 범위 순서 (Settings.mcp_scopes)
 MCP_SCOPE_SETTINGS = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
 
@@ -297,7 +300,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_push(self) -> Self:
-        """VAPID_SUBJECT·APP_BASE_URL의 형식이 맞지 않거나, 푸시를 켰는데 키가 짝이 아니거나 APP_BASE_URL이 없으면 기동 실패"""
+        """VAPID_SUBJECT·APP_BASE_URL·PUSH_ENDPOINT_ALLOWED_HOSTS의 형식이 맞지 않거나, 푸시를 켰는데 키가 짝이 아니거나 APP_BASE_URL이 없으면 기동 실패"""
         if self.VAPID_SUBJECT and (
                 re.search(r"[\s<>]", self.VAPID_SUBJECT)
                 or not re.fullmatch(r"mailto:[^@]+@[^@]+|https://[^/]+(/.*)?", self.VAPID_SUBJECT)
@@ -305,6 +308,11 @@ class Settings(BaseSettings):
             raise ValueError("VAPID_SUBJECT는 공백과 꺾쇠 없는 mailto: 주소나 https:// 주소여야 합니다")
         if self.APP_BASE_URL:
             _require_http_url("APP_BASE_URL", self.APP_BASE_URL)
+        invalid = [host for host in self.push_endpoint_allowed_hosts if not _ALLOWED_HOST.fullmatch(host)]
+        if invalid:
+            raise ValueError(
+                f"PUSH_ENDPOINT_ALLOWED_HOSTS의 항목은 호스트 이름이거나 *.으로 시작하는 호스트 이름이어야 합니다 ({', '.join(invalid)})"
+            )
         if not self.push_enabled:
             return self
         if self.VAPID_PUBLIC_KEY != _vapid_public_key(self.VAPID_PRIVATE_KEY):

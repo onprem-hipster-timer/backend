@@ -107,3 +107,23 @@ def test_구독_수_상한은_1부터_받는다(push):
     assert push(PUSH_SUBSCRIPTION_LIMIT=1).PUSH_SUBSCRIPTION_LIMIT == 1
     with pytest.raises(ValidationError, match="PUSH_SUBSCRIPTION_LIMIT"):
         push(PUSH_SUBSCRIPTION_LIMIT=0)
+
+
+def test_허용_호스트의_기본값으로_기동하고_비우면_아무_호스트도_없다(push):
+    assert "*.push.apple.com" in push().push_endpoint_allowed_hosts
+    assert push(PUSH_ENDPOINT_ALLOWED_HOSTS="").push_endpoint_allowed_hosts == []
+
+
+@pytest.mark.parametrize("entry", [
+    "*", "*.", "*.*.example.com", "push.*.example.com", "*push.example.com", ".example.com", "example.com.", "a..example.com",
+    "https://fcm.googleapis.com", "fcm.googleapis.com:443", "fcm.googleapis.com/", "user@example.com",
+    "exa mple.com", "-a.example.com", "a-.example.com", "푸시.example.com",
+])
+def test_허용_호스트에_호스트_이름이_아닌_항목이_있으면_기동하지_않는다(push, entry):
+    with pytest.raises(ValidationError, match="PUSH_ENDPOINT_ALLOWED_HOSTS의 항목은"):
+        push(PUSH_ENDPOINT_ALLOWED_HOSTS=f"fcm.googleapis.com,{entry}")
+
+
+@pytest.mark.parametrize("entry", ["localhost", "a-b.example.com", "xn--vv4b153a.example.com", "*.example.com"])
+def test_호스트_이름과_와일드카드_호스트_이름을_허용_호스트로_받는다(push, entry):
+    assert push(PUSH_ENDPOINT_ALLOWED_HOSTS=entry).push_endpoint_allowed_hosts == [entry]
