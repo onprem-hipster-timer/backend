@@ -7,6 +7,8 @@ from app.models.consent import Consent, ConsentAnnouncement, ConsentNoticeSeen
 from app.models.friendship import Friendship, FriendshipStatus
 from app.models.guest import Guest
 from app.models.meeting import Meeting, MeetingParticipant, MeetingTimeSlot
+from app.models.notification import Notification, NotificationKind, NotificationStatus
+from app.models.push_subscription import PushSubscription
 from app.models.schedule import Schedule, ScheduleException
 from app.models.tag import TagGroup, Tag, ScheduleTag, ScheduleExceptionTag, TodoTag
 from app.models.timer import TimerSession
@@ -45,6 +47,11 @@ __all__ = [
     "MeetingTimeSlot",
     # Guest
     "Guest",
+    # Web Push
+    "PushSubscription",
+    "Notification",
+    "NotificationKind",
+    "NotificationStatus",
     # Friend & Visibility
     "Friendship",
     "FriendshipStatus",

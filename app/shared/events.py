@@ -15,6 +15,7 @@ class EventOrigin(str, Enum):
     SCHEDULE = "schedule"
     TIMER = "timer"
     GUEST = "guest"
+    FRIEND = "friend"
 
 
 @dataclass(frozen=True, kw_only=True)

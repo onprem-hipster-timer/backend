@@ -12,6 +12,8 @@ from sqlmodel import Session, select
 from app.models.account_deletion import AccountDeletion
 from app.models.friendship import Friendship
 from app.models.meeting import Meeting, MeetingParticipant
+from app.models.notification import Notification
+from app.models.push_subscription import PushSubscription
 from app.models.schedule import Schedule, ScheduleException
 from app.models.tag import Tag, TagGroup
 from app.models.timer import TimerSession
@@ -56,6 +58,8 @@ def delete_user_data(session: Session, sub: str, verified_email: str | None) -> 
     if verified_email:
         session.execute(delete(VisibilityAllowEmail).where(func.lower(VisibilityAllowEmail.email) == verified_email))
     session.execute(delete(Friendship).where(or_(Friendship.requester_id == sub, Friendship.addressee_id == sub)))
+    session.execute(delete(Notification).where(Notification.owner_id == sub))
+    session.execute(delete(PushSubscription).where(PushSubscription.owner_id == sub))
     session.execute(delete(UserProfile).where(UserProfile.sub == sub))
 
 

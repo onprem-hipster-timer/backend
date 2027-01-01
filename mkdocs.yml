@@ -106,6 +106,7 @@ nav:
   - Development:
     - Domain Events & Read/Write: development/domain-events.md
     - Realtime Delivery: development/realtime-adapter.md
+    - Push Notifications: development/notification.md
     - Rate Limiting: development/rate-limit.md
     - MCP Tools: development/mcp-tools.md
     - MISSING Sentinel: development/missing-sentinel.md

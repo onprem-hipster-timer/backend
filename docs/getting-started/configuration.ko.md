@@ -149,6 +149,28 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
     정규화한 검증 이메일을 저장합니다. 이 값은 친구 추가 매칭용 인덱스로만 사용하며 사용자 검색,
     목록, API 응답에는 노출하지 않습니다. 별도 HMAC secret 설정은 두지 않습니다.
 
+## Web Push
+
+설치한 웹 앱과 브라우저로 보내는 푸시 알림입니다. VAPID 세 값 중 하나라도 비어 있으면 꺼지고, `GET /v1/push/config`의 `enabled`가 `false`입니다.
+
+| 변수 | 설명 | 기본값 |
+|------|------|--------|
+| `VAPID_PUBLIC_KEY` | 브라우저가 구독할 때 쓰는 공개 키 (URL-safe Base64) | - |
+| `VAPID_PRIVATE_KEY` | `VAPID_PUBLIC_KEY`와 짝인 개인 키. 저장소에 두지 않는다 | - |
+| `VAPID_SUBJECT` | 푸시 서버가 운영자에게 연락할 주소. 공백과 꺾쇠 없는 `mailto:` 주소나 `https://` 주소가 아니면 기동하지 않는다 | - |
+| `APP_BASE_URL` | 알림을 눌렀을 때 열 프런트 주소. 공백·제어 문자 없는 http(s) 주소가 아니면 기동하지 않는다. 푸시를 켜면 필요하다 | - |
+| `PUSH_ENDPOINT_ALLOWED_HOSTS` | 구독 endpoint로 받는 푸시 서버 호스트. 여럿이면 콤마로 나누고, `*.`으로 시작하면 그 아래의 모든 호스트다. 등록할 때와 보낼 때 모두 확인한다. 비우면 구독을 받지 않고, scheme·포트·경로가 붙는 등 호스트 이름이 아닌 항목이 있으면 기동하지 않는다 | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com` |
+| `PUSH_SUBSCRIPTION_LIMIT` | 사용자당 구독 수(1 이상). 넘으면 가장 오래 등록되지 않은 구독부터 지운다 | `20` |
+| `NOTIFICATION_INSTANT_HOURLY_LIMIT` | 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수(1 이상). 넘은 알림은 보내지 않고, 나중에 다시 보내지도 않는다 | `20` |
+
+푸시를 켰는데 두 키가 짝이 아니거나 `APP_BASE_URL`이 비어 있으면 기동이 실패합니다.
+
+키는 아래 명령으로 만듭니다. 출력한 두 줄을 환경 변수에 넣습니다. 키를 바꾸면 기존 구독으로는 보낼 수 없어 기기마다 다시 구독해야 합니다.
+
+```bash
+python scripts/generate_vapid_keys.py
+```
+
 ## Rate Limiting
 
 **HTTP Rate Limiting:**

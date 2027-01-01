@@ -28,7 +28,8 @@ from app.middleware.request_logger import RequestLoggerMiddleware
 from app.ratelimit.cloudflare import get_cloudflare_manager, get_trusted_proxy_manager
 from app.ratelimit.middleware import RateLimitMiddleware
 from app.realtime.publisher import Publisher, as_after_commit_sink, create_publisher
-from app.shared.uow import set_after_commit_sink
+from app.shared.uow import AfterCommitSink, set_after_commit_sink
+from app.wakeup.waker import Waker, create_waker
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,20 @@ keepalive_task = DatabaseKeepAliveTask()
 _asyncio_task: asyncio.Task | None = None
 _keepalive_asyncio_task: asyncio.Task | None = None
 _publisher: Publisher | None = None
+_waker: Waker | None = None
+
+
+def route_after_commit(publisher: Publisher, waker: Waker) -> AfterCommitSink:
+    """커밋 후 큐의 kick 항목은 waker로, 나머지는 publisher로 넘기는 sink"""
+    publish = as_after_commit_sink(publisher)
+
+    def sink(item: dict) -> None:
+        if "kick" in item:
+            waker.kick(item["due_at"])
+        else:
+            publish(item)
+
+    return sink
 
 
 def record_consent_announcement() -> None:
@@ -60,7 +75,7 @@ async def lifespan(app: FastAPI):
     
     이 패턴으로 startup/shutdown 로직 연결 가능
     """
-    global _asyncio_task, _keepalive_asyncio_task, _publisher
+    global _asyncio_task, _keepalive_asyncio_task, _publisher, _waker
 
     # ============ STARTUP ============
     logger.info("🌍 Starting FastAPI application")
@@ -78,9 +93,10 @@ async def lifespan(app: FastAPI):
         from app.domain.meeting import guest_host
         guest_host.register()
 
-        # 1-2. 실시간 publisher를 커밋 후 큐의 sink로 연결
+        # 1-2. 실시간 publisher와 알림 waker를 커밋 후 큐의 sink로 연결
         _publisher = create_publisher(asyncio.get_running_loop())
-        set_after_commit_sink(as_after_commit_sink(_publisher))
+        _waker = create_waker(asyncio.get_running_loop())
+        set_after_commit_sink(route_after_commit(_publisher, _waker))
         logger.info("✅ Realtime publisher: %s", settings.REALTIME_BACKEND)
 
         # 2. Rate Limit status check
@@ -131,6 +147,13 @@ async def lifespan(app: FastAPI):
         else:
             logger.info("ℹ️  DB keep-alive disabled")
 
+        # 6-2. 알림 waker 시작 (푸시를 켠 경우에만)
+        if settings.push_enabled:
+            await _waker.start()
+            logger.info("✅ Notification waker started")
+        else:
+            logger.info("ℹ️  Web Push disabled")
+
         # 7. Cloudflare/Trusted Proxy 설정 초기화
         if settings.CF_ENABLED:
             cf_manager = get_cloudflare_manager()
@@ -179,7 +202,11 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 logger.info("✅ DB keep-alive task stopped")
 
-        # 3. 실시간 publisher 해제
+        # 3. 알림 waker 정지
+        if _waker:
+            await _waker.stop()
+
+        # 4. 실시간 publisher 해제
         if _publisher:
             set_after_commit_sink(None)
             _publisher.close()

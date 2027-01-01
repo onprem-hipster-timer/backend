@@ -31,6 +31,8 @@ from app.models import (
     Meeting,
     MeetingParticipant,
     MeetingTimeSlot,
+    Notification,
+    PushSubscription,
     ResourceVisibility,
     Schedule,
     ScheduleException,
@@ -230,6 +232,18 @@ def _populate(multi_user_e2e):
     a.put(f"/v1/visibility/timer/{timer_id}", json={"level": "friends"})
     a.put(f"/v1/visibility/todo/{parent_id}", json={"level": "public"})
 
+    # a의 푸시 구독과 a가 받을 알림
+    with _db() as session:
+        session.add(PushSubscription(
+            owner_id="user-a", endpoint="https://push.example.com/a", p256dh="p", auth="a", vapid_key_id="k",
+            locale="ko-KR", timezone="Asia/Seoul",
+        ))
+        session.add(Notification(
+            owner_id="user-a", kind="friend.request", dedupe_key="k",
+            due_at=utc_now_naive(), expires_at=utc_now_naive(),
+        ))
+        session.commit()
+
     # a 소유 미팅에 b가 참여
     a_meeting = _make_meeting(a)
     a.put(f"/v1/visibility/meeting/{a_meeting}", json={"level": "public"})
@@ -288,6 +302,8 @@ def _rows_with_sub(session: Session, sub: str) -> dict[str, int]:
         "resource_visibility": count(select(ResourceVisibility).where(ResourceVisibility.owner_id == sub)),
         "visibility_allow_list": count(select(VisibilityAllowList).where(VisibilityAllowList.allowed_user_id == sub)),
         "visibility_allow_email": count(select(VisibilityAllowEmail).where(func.lower(VisibilityAllowEmail.email) == "alice@example.com")),
+        "push_subscription": count(select(PushSubscription).where(PushSubscription.owner_id == sub)),
+        "notification": count(select(Notification).where(Notification.owner_id == sub)),
         "friendship": count(select(Friendship).where((Friendship.requester_id == sub) | (Friendship.addressee_id == sub))),
     }
 

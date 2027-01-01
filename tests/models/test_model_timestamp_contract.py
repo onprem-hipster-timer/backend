@@ -22,6 +22,8 @@ TIMESTAMP_TABLE_NAMES = {
     "holidays",
     "meeting",
     "meeting_participant",
+    "notification",
+    "push_subscription",
     "resource_visibility",
     "schedule",
     "scheduleexception",

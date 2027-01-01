@@ -10,6 +10,9 @@ import unicodedata
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from py_vapid import Vapid02
+from py_vapid.utils import b64urlencode
 from pydantic import AwareDatetime, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
@@ -22,6 +25,9 @@ OIDC_JWT_ALGORITHM_CHOICES = ("RS256", "RS384", "RS512", "ES256", "ES384", "ES51
 _SCOPE_TOKEN = re.compile(r"[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]+")
 # 인증 서버가 따로 다루어 MCP scope 이름으로 쓸 수 없는 scope
 _RESERVED_SCOPES = ("openid", "offline", "offline_access")
+# PUSH_ENDPOINT_ALLOWED_HOSTS의 항목 하나 (소문자 호스트 이름, 앞에 *.을 붙일 수 있다)
+_HOST_LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+_ALLOWED_HOST = re.compile(rf"(\*\.)?{_HOST_LABEL}(\.{_HOST_LABEL})*")
 # MCP scope 설정의 이름. 읽기·쓰기·공개 범위 순서 (Settings.mcp_scopes)
 MCP_SCOPE_SETTINGS = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
 
@@ -33,6 +39,15 @@ def _require_http_url(name: str, value: str) -> None:
     url = urlsplit(value)
     if url.scheme.lower() not in ("http", "https") or not url.netloc:
         raise ValueError(f"{name}은 http:// 또는 https:// 주소여야 합니다")
+
+
+def _vapid_public_key(private_key: str) -> str | None:
+    """VAPID 개인 키와 짝인 공개 키(패딩 없는 URL-safe Base64). 읽을 수 없는 개인 키면 None"""
+    try:
+        public_key = Vapid02.from_string(private_key).public_key
+        return b64urlencode(public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
+    except ValueError:
+        return None
 
 
 class Settings(BaseSettings):
@@ -145,6 +160,19 @@ class Settings(BaseSettings):
     REALTIME_BACKEND: Literal["inprocess", "cloudflare"] = "inprocess"  # inprocess: /v1/ws/timers 연결로 전달, cloudflare: realtime Worker로 push
     REALTIME_PUSH_URL: str = ""  # cloudflare: Worker의 push 엔드포인트 (예: https://api.example.com/realtime/push)
     REALTIME_PUSH_SECRET: str = ""  # cloudflare: Worker의 PUSH_SECRET과 같은 값
+
+    # Web Push (app/webpush/). VAPID 세 값 중 하나라도 비어 있으면 푸시 기능이 꺼진다. 키는 scripts/generate_vapid_keys.py로 만든다
+    VAPID_PUBLIC_KEY: str = ""  # 브라우저가 구독할 때 쓰는 공개 키 (GET /v1/push/config로 알린다)
+    VAPID_PRIVATE_KEY: str = ""  # 공개 키와 짝인 개인 키
+    VAPID_SUBJECT: str = ""  # 푸시 서버가 운영자에게 연락할 주소. mailto: 주소나 https 주소
+    # 구독 endpoint로 받는 푸시 서버 호스트 (콤마 구분). *.으로 시작하면 그 아래의 모든 호스트
+    PUSH_ENDPOINT_ALLOWED_HOSTS: str = (
+        "fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com"
+    )
+    PUSH_SUBSCRIPTION_LIMIT: int = Field(default=20, ge=1)  # 사용자당 구독 수. 넘으면 가장 오래 등록되지 않은 구독부터 지운다
+    # 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수. 넘은 알림은 보내지 않는다
+    NOTIFICATION_INSTANT_HOURLY_LIMIT: int = Field(default=20, ge=1)
+    APP_BASE_URL: str = ""  # 알림을 눌렀을 때 열 프런트 주소. http(s)만 받는다. 푸시를 켜면 필요하다
 
     # Rate Limit 설정
     RATE_LIMIT_ENABLED: bool = True  # False로 설정하면 레이트 리밋 비활성화
@@ -273,6 +301,29 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def validate_push(self) -> Self:
+        """VAPID_SUBJECT·APP_BASE_URL·PUSH_ENDPOINT_ALLOWED_HOSTS의 형식이 맞지 않거나, 푸시를 켰는데 키가 짝이 아니거나 APP_BASE_URL이 없으면 기동 실패"""
+        if self.VAPID_SUBJECT and (
+                re.search(r"[\s<>]", self.VAPID_SUBJECT)
+                or not re.fullmatch(r"mailto:[^@]+@[^@]+|https://[^/]+(/.*)?", self.VAPID_SUBJECT)
+        ):
+            raise ValueError("VAPID_SUBJECT는 공백과 꺾쇠 없는 mailto: 주소나 https:// 주소여야 합니다")
+        if self.APP_BASE_URL:
+            _require_http_url("APP_BASE_URL", self.APP_BASE_URL)
+        invalid = [host for host in self.push_endpoint_allowed_hosts if not _ALLOWED_HOST.fullmatch(host)]
+        if invalid:
+            raise ValueError(
+                f"PUSH_ENDPOINT_ALLOWED_HOSTS의 항목은 호스트 이름이거나 *.으로 시작하는 호스트 이름이어야 합니다 ({', '.join(invalid)})"
+            )
+        if not self.push_enabled:
+            return self
+        if self.VAPID_PUBLIC_KEY != _vapid_public_key(self.VAPID_PRIVATE_KEY):
+            raise ValueError("VAPID_PUBLIC_KEY와 VAPID_PRIVATE_KEY는 짝이 맞는 키여야 합니다")
+        if not self.APP_BASE_URL:
+            raise ValueError("푸시를 켜려면(VAPID_*) APP_BASE_URL이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
     def validate_oidc_jwt_algorithms(self) -> Self:
         """받는 토큰 서명 알고리즘이 비었거나 모르는 이름이 있으면 기동 실패"""
         algorithms = self.oidc_jwt_algorithms
@@ -385,6 +436,16 @@ class Settings(BaseSettings):
     def kratos_hook_jwt_subjects(self) -> list[str]:
         """KRATOS_HOOK_JWT_SUBJECTS를 리스트로 반환"""
         return [subject.strip() for subject in self.KRATOS_HOOK_JWT_SUBJECTS.split(",") if subject.strip()]
+
+    @property
+    def push_enabled(self) -> bool:
+        """VAPID 설정 세 개가 모두 있으면 True"""
+        return bool(self.VAPID_PUBLIC_KEY and self.VAPID_PRIVATE_KEY and self.VAPID_SUBJECT)
+
+    @property
+    def push_endpoint_allowed_hosts(self) -> list[str]:
+        """PUSH_ENDPOINT_ALLOWED_HOSTS를 소문자 리스트로 반환"""
+        return [host.strip().lower() for host in self.PUSH_ENDPOINT_ALLOWED_HOSTS.split(",") if host.strip()]
 
     @property
     def trusted_proxy_ips(self) -> list[str]:
