@@ -102,7 +102,8 @@ async def test_지금_시각의_kick은_자는_루프를_바로_깨운다(waker,
     await waker.next_sleep()
 
     if from_thread:
-        await asyncio.to_thread(waker.kick, _after(0))
+        # 루프가 기다리기 시작한 뒤에 부른다
+        threading.Timer(0.05, waker.kick, (_after(0),)).start()
     else:
         waker.kick(_after(0))
 
