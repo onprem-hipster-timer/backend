@@ -146,18 +146,13 @@ class TestTrustedProxyManager:
         # settings 재로드
         from app.core.config import Settings
         import app.core.config as config_module
-        original_settings = config_module.settings
         config_module.settings = Settings()
 
-        try:
-            manager = TrustedProxyManager()
-            manager.initialize()
+        manager = TrustedProxyManager()
+        manager.initialize()
 
-            assert manager.is_trusted_proxy("127.0.0.1") is True
-            assert manager.is_trusted_proxy("192.168.1.1") is False
-        finally:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
-            config_module.settings = original_settings
+        assert manager.is_trusted_proxy("127.0.0.1") is True
+        assert manager.is_trusted_proxy("192.168.1.1") is False
 
     def test_is_trusted_proxy_cidr(self):
         """CIDR 범위 신뢰 확인"""
@@ -165,20 +160,15 @@ class TestTrustedProxyManager:
 
         from app.core.config import Settings
         import app.core.config as config_module
-        original_settings = config_module.settings
         config_module.settings = Settings()
 
-        try:
-            manager = TrustedProxyManager()
-            manager.initialize()
+        manager = TrustedProxyManager()
+        manager.initialize()
 
-            assert manager.is_trusted_proxy("10.0.0.1") is True
-            assert manager.is_trusted_proxy("10.255.255.255") is True
-            assert manager.is_trusted_proxy("192.168.1.100") is True
-            assert manager.is_trusted_proxy("172.16.0.1") is False
-        finally:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
-            config_module.settings = original_settings
+        assert manager.is_trusted_proxy("10.0.0.1") is True
+        assert manager.is_trusted_proxy("10.255.255.255") is True
+        assert manager.is_trusted_proxy("192.168.1.100") is True
+        assert manager.is_trusted_proxy("172.16.0.1") is False
 
     def test_is_trusted_proxy_empty(self):
         """빈 설정시 모든 IP 불신"""
@@ -186,18 +176,13 @@ class TestTrustedProxyManager:
 
         from app.core.config import Settings
         import app.core.config as config_module
-        original_settings = config_module.settings
         config_module.settings = Settings()
 
-        try:
-            manager = TrustedProxyManager()
-            manager.initialize()
+        manager = TrustedProxyManager()
+        manager.initialize()
 
-            assert manager.is_trusted_proxy("127.0.0.1") is False
-            assert manager.is_trusted_proxy("10.0.0.1") is False
-        finally:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
-            config_module.settings = original_settings
+        assert manager.is_trusted_proxy("127.0.0.1") is False
+        assert manager.is_trusted_proxy("10.0.0.1") is False
 
 
 class TestGetRealClientIP:
@@ -207,18 +192,8 @@ class TestGetRealClientIP:
     def setup(self):
         """각 테스트 전 관리자 및 환경 초기화"""
         reset_managers()
-        self.original_cf_enabled = os.environ.get("CF_ENABLED")
-        self.original_trusted_ips = os.environ.get("TRUSTED_PROXY_IPS")
         yield
         reset_managers()
-        if self.original_cf_enabled is not None:
-            os.environ["CF_ENABLED"] = self.original_cf_enabled
-        else:
-            os.environ.pop("CF_ENABLED", None)
-        if self.original_trusted_ips is not None:
-            os.environ["TRUSTED_PROXY_IPS"] = self.original_trusted_ips
-        else:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
 
     @pytest.mark.asyncio
     async def test_cf_disabled_no_trusted_proxy(self):
@@ -529,33 +504,8 @@ class TestOriginVerifyHeader:
     def setup(self):
         """각 테스트 전 초기화"""
         reset_managers()
-        self.original_cf_enabled = os.environ.get("CF_ENABLED")
-        self.original_proxy_force = os.environ.get("PROXY_FORCE")
-        self.original_trusted_ips = os.environ.get("TRUSTED_PROXY_IPS")
-        self.original_verify_header = os.environ.get("ORIGIN_VERIFY_HEADER")
-        self.original_verify_secret = os.environ.get("ORIGIN_VERIFY_SECRET")
         yield
         reset_managers()
-        if self.original_cf_enabled is not None:
-            os.environ["CF_ENABLED"] = self.original_cf_enabled
-        else:
-            os.environ.pop("CF_ENABLED", None)
-        if self.original_proxy_force is not None:
-            os.environ["PROXY_FORCE"] = self.original_proxy_force
-        else:
-            os.environ.pop("PROXY_FORCE", None)
-        if self.original_trusted_ips is not None:
-            os.environ["TRUSTED_PROXY_IPS"] = self.original_trusted_ips
-        else:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
-        if self.original_verify_header is not None:
-            os.environ["ORIGIN_VERIFY_HEADER"] = self.original_verify_header
-        else:
-            os.environ.pop("ORIGIN_VERIFY_HEADER", None)
-        if self.original_verify_secret is not None:
-            os.environ["ORIGIN_VERIFY_SECRET"] = self.original_verify_secret
-        else:
-            os.environ.pop("ORIGIN_VERIFY_SECRET", None)
 
     @pytest.mark.asyncio
     async def test_origin_verify_header_valid_with_cloudflare(self):
@@ -714,23 +664,8 @@ class TestSpoofingPrevention:
     def setup(self):
         """각 테스트 전 초기화"""
         reset_managers()
-        self.original_cf_enabled = os.environ.get("CF_ENABLED")
-        self.original_trusted_ips = os.environ.get("TRUSTED_PROXY_IPS")
-        self.original_proxy_force = os.environ.get("PROXY_FORCE")
         yield
         reset_managers()
-        if self.original_cf_enabled is not None:
-            os.environ["CF_ENABLED"] = self.original_cf_enabled
-        else:
-            os.environ.pop("CF_ENABLED", None)
-        if self.original_trusted_ips is not None:
-            os.environ["TRUSTED_PROXY_IPS"] = self.original_trusted_ips
-        else:
-            os.environ.pop("TRUSTED_PROXY_IPS", None)
-        if self.original_proxy_force is not None:
-            os.environ["PROXY_FORCE"] = self.original_proxy_force
-        else:
-            os.environ.pop("PROXY_FORCE", None)
 
     @pytest.mark.asyncio
     async def test_cannot_spoof_cf_connecting_ip(self):

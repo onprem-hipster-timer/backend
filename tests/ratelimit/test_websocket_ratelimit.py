@@ -3,15 +3,9 @@ WebSocket Rate Limit 테스트
 
 WebSocket 연결 레이트 리밋 테스트
 """
-import os
 from unittest.mock import patch, AsyncMock
 
 import pytest
-
-# 테스트 환경 설정
-os.environ["OIDC_ENABLED"] = "false"
-os.environ["RATE_LIMIT_ENABLED"] = "true"
-os.environ["WS_RATE_LIMIT_ENABLED"] = "true"
 
 from app.ratelimit.websocket import (
     get_ws_limiter,
@@ -122,8 +116,7 @@ class TestWSRateLimitGuard:
     def setup(self, monkeypatch):
         """각 테스트 전에 스토리지와 리미터 초기화 + WS 리밋 활성화
 
-        가드는 실행 시점의 live settings를 읽으므로, 모듈 import 시점의
-        os.environ이 아니라 live 객체를 직접 패치해야 순서 무관하게 동작한다.
+        가드는 실행 시점의 live settings를 읽으므로 live 객체를 직접 패치한다.
         """
         import app.core.config as app_config
         monkeypatch.setattr(app_config.settings, "WS_RATE_LIMIT_ENABLED", True)

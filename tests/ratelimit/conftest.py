@@ -5,6 +5,7 @@
 기본 e2e_client와 완전히 분리되어 다른 테스트에 영향을 주지 않습니다.
 """
 import os
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,15 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, create_engine
 
 from app.ratelimit.storage.memory import reset_storage
+
+
+@pytest.fixture(autouse=True)
+def _restore_env_and_settings():
+    """테스트가 바꾼 환경 변수와 전역 settings 객체를 테스트가 끝나면 원래대로 되돌린다"""
+    import app.core.config as config_module
+
+    with patch.dict(os.environ), patch.object(config_module, "settings", config_module.settings):
+        yield
 
 
 @pytest.fixture
@@ -27,7 +37,6 @@ def rate_limit_client():
     - 다른 테스트와 완전히 격리
     """
     # 1. 레이트 리밋 활성화
-    original_rate_limit = os.environ.get("RATE_LIMIT_ENABLED", "false")
     os.environ["RATE_LIMIT_ENABLED"] = "true"
 
     # settings 재로드
@@ -73,7 +82,4 @@ def rate_limit_client():
     SQLModel.metadata.drop_all(test_engine)
     test_engine.dispose()
 
-    # 레이트 리밋 비활성화 복원
-    os.environ["RATE_LIMIT_ENABLED"] = original_rate_limit
-    config_module.settings = Settings()
     reset_storage()
