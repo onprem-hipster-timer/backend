@@ -138,9 +138,11 @@ An announced change is exposed as `consent_notice` in profile responses (`GET /v
 |----------|-------------|---------|
 | `REALTIME_BACKEND` | `inprocess`: deliver over this process's `/v1/ws/timers` sockets, `cloudflare`: push to the realtime Worker | `inprocess` |
 | `REALTIME_PUSH_URL` | `cloudflare`: the Worker's push endpoint (e.g. `https://api.example.com/realtime/push`). When empty, nothing is pushed | - |
-| `REALTIME_PUSH_SECRET` | `cloudflare`: same value as the Worker's `PUSH_SECRET` | - |
+| `REALTIME_WORKER_CLIENT_ID` | Id of the client that gets the token for calls to the realtime Worker. Socket pushes and notification wake requests carry `Authorization: Bearer` with a token from the issuer's `token_endpoint` by the `client_credentials` grant. The Worker's `BACKEND_JWT_SUBJECTS` must contain this value | - |
+| `REALTIME_WORKER_CLIENT_SECRET` | Secret of that client (sent with `client_secret_post`) | - |
+| `REALTIME_WORKER_AUDIENCE` | `audience` of the token request; same value as the Worker's `BACKEND_JWT_AUDIENCE`. Startup fails when it equals `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE` or `NOTIFICATION_DISPATCH_JWT_AUDIENCE` | - |
 
-With `ENVIRONMENT=production` and `REALTIME_BACKEND=cloudflare`, startup fails if `REALTIME_PUSH_URL` or `REALTIME_PUSH_SECRET` is empty.
+With `ENVIRONMENT=production` and `REALTIME_BACKEND=cloudflare`, startup fails if `REALTIME_PUSH_URL`, any of the three `REALTIME_WORKER_*` values or `OIDC_ISSUER_URL` is empty.
 
 > 📖 **Detailed Guide**: [Realtime Delivery](../development/realtime-adapter.md) (Korean)
 
@@ -163,8 +165,13 @@ Push notifications to installed web apps and browsers. Push is off when any of t
 | `PUSH_ENDPOINT_ALLOWED_HOSTS` | Push service hosts accepted in subscription endpoints, separated by commas. An entry starting with `*.` covers every host below it. Checked both when registering and when sending. When empty, no subscription is accepted; startup fails if an entry is not a host name, for example with a scheme, port or path | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com` |
 | `PUSH_SUBSCRIPTION_LIMIT` | Subscriptions per user (1 or more). Beyond it, the subscriptions registered least recently are deleted first | `20` |
 | `NOTIFICATION_INSTANT_HOURLY_LIMIT` | Instant notifications (friend request, request accepted) sent to each recipient per hour (1 or more). Notifications beyond it are not sent, and not sent later either | `20` |
+| `NOTIFICATION_WAKER` | What triggers sending notifications. `inprocess`: the backend process sends them when they are due, `external`: they are sent when an outside scheduler calls `POST /internal/notifications/dispatch`. Startup fails on any other value | `inprocess` |
+| `NOTIFICATION_WAKE_URL` | `external`: http(s) URL of the scheduler that is told the next due time (e.g. `https://api.example.com/realtime/wake`). When set, the three `REALTIME_WORKER_*` values and `OIDC_ISSUER_URL` are required or startup fails. When empty, the scheduler is not told | - |
+| `NOTIFICATION_DISPATCH_JWT_AUDIENCE` | Value that must be in the `aud` of the `Authorization: Bearer` token on `POST /internal/notifications/dispatch`. The token's issuer and signing keys are those of member tokens. Startup fails when it equals `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE` or `REALTIME_WORKER_AUDIENCE` | - |
+| `NOTIFICATION_DISPATCH_JWT_SUBJECTS` | Accepted `sub` values of that token (the scheduler's client id), comma-separated. When either of the two is empty, that endpoint returns 404 | - |
 
 With push on, startup fails if the two keys are not a pair or `APP_BASE_URL` is empty.
+`external` needs `NOTIFICATION_DISPATCH_JWT_*` to send notifications ([Push notifications](../development/notification.md#62-external), Korean).
 
 Create the keys with the command below and put the two printed lines in the environment. Changing the keys makes existing subscriptions unusable, so every device has to subscribe again.
 

@@ -26,7 +26,7 @@
 
 ### 1.2 원칙
 
-- **backend와 DB만으로 동작합니다.** 메시지 브로커나 외부 예약 서비스가 필요하지 않습니다.
+- **기본 구성은 backend와 DB만으로 동작합니다.** 메시지 브로커나 외부 예약 서비스가 필요하지 않습니다. 요청이 없을 때 꺼지는 호스팅에서는 밖의 예약 서비스가 깨우게 바꿀 수 있습니다 ([6장](#6-깨우기)).
 - **전달은 best-effort입니다.** 순서나 정확히 한 번을 보장하지 않습니다. 드물게 같은 알림이 두 번 나가도 `tag`가 같아 화면에는 하나만 남습니다.
 - **요청은 푸시 서버를 기다리지 않습니다.** 요청은 장부에 행을 쓰기만 하고, 발송은 커밋 뒤 요청 밖에서 합니다.
 - **보내기 직전에 원본을 다시 확인합니다.** 예약한 뒤에 바뀐 상태로 틀린 알림을 보내지 않으려는 것입니다.
@@ -316,13 +316,83 @@ sequenceDiagram
 
 ## 6. 깨우기
 
-`InProcessWaker`는 backend 프로세스의 asyncio 태스크입니다. 푸시를 켰을 때만 lifespan이 시작하고 멈춥니다.
+`NOTIFICATION_WAKER`로 고릅니다. 두 모드는 같은 장부와 같은 `run_due()`를 쓰고, 누가 언제 부르는지만 다릅니다.
+
+| | `inprocess` (기본) | `external` |
+|---|---|---|
+| 맞는 곳 | 늘 켜져 있는 프로세스 | 요청이 없으면 꺼지는 호스팅(scale-to-zero) |
+| 깨우는 주체 | backend 프로세스의 asyncio 태스크 | 밖의 예약 서비스 |
+| `kick(due_at)` | 자고 있는 루프를 깨웁니다 | 예약 서비스에 `due_at`을 알립니다 |
+| 시각이 되면 | 루프가 `run_due()`를 부릅니다 | 예약 서비스가 `POST /internal/notifications/dispatch`를 부릅니다 |
+| 다시 켜진 뒤 | 기동할 때 `run_due()`를 한 번 돌립니다 | 상태가 DB에 있어 다음 dispatch가 이어받습니다 |
+| 추가로 필요한 것 | 없음 | 예약 서비스, issuer에 등록한 클라이언트, `REALTIME_WORKER_*`, `NOTIFICATION_DISPATCH_JWT_*`, `NOTIFICATION_WAKE_URL`(선택) |
+
+두 모드 모두 예약을 미루거나 취소하면 예전 시각에 한 번 깰 수 있습니다. 보낼 행이 없으면 아무 일도 하지 않습니다. 실행이 겹쳐도 잡기가 조건부 UPDATE라 한 곳만 보냅니다.
+
+### 6.1 `inprocess`
+
+`InProcessWaker`는 푸시를 켰을 때만 lifespan이 시작하고 멈춥니다.
 
 - 기동하면 `run_due()`를 한 번 돌립니다. 꺼져 있던 동안 밀린 알림 중 유효한 것이 이때 나갑니다.
 - 그 뒤로는 `next_due_at`이나 `kick`이 알린 시각 중 이른 쪽까지 잡니다. 단, 60초를 넘겨 자지 않습니다. `kick`은 같은 프로세스만 깨우므로, 다른 프로세스가 만든 예약은 이 상한 안에 발견합니다.
 - `run_due()`는 스레드풀에서 돌아 이벤트 루프를 막지 않습니다.
-- 예약을 미루거나 취소하면 예전 시각에 한 번 깰 수 있습니다. 보낼 행이 없으면 아무 일도 하지 않습니다.
-- 프로세스가 여러 개여도 잡기가 조건부 UPDATE라 한 곳만 보냅니다.
+
+### 6.2 `external`
+
+`ExternalWaker`는 backend 프로세스에서 아무것도 돌리지 않습니다. backend가 아는 것은 아래 계약뿐이고, 예약 서비스가 무엇인지는 모릅니다.
+[realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker) 저장소가 이 계약의 예약 서비스 구현을 제공합니다.
+
+```mermaid
+sequenceDiagram
+    participant API as backend
+    participant Ext as 예약 서비스
+    Note over API: 요청이 커밋됨
+    API->>Ext: POST NOTIFICATION_WAKE_URL, 본문은 due_at
+    Note over Ext: 그 시각까지 대기
+    Ext->>API: POST /internal/notifications/dispatch
+    Note over API: run_due()
+    API-->>Ext: 200 sent · skipped · failed · next_due_at
+    Note over Ext: next_due_at이 있으면 그 시각에 다시 부름
+```
+
+| | 계약 |
+|---|---|
+| wake 요청 (backend → 예약 서비스) | `POST <NOTIFICATION_WAKE_URL>`, `Authorization: Bearer <JWT>`, 본문 `{"due_at": "<UTC ISO 8601>"}`. 늦어도 이 시각에는 dispatch를 불러 달라는 뜻입니다. 예약 서비스는 이미 잡아 둔 시각보다 이를 때만 당깁니다. 즉시 알림의 `due_at`은 지금입니다 |
+| wake 응답 | 2xx면 접수입니다. 본문은 읽지 않습니다 |
+| wake 실패 | 요청을 실패시키지 않고 `notification_wake_failed` 경고 로그만 남깁니다. 토큰을 받지 못함·연결 오류·5xx는 한 번 재시도하고 그 밖의 응답은 재시도하지 않습니다. 토큰 요청과 재시도를 포함해 약 2초(`WAKE_DEADLINE_SECONDS`)까지만 씁니다 |
+| dispatch 요청 (예약 서비스 → backend) | `POST /internal/notifications/dispatch`, `Authorization: Bearer <JWT>`. 본문은 없습니다 |
+| dispatch 응답 | `200 {"sent": 1, "skipped": 0, "failed": 0, "next_due_at": "<UTC ISO 8601 또는 null>"}`. 네 키가 항상 있습니다. 푸시가 꺼져 있으면 `0`과 `null`입니다 |
+| 주기 호출 | 예약 서비스는 잡아 둔 시각과 별개로 dispatch를 주기적으로(예: 5분마다) 부릅니다. 전달되지 않은 wake를 메웁니다 |
+
+- wake에는 시각만 담습니다. 내용은 장부에 있으므로 취소는 알리지 않습니다.
+- 알리는 시각은 그 트랜잭션에서 예약한 시각 중 가장 이른 값입니다. 더 이른 예약이 이미 있으면 그때 알렸습니다.
+- dispatch는 되풀이하거나 겹쳐 불러도 됩니다. 이미 잡았거나 보낸 행은 다시 보내지 않습니다.
+- 한 번에 `limit`개를 넘게 밀려 있으면 `next_due_at`이 이미 지난 시각입니다. 예약 서비스는 곧바로 다시 부릅니다.
+- `NOTIFICATION_WAKE_URL`이 비어 있으면 wake를 보내지 않습니다. 그때 알림은 주기 호출의 간격만큼 늦을 수 있습니다.
+- 요청을 처리하는 동안에만 CPU를 주는 호스팅에서는 커밋과 `kick`이 응답 전에 끝나야 합니다. 그래서 알림을 만드는 쓰기 라우트는 `CommittingSession`을 씁니다.
+- dispatch 엔드포인트는 모드와 상관없이 토큰 설정이 있으면 동작합니다.
+
+### 6.3 wake와 dispatch의 토큰
+
+두 요청 모두 issuer가 서명한 JWT로 확인합니다. 부르는 쪽은 issuer에 등록한 자기 클라이언트로 `client_credentials` 토큰을 받고, 받는 쪽은 issuer의 공개 키로 확인합니다.
+
+| 요청 | 부르는 쪽이 가진 것 | 받는 쪽이 확인하는 것 |
+|---|---|---|
+| wake | `REALTIME_WORKER_CLIENT_ID`, `REALTIME_WORKER_CLIENT_SECRET`. 토큰의 `audience`는 `REALTIME_WORKER_AUDIENCE` | 서명, `iss`, 만료, `aud`, `sub` |
+| dispatch | 예약 서비스의 클라이언트 id와 비밀 값 | 서명, `iss`, 만료, `aud`에 `NOTIFICATION_DISPATCH_JWT_AUDIENCE`가 있는지, `sub`가 `NOTIFICATION_DISPATCH_JWT_SUBJECTS`에 있는지 |
+
+| dispatch의 거절 | 경우 |
+|---|---|
+| `401` | 토큰이 없거나 서명·발급자·만료가 맞지 않거나 `OIDC_JWT_ALGORITHMS`에 없는 알고리즘입니다 |
+| `403` | `aud`나 `sub`가 맞지 않습니다 |
+| `404` | `NOTIFICATION_DISPATCH_JWT_AUDIENCE`나 `NOTIFICATION_DISPATCH_JWT_SUBJECTS`가 비어 있습니다 |
+
+- 각 클라이언트는 `client_credentials`만 쓰고 자기 audience 하나만 요청할 수 있게 등록합니다.
+- 토큰의 쓰임새는 `aud`로 가릅니다. 그래서 두 audience는 서로 다르고 `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE`와도 달라야 합니다. 같으면 기동하지 않습니다.
+- wake의 토큰은 소켓 push와 함께 씁니다. 받는 방법과 다시 쓰는 규칙은 [실시간 전달](realtime-adapter.ko.md#34-backend가-worker를-부르는-토큰)에 있습니다.
+- dispatch의 확인은 Kratos 훅과 같은 코드(`app/core/auth/service_token.py`)가 합니다.
+- issuer가 답하지 않는 동안에는 토큰을 새로 받을 수 없어 wake와 dispatch가 멈출 수 있습니다. 행은 장부에 남고, 그 뒤의 dispatch가 `expires_at`이 지나지 않은 것을 보냅니다.
+- `ORIGIN_VERIFY_HEADER`를 설정했으면 dispatch 요청에도 그 헤더가 있어야 합니다. 예약 서비스는 그 헤더를 붙이는 앞단을 거쳐 부릅니다.
 
 ---
 
@@ -395,6 +465,7 @@ sequenceDiagram
 | 핸들러 예외는 요청 전체를 rollback합니다 | 알림 핸들러는 조회와 장부 쓰기만 합니다 |
 | 핸들러는 `owner_id`가 이벤트와 같은 리소스만 고칩니다 | **예외.** 장부 행의 `owner_id`는 받는 사람이고 도메인 행에서 읽습니다 |
 | 한 drain에서 처리하는 이벤트는 10개까지입니다 (`MAX_DISPATCH_DEPTH`) | 타이머의 시각 변경은 `TimerExpiryChanged` 하나로 알립니다. 연결 Todo·Schedule 삭제로 타이머를 여럿 지우는 경로에는 이벤트를 더하지 않습니다 |
+| 응답 전에 끝나야 하는 쓰기는 `CommittingSession`을 씁니다 | 알림을 만드는 쓰기 라우트(타이머 명령, 친구 요청·수락, 구독 등록)가 모두 씁니다 |
 | SAVEPOINT 안에서는 커밋 후 큐에 적재하지 않습니다 | `schedule`과 `send_now`를 SAVEPOINT 안에서 부르지 않습니다 |
 
 타이머의 실시간 동기화와 만료 처리는 알림과 무관하게 동작합니다. `run_due()`는 자기 동기 세션을 쓰고 도메인 이벤트를 내지 않습니다.
@@ -411,6 +482,7 @@ sequenceDiagram
 | `PUT /v1/push/subscriptions` | 구독 등록 |
 | `DELETE /v1/push/subscriptions` | 구독 삭제 |
 | `POST /v1/push/test` | 내 모든 구독으로 시험 알림 전송 |
+| `POST /internal/notifications/dispatch` | 보낼 시각이 된 알림 발송. 예약 서비스가 부르고, 공개 스키마에 넣지 않습니다 ([6.2절](#62-external)) |
 
 본문과 응답은 [REST API](../api/rest-api.md)에 있습니다.
 
@@ -423,6 +495,10 @@ sequenceDiagram
 | `PUSH_ENDPOINT_ALLOWED_HOSTS` | 주요 푸시 서버 | 구독 `endpoint`로 받는 호스트 |
 | `PUSH_SUBSCRIPTION_LIMIT` | `20` | 사용자당 구독 수 |
 | `NOTIFICATION_INSTANT_HOURLY_LIMIT` | `20` | 받는 사람마다 한 시간에 보내는 즉시 알림 수 |
+| `NOTIFICATION_WAKER` | `inprocess` | `inprocess` 또는 `external` |
+| `NOTIFICATION_WAKE_URL` | (빈 값) | `external`: 다음에 보낼 시각을 알릴 주소. 넣으면 `REALTIME_WORKER_*`와 `OIDC_ISSUER_URL`도 필요합니다 |
+| `NOTIFICATION_DISPATCH_JWT_AUDIENCE`, `NOTIFICATION_DISPATCH_JWT_SUBJECTS` | (빈 값) | dispatch 토큰의 `aud`에 있어야 하는 값과 허용하는 `sub`(콤마 구분). `external`에서 알림을 보내려면 필요합니다 |
+| `REALTIME_WORKER_CLIENT_ID`, `REALTIME_WORKER_CLIENT_SECRET`, `REALTIME_WORKER_AUDIENCE` | (빈 값) | wake 토큰을 받는 클라이언트 |
 
 형식과 키 생성은 [설정](../getting-started/configuration.md#web-push)에 있습니다.
 
@@ -437,7 +513,9 @@ sequenceDiagram
 | 타이머 전환표(5.3절)와 종료 알림의 발송 | `tests/domain/notification/test_timer_finished.py` |
 | 종료 기준 시각 | `tests/domain/timer/test_end_reference_time.py` |
 | 친구 요청·수락 알림 | `tests/test_friend_notifications_e2e.py` |
-| Waker | `tests/wakeup/test_waker.py`, `tests/test_notification_waker_lifespan.py` |
+| Waker | `tests/wakeup/test_waker.py`, `tests/wakeup/test_external_waker.py`, `tests/test_notification_waker_lifespan.py` |
+| dispatch 엔드포인트의 토큰 확인과 응답 | `tests/domain/notification/test_dispatch_endpoint.py` |
+| `external` 모드의 타이머 명령부터 발송까지 | `tests/test_external_waker_e2e.py` |
 | 전송 헤더·본문·응답 해석 | `tests/webpush/test_sender.py` |
 | 구독 API와 정리 | `tests/test_push_subscriptions_e2e.py`, `tests/domain/push/test_service.py` |
 
@@ -448,6 +526,7 @@ sequenceDiagram
 - 로그의 `notification_*` 항목에 알림 `id`가 있어 예약부터 결과까지 따라갈 수 있습니다: `scheduled`, `changed`, `cancelled`, `claimed`, `rescheduled`, `skipped`(사유), `retry`·`sent`·`failed`(응답 상태).
 - `notification_run`의 `overdue`는 보낼 시각이 5분 넘게 지난 `pending` 행의 수입니다. 계속 0보다 크면 깨우기나 발송이 밀리고 있는 것입니다.
 - 푸시 서버로 보내지 못하면 `web_push_failed`가 남습니다.
+- 예약 서비스에 시각을 알리지 못하면 `notification_wake_failed`가 남습니다.
 - 알림이 오지 않은 이유는 장부 행의 `status`와 `last_error`로 확인합니다.
 
 ---

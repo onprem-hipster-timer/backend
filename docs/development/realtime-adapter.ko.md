@@ -1,7 +1,7 @@
 # 실시간 전달 (어댑터 구조)
 
 > 구현: `app/shared/uow.py`(커밋 후 큐) · `app/db/session.py`(`get_db_committing`) ·
-> `app/realtime/publisher.py`(publisher) · `app/domain/timer/realtime.py`(타이머 이벤트) ·
+> `app/realtime/publisher.py`(publisher) · `app/realtime/worker_client.py`(Worker 호출) · `app/domain/timer/realtime.py`(타이머 이벤트) ·
 > `app/domain/visibility/service.py`(`get_realtime_recipients`) · `app/api/v1/timers_ws.py`(inprocess 소켓) ·
 > `app/api/oidc_discovery.py`(JWKS)
 
@@ -47,7 +47,7 @@ sequenceDiagram
 | JWT 검증 | backend | Worker가 issuer의 `jwks_uri`에서 받은 공개 키로 검증 |
 | 인증 실패 | 101로 받은 뒤 1008로 닫음 | 101로 받은 뒤 1008로 닫음 |
 | 소켓 수명 | 제한 없음 | 24시간. 지나면 다음 전달 때 4000으로 닫음 |
-| 추가로 필요한 것 | 없음 | realtime-worker 배포, `REALTIME_PUSH_URL`, `REALTIME_PUSH_SECRET` |
+| 추가로 필요한 것 | 없음 | realtime-worker 배포, `REALTIME_PUSH_URL`, `REALTIME_WORKER_*`, issuer에 등록한 클라이언트 |
 
 - `inprocess`는 이벤트를 **명령을 처리한 프로세스에 붙은 소켓에만** 보냅니다. backend를 한 프로세스로 운영할 때 맞습니다.
 - `cloudflare`는 소켓을 분리된 메시지 서버가 들므로 backend 인스턴스 수·수명과 무관하게 전달되고, 열린 소켓이 backend 자원을 잡지 않습니다. Worker의 코드·배포·설정은 [realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker) 저장소에 있습니다.
@@ -119,18 +119,32 @@ sequenceDiagram
 
 ```http
 POST <REALTIME_PUSH_URL>
-Authorization: Bearer <REALTIME_PUSH_SECRET>
+Authorization: Bearer <JWT>
 Content-Type: application/json
 
 {"users": ["<sub>", "…"], "message": { …봉투… }}
 ```
 
 - `users`는 1~40명입니다. publisher가 40명씩 나눠 보냅니다.
-- Worker 응답: `202` 접수, `400` 형식 오류, `401` 시크릿 불일치, `413` 41명 이상. `202`는 접수만 뜻하고, 각 사용자의 Durable Object가 `message`를 JSON 그대로 소켓에 보냅니다.
-- 연결 오류·5xx는 한 번 재시도하고 4xx는 재시도하지 않습니다. 이벤트 하나에 쓰는 시간은 재시도를 포함해 약 2초(`PUSH_DEADLINE_SECONDS`)입니다.
+- Worker 응답: `202` 접수, `400` 형식 오류, `401`·`403` 토큰이 맞지 않음, `404` Worker에 토큰 설정이 없음, `413` 41명 이상. `202`는 접수만 뜻하고, 각 사용자의 Durable Object가 `message`를 JSON 그대로 소켓에 보냅니다.
+- 토큰을 받지 못함·연결 오류·5xx는 한 번 재시도하고 4xx는 재시도하지 않습니다. 이벤트 하나에 쓰는 시간은 재시도를 포함해 약 2초(`PUSH_DEADLINE_SECONDS`)입니다.
 - 실패는 요청을 실패시키지 않고 `realtime_push_failed id=… users=… status=… error=…` 경고 로그만 남깁니다. 다시 보내지 않으므로 클라이언트 재동기화가 이를 메웁니다.
 
-### 3.4 Worker의 JWT 검증
+### 3.4 backend가 Worker를 부르는 토큰
+
+backend가 Worker를 부르는 요청은 모두 issuer가 서명한 JWT를 싣습니다. push와 알림 wake([푸시 알림](notification.ko.md#62-external))가 같은 클라이언트와 같은 토큰을 씁니다.
+
+| | 값 |
+|---|---|
+| 받는 방법 | issuer discovery의 `token_endpoint`에 `client_credentials` grant. `REALTIME_WORKER_CLIENT_ID`, `REALTIME_WORKER_CLIENT_SECRET`, `REALTIME_WORKER_AUDIENCE`를 본문에 넣습니다 (`client_secret_post`) |
+| 다시 쓰기 | 만료 30초 전까지 프로세스 메모리에 두고 다시 씁니다. Worker가 `401`로 답하면 버리고 다음 호출이 새로 받습니다 |
+| Worker의 확인 | 서명·`iss`·만료가 맞지 않으면 `401`, `aud`에 Worker의 `BACKEND_JWT_AUDIENCE`가 없거나 `sub`가 `BACKEND_JWT_SUBJECTS`에 없으면 `403` |
+
+- 토큰의 쓰임새는 `aud`로 가릅니다. 그래서 `REALTIME_WORKER_AUDIENCE`는 backend의 다른 audience 설정과 달라야 합니다.
+- 클라이언트의 비밀 값은 backend와 issuer만 가지고, Worker에는 토큰만 갑니다.
+- 가진 토큰이 없을 때의 첫 호출은 토큰 요청까지 `PUSH_DEADLINE_SECONDS` 안에 마쳐야 합니다. 기한을 넘긴 토큰 요청은 계속 돌아 다음 호출이 그 토큰을 씁니다.
+
+### 3.5 Worker의 회원 JWT 검증
 
 Worker는 backend와 같은 액세스 토큰을 인증 서버의 공개 키로 직접 검증합니다. 공개 키 주소는 issuer의 discovery 문서(`OIDC_ISSUER_URL` 아래의 `.well-known/openid-configuration`)가 가리키는 `jwks_uri`입니다.
 
@@ -187,18 +201,21 @@ session: Session = CommittingSession
 |---|---|---|
 | `REALTIME_BACKEND` | `inprocess` | `inprocess` 또는 `cloudflare` |
 | `REALTIME_PUSH_URL` | (빈 값) | `cloudflare`: Worker의 push 엔드포인트 (예: `https://api.example.com/realtime/push`). 비어 있으면 push하지 않음 |
-| `REALTIME_PUSH_SECRET` | (빈 값) | `cloudflare`: Worker의 `PUSH_SECRET`과 같은 값 |
+| `REALTIME_WORKER_CLIENT_ID`, `REALTIME_WORKER_CLIENT_SECRET` | (빈 값) | Worker를 부르는 토큰을 받는 클라이언트의 id와 비밀 값 |
+| `REALTIME_WORKER_AUDIENCE` | (빈 값) | 그 토큰의 `audience`. Worker의 `BACKEND_JWT_AUDIENCE`와 같은 값 |
 
-- `ENVIRONMENT=production`에서 `REALTIME_BACKEND=cloudflare`인데 URL이나 시크릿이 비어 있으면 기동이 실패합니다.
+- `ENVIRONMENT=production`에서 `REALTIME_BACKEND=cloudflare`인데 `REALTIME_PUSH_URL`, `REALTIME_WORKER_*`, `OIDC_ISSUER_URL` 중 하나라도 비어 있으면 기동이 실패합니다.
+- `REALTIME_WORKER_AUDIENCE`가 `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE`, `NOTIFICATION_DISPATCH_JWT_AUDIENCE` 중 하나와 같으면 기동이 실패합니다.
 - inprocess 소켓의 연결 한도는 `WS_CONNECT_MAX`/`WS_CONNECT_WINDOW`입니다 (넘으면 `4029`).
 
 ### 6.1 `cloudflare` 모드 켜기
 
-1. [realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker)를 배포합니다. Worker의 `JWKS_URL`은 issuer discovery 문서의 `jwks_uri`, `JWT_ISSUER`·`JWT_AUDIENCE`는 `OIDC_ISSUER_URL`·`OIDC_AUDIENCE`와 같은 값이어야 합니다. route는 api 호스트의 `/realtime/*`입니다.
-2. backend에 `REALTIME_BACKEND=cloudflare`, `REALTIME_PUSH_URL=https://<api 호스트>/realtime/push`, `REALTIME_PUSH_SECRET=<Worker의 PUSH_SECRET>`을 넣고 다시 띄웁니다.
-3. 클라이언트는 `wss://<api 호스트>/realtime/ws`로 연결합니다. 메시지 계약은 `/v1/ws/timers`와 같습니다 (3절).
+1. issuer에 backend의 클라이언트를 등록합니다. `client_credentials` grant만 쓰고, Worker용 audience 하나만 요청할 수 있게 하고, 인증 방식은 `client_secret_post`로 둡니다.
+2. [realtime-worker](https://github.com/onprem-hipster-timer/realtime-worker)를 배포합니다. Worker의 `JWKS_URL`은 issuer discovery 문서의 `jwks_uri`, `JWT_ISSUER`·`JWT_AUDIENCE`는 `OIDC_ISSUER_URL`·`OIDC_AUDIENCE`와 같은 값이어야 합니다. `BACKEND_JWT_AUDIENCE`는 1번의 audience, `BACKEND_JWT_SUBJECTS`는 1번의 클라이언트 id입니다. route는 api 호스트의 `/realtime/*`입니다.
+3. backend에 `REALTIME_BACKEND=cloudflare`, `REALTIME_PUSH_URL=https://<api 호스트>/realtime/push`와 1번의 클라이언트로 `REALTIME_WORKER_*`를 넣고 다시 띄웁니다.
+4. 클라이언트는 `wss://<api 호스트>/realtime/ws`로 연결합니다. 메시지 계약은 `/v1/ws/timers`와 같습니다 (3절).
 
-Worker가 받지 못하면(배포 전, 시크릿 불일치) backend는 `realtime_push_failed`를 로그로 남기고 응답은 정상입니다. 되돌릴 때는 `REALTIME_BACKEND=inprocess`로 바꾸고 클라이언트가 `/v1/ws/timers`로 연결하면 됩니다.
+Worker가 받지 못하면(배포 전, 토큰 설정 불일치) backend는 `realtime_push_failed`를 로그로 남기고 응답은 정상입니다. 되돌릴 때는 `REALTIME_BACKEND=inprocess`로 바꾸고 클라이언트가 `/v1/ws/timers`로 연결하면 됩니다.
 
 ---
 
@@ -209,6 +226,7 @@ Worker가 받지 못하면(배포 전, 시크릿 불일치) backend는 `realtime
 | 커밋 후 큐 (루트 커밋, rollback, SAVEPOINT, sink 예외) | `tests/shared/test_after_commit.py` |
 | 응답 전 커밋, 같은 세션 공유 | `tests/db/test_get_db_committing.py` |
 | publisher (inprocess 전달, push 형식·분할·재시도·기한) | `tests/realtime/test_publisher.py` |
+| Worker 호출의 토큰 (받기, 다시 쓰기, `401`, 기한) | `tests/realtime/test_worker_client.py` |
 | 받는 사람과 `can_access`의 일치 | `tests/domain/visibility/test_realtime_recipients.py` |
 | 타이머 이벤트 봉투와 받는 사람, REST 응답과 같은 시각 형식 | `tests/domain/timer/test_realtime_events.py` |
 | REST 명령, 라우트의 `scope="function"`, 응답 시작 전 publish | `tests/test_timers_rest_commands.py` |

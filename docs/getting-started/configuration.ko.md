@@ -138,9 +138,11 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
 |------|------|--------|
 | `REALTIME_BACKEND` | `inprocess`: 이 프로세스의 `/v1/ws/timers` 소켓으로 전달, `cloudflare`: realtime Worker로 push | `inprocess` |
 | `REALTIME_PUSH_URL` | `cloudflare`: Worker의 push 엔드포인트 (예: `https://api.example.com/realtime/push`). 비우면 push하지 않음 | - |
-| `REALTIME_PUSH_SECRET` | `cloudflare`: Worker의 `PUSH_SECRET`과 같은 값 | - |
+| `REALTIME_WORKER_CLIENT_ID` | realtime Worker를 부르는 토큰을 받는 클라이언트의 id. 소켓 push와 알림 wake 요청에 issuer의 `token_endpoint`에서 `client_credentials`로 받은 토큰을 `Authorization: Bearer`로 싣는다. Worker의 `BACKEND_JWT_SUBJECTS`에 이 값이 있어야 한다 | - |
+| `REALTIME_WORKER_CLIENT_SECRET` | 그 클라이언트의 비밀 값 (`client_secret_post`로 보낸다) | - |
+| `REALTIME_WORKER_AUDIENCE` | 토큰 요청의 `audience`. Worker의 `BACKEND_JWT_AUDIENCE`와 같은 값이다. `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE`, `NOTIFICATION_DISPATCH_JWT_AUDIENCE` 중 하나와 같으면 기동하지 않는다 | - |
 
-`ENVIRONMENT=production`에서 `REALTIME_BACKEND=cloudflare`인데 `REALTIME_PUSH_URL`이나 `REALTIME_PUSH_SECRET`이 비어 있으면 기동이 실패합니다.
+`ENVIRONMENT=production`에서 `REALTIME_BACKEND=cloudflare`인데 `REALTIME_PUSH_URL`, `REALTIME_WORKER_*` 세 값, `OIDC_ISSUER_URL` 중 하나라도 비어 있으면 기동이 실패합니다.
 
 > 📖 **상세 가이드**: [실시간 전달](../development/realtime-adapter.ko.md)
 
@@ -162,8 +164,13 @@ PostgreSQL에서는 읽기만 하는 요청의 트랜잭션을 `READ ONLY`로 �
 | `PUSH_ENDPOINT_ALLOWED_HOSTS` | 구독 endpoint로 받는 푸시 서버 호스트. 여럿이면 콤마로 나누고, `*.`으로 시작하면 그 아래의 모든 호스트다. 등록할 때와 보낼 때 모두 확인한다. 비우면 구독을 받지 않고, scheme·포트·경로가 붙는 등 호스트 이름이 아닌 항목이 있으면 기동하지 않는다 | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com` |
 | `PUSH_SUBSCRIPTION_LIMIT` | 사용자당 구독 수(1 이상). 넘으면 가장 오래 등록되지 않은 구독부터 지운다 | `20` |
 | `NOTIFICATION_INSTANT_HOURLY_LIMIT` | 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수(1 이상). 넘은 알림은 보내지 않고, 나중에 다시 보내지도 않는다 | `20` |
+| `NOTIFICATION_WAKER` | 알림 발송을 깨우는 방식. `inprocess`: backend 프로세스가 시각에 맞춰 보낸다, `external`: 밖의 예약 서비스가 `POST /internal/notifications/dispatch`를 부를 때 보낸다. 다른 값이면 기동하지 않는다 | `inprocess` |
+| `NOTIFICATION_WAKE_URL` | `external`: 다음에 보낼 시각을 알릴 예약 서비스의 http(s) 주소 (예: `https://api.example.com/realtime/wake`). 넣으면 `REALTIME_WORKER_*` 세 값과 `OIDC_ISSUER_URL`이 있어야 기동한다. 비우면 알리지 않는다 | - |
+| `NOTIFICATION_DISPATCH_JWT_AUDIENCE` | `POST /internal/notifications/dispatch`의 `Authorization: Bearer` 토큰의 `aud`에 있어야 하는 값. 토큰의 발급자·서명 키는 회원 토큰과 같다. `OIDC_AUDIENCE`, `KRATOS_HOOK_JWT_AUDIENCE`, `MCP_RESOURCE`, `REALTIME_WORKER_AUDIENCE` 중 하나와 같으면 기동하지 않는다 | - |
+| `NOTIFICATION_DISPATCH_JWT_SUBJECTS` | 그 토큰의 `sub`로 받는 값(예약 서비스의 클라이언트 id). 여럿이면 콤마로 나눈다. 둘 중 하나라도 비어 있으면 그 엔드포인트는 404 | - |
 
 푸시를 켰는데 두 키가 짝이 아니거나 `APP_BASE_URL`이 비어 있으면 기동이 실패합니다.
+`external`에서 알림을 보내려면 `NOTIFICATION_DISPATCH_JWT_*`가 필요합니다 ([푸시 알림](../development/notification.ko.md#62-external)).
 
 키는 아래 명령으로 만듭니다. 출력한 두 줄을 환경 변수에 넣습니다. 키를 바꾸면 기존 구독으로는 보낼 수 없어 기기마다 다시 구독해야 합니다.
 
