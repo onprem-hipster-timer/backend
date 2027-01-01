@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Added
+
+- **Web Push subscription API**: members register a browser's push subscription with `PUT /v1/push/subscriptions` (body `endpoint`, `keys`, `locale`, `timezone`) and delete it with `DELETE /v1/push/subscriptions` (body `endpoint`; 404 when the caller has no such subscription). Registering the same `endpoint` again replaces its contents and makes the current user its owner. `endpoint` must be an https URL of an allowed push service (otherwise 422). `GET /v1/push/config` returns `enabled` and `vapid_public_key`. `POST /v1/push/test` sends a test notification to all of the caller's subscriptions, returns the result of each, and deletes subscriptions that the push service reports as gone (404, 410) or has rejected 3 or more times in a row over more than a day. Guest tokens get 403. Docs: `docs/api/rest-api.ko.md`, `docs/api/rest-api.en.md`.
+- **Web Push settings**: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` turn push on; while any of them is empty, `enabled` is `false` and registering and test sending return 404. `APP_BASE_URL` (required when push is on) is the frontend URL opened from a notification, `PUSH_ENDPOINT_ALLOWED_HOSTS` lists the accepted push service hosts, and `PUSH_SUBSCRIPTION_LIMIT` (default 20) is the number of subscriptions per user, beyond which the least recently registered are deleted. Startup fails when a value is malformed or the two keys are not a pair. `python scripts/generate_vapid_keys.py` prints a new key pair. Docs: `docs/getting-started/configuration.ko.md`, `docs/getting-started/configuration.en.md`.
+- **Push subscriptions in account purge**: purging an account (`POST /internal/accounts/purge`) also deletes its push subscriptions.
 
 ---
 
