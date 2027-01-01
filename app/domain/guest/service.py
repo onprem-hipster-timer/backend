@@ -4,7 +4,8 @@
 - 접근 정책(check_access): 모든 게스트 확인이 이 함수를 쓴다.
   OPEN이면 허용, CLOSED면 거부하고 게스트를 남긴다, EXPIRED·MISSING이면 거부하고 게스트를 폐기한다
 - 폐기(discard_guest, discard_resource_guests): 게스트 행·약관 동의 삭제와 GuestDiscarded 이벤트를 한 트랜잭션으로 커밋한 뒤
-  Kratos identity를 지운다. identity 삭제가 실패해도 행이 없으므로 접근은 닫힌다
+  Kratos identity를 지운다. 게스트 행은 잠그고(FOR UPDATE) 읽어, 그동안 다른 요청(가져오기, 다른 폐기)이 지운 행은
+  지우지 않고 GuestDiscarded도 내지 않는다. identity 삭제가 실패해도 행이 없으므로 접근은 닫힌다
   (로그인 훅은 행이 없는 게스트 identity를 거부한다). 실패는 로그로 남긴다
 - 정리(discard_stale_guests): 게스트가 있는 리소스마다 호스트 상태를 읽어 EXPIRED·MISSING이면 discard_resource_guests로
   폐기한다. 하루 한 번 실행(POST /internal/accounts/purge, app/api/internal.py)이 부른다.
@@ -155,7 +156,7 @@ async def check_access(guest: Guest) -> bool:
 
 def _delete_guest_row(identity_id: str) -> bool:
     with _transaction() as session:
-        guest = crud.get_guest_by_identity(session, identity_id)
+        guest = crud.get_guest_by_identity(session, identity_id, for_update=True, key_share=False)
         if guest is not None:
             _delete_with_event(session, guest)
         consent_service.delete_consents(session, [identity_id])
@@ -163,7 +164,7 @@ def _delete_guest_row(identity_id: str) -> bool:
 
 
 async def discard_guest(identity_id: str) -> bool:
-    """게스트를 폐기한다. 게스트 행이 있었으면 True. 약관 동의와 Kratos identity는 행이 없어도 지운다"""
+    """게스트를 폐기한다. 이 호출이 게스트 행을 지웠으면 True. 약관 동의와 Kratos identity는 행이 없어도 지운다"""
     deleted = await run_in_threadpool(_delete_guest_row, identity_id)
     await _delete_identity(identity_id)
     return deleted
@@ -171,7 +172,7 @@ async def discard_guest(identity_id: str) -> bool:
 
 def _delete_resource_guest_rows(resource_type: ResourceType, resource_id: UUID) -> list[str]:
     with _transaction() as session:
-        guests = crud.list_resource_guests(session, resource_type, resource_id)
+        guests = crud.list_resource_guests(session, resource_type, resource_id, for_update=True)
         identity_ids = [guest.identity_id for guest in guests]
         for guest in guests:
             _delete_with_event(session, guest)
@@ -180,7 +181,7 @@ def _delete_resource_guest_rows(resource_type: ResourceType, resource_id: UUID) 
 
 
 async def discard_resource_guests(resource_type: ResourceType, resource_id: UUID) -> int:
-    """리소스의 게스트를 모두 폐기하고 그 수를 돌려준다. 리소스를 지운 뒤(커밋 뒤) 부른다"""
+    """리소스의 게스트를 모두 폐기하고 이 호출이 지운 수를 돌려준다. 리소스를 지운 뒤(커밋 뒤) 부른다"""
     identity_ids = await run_in_threadpool(_delete_resource_guest_rows, resource_type, resource_id)
     for identity_id in identity_ids:
         await _delete_identity(identity_id)

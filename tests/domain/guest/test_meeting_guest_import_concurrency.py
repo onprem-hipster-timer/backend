@@ -4,9 +4,12 @@
 잠근다. 그래서 겹친 요청은 한쪽 결과만 남는다.
 
 - 같은 게스트를 두 번 가져오면 하나만 가져오고 다른 하나는 게스트 행을 기다렸다가 404다
-- 게스트의 가능 시간 저장이 진행 중이면 가져오기는 기다리지 않고 409이고, 가져오기가 먼저 잠갔으면 저장이 실패한다
-- 게스트 자기 삭제·생성자의 참여자 빼기와 겹치면, 먼저 게스트 행을 잡은 쪽만 일어난다
+- 게스트의 가능 시간 저장이 진행 중이면 가져오기는 기다리지 않고 409이고, 가져오기가 먼저 잠갔으면 저장은 기다렸다가
+  참여자가 없어 MeetingParticipantNotFoundError다
+- 게스트 자기 삭제·생성자의 참여자 빼기·리소스의 게스트 폐기와 겹치면, 먼저 게스트 행을 잡은 쪽만 일어나고
+  GuestDiscarded는 한 번이다
 - 커밋 전에는 다른 연결에서 바뀐 것이 보이지 않는다
+- 이미 지워진 행을 지우려 하지 않는다 (SQLAlchemy의 SAWarning을 오류로 본다)
 
 SQLite는 행을 잠그지 않으므로 TEST_DATABASE_URL이 PostgreSQL일 때만 돈다. 한쪽 트랜잭션을 커밋 전에 멈춰 두고
 다른 쪽을 시작한다.
@@ -26,11 +29,14 @@ from sqlmodel import Session, select
 from app.db.session import _session_manager
 from app.domain.consent import service as consent_service
 from app.domain.guest import service as guest_service
+from app.domain.guest.events import GuestDiscarded
 from app.domain.meeting import service as meeting_service
+from app.domain.meeting.exceptions import MeetingParticipantNotFoundError
 from app.domain.meeting.schema.dto import TimeSlotCreate
 from app.domain.meeting.visitor_service import MeetingGuestService
 from app.models.guest import Guest
 from app.models.meeting import MeetingParticipant, MeetingTimeSlot
+from app.models.visibility import ResourceType
 from tests.domain.guest.helpers import guest_rows, make_guest
 from tests.domain.guest.meeting_helpers import MEMBER, OWNER, create_meeting, participate, set_slots
 
@@ -40,6 +46,7 @@ _IS_POSTGRESQL = _DATABASE_URL.startswith("postgresql")
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(not _IS_POSTGRESQL, reason="requires PostgreSQL via TEST_DATABASE_URL for row locks"),
+    pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning"),
 ]
 
 # 멈춘 트랜잭션 뒤에서 다른 쪽이 끝나지 않는지 지켜보는 시간과, 어떤 기다림이든 넘지 않는 시간
@@ -301,28 +308,33 @@ async def test_guest_save_waiting_behind_import_fails_and_import_keeps_the_earli
 
     hold.released.set()
     assert (await asyncio.wait_for(imported, BOUND_SECONDS)).status_code == 200
-    with pytest.raises(Exception) as failed:
+    with pytest.raises(MeetingParticipantNotFoundError):
         await asyncio.wait_for(save, BOUND_SECONDS)
 
-    assert "foreign key" in str(failed.value).lower()
     assert _answers() == {MEMBER: GUEST_ANSWER}
     assert _orphan_slots() == 0
     assert guest_rows() == []
     assert _idle_in_transaction() == 0
 
 
-# ============ 게스트 자기 삭제, 생성자의 참여자 빼기 ============
+# ============ 게스트 자기 삭제, 생성자의 참여자 빼기, 리소스의 게스트 폐기 ============
 
 def _discard(api, tokens, kind: str, meeting_id: str, guest, guest_participant_id):
     if kind == "self":
         return guest_service.discard_guest(guest.identity_id)
+    if kind == "resource":
+        return guest_service.discard_resource_guests(ResourceType.MEETING, uuid.UUID(meeting_id))
     return api.delete(f"/v1/meetings/{meeting_id}/participants/{guest_participant_id}", headers=tokens.member(OWNER))
 
 
-@pytest.mark.parametrize("kind", ["self", "owner"])
+def _discarded_once(guest_events, guest) -> bool:
+    return [(type(e), e.guest_id) for e in guest_events] == [(GuestDiscarded, guest.id)]
+
+
+@pytest.mark.parametrize("kind", ["self", "owner", "resource"])
 @pytest.mark.asyncio
 async def test_discard_waits_for_open_import_which_keeps_the_answer(
-        api, tokens, kratos, meeting_id, guest, guest_participant_id, hold, monkeypatch, kind,
+        api, tokens, kratos, meeting_id, guest, guest_participant_id, hold, monkeypatch, guest_events, kind,
 ):
     monkeypatch.setattr(meeting_service, "merge_time_slots", hold.wrap(meeting_service.merge_time_slots))
     imported = asyncio.create_task(_import(api, tokens, meeting_id, guest))
@@ -337,18 +349,22 @@ async def test_discard_waits_for_open_import_which_keeps_the_answer(
     imported, discarded = await asyncio.wait_for(asyncio.gather(imported, discard), BOUND_SECONDS)
 
     assert imported.status_code == 200, imported.text
+    # 가져오기가 지운 게스트는 폐기에서 지운 것으로 치지 않는다
     if kind == "owner":
         assert discarded.status_code == 200
+    else:
+        assert discarded == {"self": False, "resource": 0}[kind]
+    assert _discarded_once(guest_events, guest)
     assert _answers() == {MEMBER: GUEST_ANSWER}
     assert guest_rows() == []
     assert kratos.deleted == [guest.identity_id]
     assert _idle_in_transaction() == 0
 
 
-@pytest.mark.parametrize("kind", ["self", "owner"])
+@pytest.mark.parametrize("kind", ["self", "owner", "resource"])
 @pytest.mark.asyncio
 async def test_import_waits_for_open_discard_and_is_not_found(
-        api, tokens, kratos, meeting_id, guest, guest_participant_id, hold, monkeypatch, kind,
+        api, tokens, kratos, meeting_id, guest, guest_participant_id, hold, monkeypatch, guest_events, kind,
 ):
     monkeypatch.setattr(consent_service, "delete_consents", hold.wrap(consent_service.delete_consents, after=True))
     discard = asyncio.create_task(_discard(api, tokens, kind, meeting_id, guest, guest_participant_id))
@@ -363,6 +379,7 @@ async def test_import_waits_for_open_discard_and_is_not_found(
     _, imported = await asyncio.wait_for(asyncio.gather(discard, imported), BOUND_SECONDS)
 
     assert (imported.status_code, imported.json()["error_type"]) == (404, "GuestNotFoundError")
+    assert _discarded_once(guest_events, guest)
     assert _answers() == {}
     assert guest_rows() == []
     assert kratos.deleted == [guest.identity_id]
