@@ -42,7 +42,8 @@ def test_send_now는_지금_시각으로_나간다(ledger, after_commit_items):
     with ledger.session() as session:
         _schedule(session, "later", before + HOUR)
         send_now(
-            session, owner_id="user-a", kind=NotificationKind.FRIEND_REQUEST, dedupe_key="now", expires_at=before + HOUR,
+            session, owner_id="user-a", kind=NotificationKind.FRIEND_REQUEST, dedupe_key="now",
+            expires_at=before + HOUR,
         )
         session.commit()
 

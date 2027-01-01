@@ -49,7 +49,8 @@ class Notification(UUIDBase, TimestampMixin, table=True):
             nullable=False,
         ),
     )
-    payload: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True), nullable=True))  # 원본에서 다시 읽을 수 없는 값
+    # 원본에서 다시 읽을 수 없는 값
+    payload: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True), nullable=True))
     attempts: int = Field(default=0)  # 예약한 뒤 보내려고 잡은 횟수
     claimed_at: NaiveDatetime | None = Field(default=None, nullable=True)  # 마지막으로 잡은 시각(UTC)
     sent_at: NaiveDatetime | None = Field(default=None, nullable=True)  # 마지막으로 보낸 시각(UTC)

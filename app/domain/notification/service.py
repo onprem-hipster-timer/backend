@@ -29,8 +29,8 @@ _EARLIEST_KEY = "notification_earliest_due_at"
 
 
 def schedule(
-        session: Session, *, owner_id: str, kind: NotificationKind, dedupe_key: str, due_at: datetime, expires_at: datetime,
-        resource_id: UUID | None = None, payload: dict | None = None,
+        session: Session, *, owner_id: str, kind: NotificationKind, dedupe_key: str, due_at: datetime,
+        expires_at: datetime, resource_id: UUID | None = None, payload: dict | None = None,
 ) -> None:
     """owner_id(받는 사람)에게 due_at에 보낼 알림을 예약한다. 같은 dedupe_key로 다시 부르면 예약을 바꾼다
 

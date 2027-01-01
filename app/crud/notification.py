@@ -22,8 +22,8 @@ def upsert(session: Session, row: Notification) -> UUID | None:
     sent_at은 마지막으로 보낸 시각이라 지우지 않는다.
     """
     insert = _INSERT[session.get_bind().dialect.name](Notification).values(row.model_dump())
-    changed = ("kind", "resource_id", "due_at", "expires_at", "status", "payload", "attempts", "claimed_at", "last_error",
-               "updated_at")
+    changed = ("kind", "resource_id", "due_at", "expires_at", "status", "payload", "attempts", "claimed_at",
+               "last_error", "updated_at")
     statement = insert.on_conflict_do_update(
         index_elements=["owner_id", "dedupe_key"],
         set_={name: insert.excluded[name] for name in changed},

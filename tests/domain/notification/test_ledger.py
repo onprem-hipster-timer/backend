@@ -68,7 +68,8 @@ class TestSchedule:
         ledger.schedule("k", NOW + HOUR)
 
         row = ledger.row("k")
-        assert (row.status, row.due_at, row.attempts, row.claimed_at, row.last_error) == (PENDING, NOW + HOUR, 0, None, None)
+        assert (row.status, row.due_at, row.attempts) == (PENDING, NOW + HOUR, 0)
+        assert (row.claimed_at, row.last_error) == (None, None)
         assert row.sent_at == NOW
 
     def test_건너뛴_알림은_같은_시각으로_예약해도_다시_보낸다(self, ledger):

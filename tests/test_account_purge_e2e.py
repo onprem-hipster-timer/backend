@@ -239,7 +239,8 @@ def _populate(multi_user_e2e):
             locale="ko-KR", timezone="Asia/Seoul",
         ))
         session.add(Notification(
-            owner_id="user-a", kind="friend.request", dedupe_key="k", due_at=utc_now_naive(), expires_at=utc_now_naive(),
+            owner_id="user-a", kind="friend.request", dedupe_key="k",
+            due_at=utc_now_naive(), expires_at=utc_now_naive(),
         ))
         session.commit()
 

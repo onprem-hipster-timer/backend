@@ -69,7 +69,8 @@ class TestSend:
         ledger.run()
 
         [(_, message)] = ledger.sender.sent
-        assert (message.title, message.body, message.url, message.urgency) == ("제목", "본문", "https://app.example.com", "high")
+        assert (message.title, message.body) == ("제목", "본문")
+        assert (message.url, message.urgency) == ("https://app.example.com", "high")
         assert message.topic == message.tag == topic_for("friend:1:request")
 
     @pytest.mark.parametrize("remaining,ttl", [(HOUR, 600), (600 * SECOND, 600), (90 * SECOND, 90)])

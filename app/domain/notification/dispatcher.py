@@ -168,7 +168,8 @@ def _deliver(
     if "retry" in outcomes and attempts < MAX_ATTEMPTS and delay < (expires_at - at).total_seconds():
         logger.warning("notification_retry id=%s statuses=%s delay=%d", notification_id, statuses, delay)
         crud.finish(
-            session, notification_id, claimed_at, NotificationStatus.PENDING, statuses, due_at=at + timedelta(seconds=delay),
+            session, notification_id, claimed_at, NotificationStatus.PENDING, statuses,
+            due_at=at + timedelta(seconds=delay),
         )
         return NotificationStatus.PENDING
     logger.warning("notification_failed id=%s statuses=%s", notification_id, statuses)

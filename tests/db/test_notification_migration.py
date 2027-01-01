@@ -20,7 +20,8 @@ PREVIOUS_REVISION = "7c1e5a9d3b60"
 TABLE = "notification"
 
 INSERT = sa.text(
-    "INSERT INTO notification (id, created_at, updated_at, owner_id, kind, dedupe_key, due_at, expires_at, status, attempts)"
+    "INSERT INTO notification (id, created_at, updated_at, owner_id, kind, dedupe_key, due_at,"
+    " expires_at, status, attempts)"
     " VALUES (:id, '2027-01-01 03:00:00', '2027-01-01 03:00:00', :owner_id, 'friend.request', :dedupe_key,"
     " '2027-01-01 03:00:00', '2027-01-02 03:00:00', 'pending', 0)"
 )
