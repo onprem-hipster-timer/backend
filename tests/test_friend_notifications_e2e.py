@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 import app.core.config as app_config
@@ -154,6 +155,57 @@ class TestDelivery:
             uow.set_after_commit_sink(previous)
 
         assert _received(sender) == {("b", "홍길동님이 친구 요청을 보냈어요.")}
+
+
+class TestCommitBeforeResponse:
+    """응답을 보내기 시작할 때 이미 커밋해 kick이 나가 있다 (kick은 장부 행이 커밋된 뒤에만 나간다)"""
+
+    @pytest.fixture
+    def at_response(self, users, after_commit_items) -> list[int]:
+        """응답마다, 보내기 시작할 때까지 그 요청이 낸 kick의 수"""
+        recorded = []
+
+        async def recording(scope, receive, send):
+            after_commit_items.clear()
+
+            async def wrapped_send(message):
+                if message["type"] == "http.response.start":
+                    recorded.append(len(_kicks(after_commit_items)))
+                await send(message)
+
+            await main.app(scope, receive, wrapped_send)
+
+        users._client = TestClient(recording)
+        return recorded
+
+    def test_친구코드_요청과_수락(self, at_response, a, b):
+        _subscribe(a, "a")
+        _subscribe(b, "b")
+
+        friendship_id = _request(a, b)
+        assert at_response[-1] == 1
+
+        assert b.post(f"/v1/friends/requests/{friendship_id}/accept").status_code == 200
+        assert at_response[-1] == 1
+        assert {row.kind for row in _rows()} == {"friend.request", "friend.accepted"}
+
+    def test_이메일_요청은_받는_사람이_있든_없든_차단했든_같은_응답이다(self, users, at_response, a, b):
+        blocking = users.as_user("user-c")
+        for client, name in ((b, "b"), (blocking, "c")):
+            _subscribe(client, name)
+        a.get("/v1/users/me")
+        assert blocking.post("/v1/friends/block/user-a").status_code == 200
+
+        responses, recorded = [], []
+        for email in ("user-b", "user-b", "user-c", "user-a", "nobody"):
+            responses.append(a.post("/v1/friends/requests", json={"email": f"{email}@example.com"}))
+            recorded.append(at_response[-1])
+
+        assert {(r.status_code, r.content, tuple(r.headers.items())) for r in responses} == {
+            (202, b'{"ok":true}', tuple(responses[0].headers.items())),
+        }
+        assert recorded == [1, 0, 0, 0, 0]
+        assert [row.owner_id for row in _rows()] == ["user-b"]
 
 
 class TestNoNotification:

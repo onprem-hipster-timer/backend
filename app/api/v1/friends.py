@@ -2,6 +2,9 @@
 Friend Router
 
 친구 관계 관리 API
+
+- 친구 요청과 수락은 `CommittingSession`으로 응답 전에 커밋한다. 상대에게 보낼 알림을 깨우는 일(app/wakeup/waker.py)도
+  응답 전에 끝난다
 """
 from typing import List
 from uuid import UUID
@@ -11,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlmodel import Session
 
 from app.core.auth import CurrentUser, get_current_user
-from app.db.session import get_db_transactional
+from app.db.session import CommittingSession, get_db_transactional
 from app.domain.friend.exceptions import FriendCodeNotFoundError
 from app.domain.friend.schema.dto import (
     FriendRequest,
@@ -102,7 +105,7 @@ async def list_sent_requests(
 )
 async def send_friend_request(
         data: FriendRequest,
-        session: Session = Depends(get_db_transactional),
+        session: Session = CommittingSession,
         current_user: CurrentUser = Depends(get_current_user),
 ):
     """
@@ -136,7 +139,7 @@ async def send_friend_request(
 @router.post("/requests/{friendship_id}/accept", response_model=FriendshipRead)
 async def accept_friend_request(
         friendship_id: UUID,
-        session: Session = Depends(get_db_transactional),
+        session: Session = CommittingSession,
         current_user: CurrentUser = Depends(get_current_user),
 ):
     """
