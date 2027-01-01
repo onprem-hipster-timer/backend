@@ -10,7 +10,7 @@
 > 핸들러: `app/domain/{schedule,todo,timer,meeting,notification}/event_handlers.py` · 테스트: `tests/shared/test_messagebus.py`,
 > `tests/domain/todo/test_projection_policy.py`, `tests/domain/schedule/test_backpropagation.py`,
 > `tests/domain/timer/test_linked_timer_policy.py`, `tests/domain/timer/test_todo_status.py`,
-> `tests/test_friend_notifications_e2e.py`
+> `tests/test_friend_notifications_e2e.py`, `tests/domain/notification/test_timer_finished.py`
 
 이 문서는 읽기 경로와 쓰기 경로의 책임을 분리하고, 도메인 간 전파를 **외부 broker 없이** in-process Message Bus로 처리하기 위한 설계를 설명합니다. 대상 환경은 **단일 프로세스 · 단일 DB · 요청당 단일 세션 · 단일 트랜잭션 · 강한 일관성**입니다.
 
@@ -279,8 +279,8 @@ def handle(events, session):
   연결 해제와 `UNSCHEDULED`·`SCHEDULED` 반영의 `update`도 같은 `TimerService._materialize_expiry`로 만료를 먼저 확정합니다.
   이 메서드는 권한을 검증하지 않으므로 핸들러가 `owner_id`로 조회한 타이머만 넘깁니다.
 - 예외로 알림 핸들러(`app/domain/notification/event_handlers.py`)가 만드는 `notification` 행의 `owner_id`는 행위자가 아니라
-  **알림을 받는 사람**이라 `event.owner_id`와 다릅니다. 받는 사람은 이벤트 payload가 아니라 도메인 행(예: `friendship`의
-  `addressee_id`·`requester_id`)에서 읽습니다. 이 핸들러는 `notification` 행만 바꾸고 상대의 다른 리소스는 건드리지 않습니다.
+  **알림을 받는 사람**이라 `event.owner_id`와 다를 수 있습니다. 받는 사람은 이벤트 payload가 아니라 도메인 행(예: `friendship`의
+  `addressee_id`·`requester_id`, 타이머의 `owner_id`)에서 읽습니다. 이 핸들러는 `notification` 행만 바꾸고 상대의 다른 리소스는 건드리지 않습니다.
 - 자동 생성 리소스에 **visibility를 복사하지 않습니다** (생성 후 별도 `/visibility` API로 관리, 기본 PRIVATE).
 - 삭제 핸들러는 `delete_visibility_by_resource` cleanup을 유지합니다(orphan visibility 방지).
 
@@ -300,6 +300,7 @@ def handle(events, session):
 | `GuestDiscarded`, `GuestRenamed` | ✅ 발행 (`app/domain/guest/events.py`). 게스트를 받는 리소스가 핸들러를 등록한다 ([게스트 가이드](../guides/guest.ko.md)) |
 | `GuestRenamed` | ✅ 구현 (→ 핸들러 `app/domain/meeting/event_handlers.py`, 게스트 참여자의 표시 이름) |
 | `FriendRequestSent`, `FriendshipAccepted` | ✅ 구현 (`app/domain/friend/events.py` → 핸들러 `app/domain/notification/event_handlers.py`, 상대에게 보내는 푸시 알림) |
+| `TimerExpiryChanged`, `TimerCompleted`, `TimerCancelled` | ✅ 구현 (`app/domain/timer/events.py` → 핸들러 `app/domain/notification/event_handlers.py`, 소유자에게 보내는 타이머 종료 알림) |
 
 !!! note "반복 일정 × source_todo (결정)"
     마감은 시점이므로 그 투영이 반복 시리즈가 되는 것 자체가 모순 — source-linked
@@ -322,6 +323,7 @@ def handle(events, session):
 - `TimerCompleted`·`TimerCancelled`는 `stop_timer`·`cancel_timer`와 위 타이머 핸들러가 수집하고, todo 핸들러가 연결 Todo를 `DONE`·`CANCELLED`로 바꿉니다. **이미 `DONE`·`CANCELLED`인 Todo면 아무것도 하지 않습니다(터미널 상태 no-op)** — 그래서 Todo `DONE` → 타이머 완료 → `TimerCompleted`에서, 타이머 완료 → Todo `DONE` → `TodoStatusChanged` → 같은 Todo의 다른 타이머 완료 → `TimerCompleted`에서 연쇄가 멈춥니다
 - 이 연쇄는 활성 타이머마다 이벤트가 하나씩 늘어 `MAX_DISPATCH_DEPTH`(총 10개)를 함께 씁니다. 한 Todo에 활성 타이머가 아홉 개를 넘으면 상한에 걸립니다
 - `FriendRequestSent`·`FriendshipAccepted`는 `friendship_id`만 운반하고 `owner_id`는 행위자(요청한 사람, 수락한 사람)입니다. 알림 핸들러는 요청이면 `addressee_id`, 수락이면 `requester_id`에게 보낼 `notification` 행을 만듭니다. 푸시가 꺼져 있거나 받는 사람에게 푸시 구독이 없으면 만들지 않습니다. 발송은 커밋 뒤 `run_due`가 하고, 보내기 직전에 `friendship`을 다시 읽어 취소·거절·삭제된 요청은 보내지 않습니다
+- `TimerExpiryChanged`는 `create_timer`·`pause_timer`·`resume_timer`·`update_timer`·`delete_timer`가 수집하고 `timer_id`만 운반합니다. 알림 핸들러는 이 이벤트와 `TimerCompleted`·`TimerCancelled`를 모두 같은 함수(`sync_timer_finished`)로 처리합니다 — 타이머의 현재 행에서 종료 기준 시각을 구해, 있으면 그 시각으로 종료 알림을 예약하고 없으면 지웁니다. 이미 만료된 타이머의 `pause_timer`는 만료만 확정하므로 수집하지 않습니다. 연결 Todo·Schedule 삭제로 타이머를 지우는 경로도 `MAX_DISPATCH_DEPTH`를 쓰지 않게 수집하지 않고, 남은 알림은 보내기 직전에 타이머를 다시 읽어 건너뜁니다 ([푸시 알림](notification.ko.md))
 
 ### 5.0 전파 토폴로지
 
@@ -353,6 +355,11 @@ flowchart LR
     MS["TimerService<br/>(발행)"] -->|"TimerCompleted · TimerCancelled"| TH
     TH -->|"TodoStatusChanged"| MH
     MH -->|"완료·취소 시 TimerCompleted · TimerCancelled"| TH
+
+    MS -->|"TimerExpiryChanged<br/>TimerCompleted · TimerCancelled"| NH["notification/event_handlers<br/>종료 알림 예약 또는 취소"]
+    MH -->|"완료·취소 시 TimerCompleted · TimerCancelled"| NH
+    FS["FriendService<br/>(발행)"] -->|"FriendRequestSent · FriendshipAccepted"| NH
+    NH -->|"직접 수정 — 발송은 커밋 뒤"| NDB[("notification 행")]
 ```
 
 ### 5.1 필드 소유권 (source of record)

@@ -162,7 +162,7 @@ POST   /v1/push/test                      # 내 모든 구독으로 시험 알�
     `PUT /v1/push/subscriptions`의 본문은 `{"endpoint": "https://...", "keys": {"p256dh": "...", "auth": "..."}, "locale": "ko-KR", "timezone": "Asia/Seoul"}`이고 `204`로 답합니다. `endpoint`와 `keys`는 브라우저의 `PushSubscription.toJSON()` 값입니다. `endpoint`가 허용한 푸시 서버(`PUSH_ENDPOINT_ALLOWED_HOSTS`)의 https 주소가 아니면 `422`입니다. 앱을 열 때마다 다시 등록합니다. 같은 `endpoint`를 다시 등록하면 내용을 바꾸고 소유자를 현재 사용자로 둡니다. 사용자의 구독이 `PUSH_SUBSCRIPTION_LIMIT`를 넘으면 가장 오래 등록되지 않은 구독부터 지웁니다.
     `DELETE /v1/push/subscriptions`의 본문은 `{"endpoint": "https://..."}`이고 `204`로 답합니다. 로그아웃할 때 부릅니다. 그 `endpoint`의 내 구독이 없으면 `404`입니다.
     `POST /v1/push/test`의 응답은 `{"results": [{"outcome": "ok", "status": 201}]}`이고 구독마다 하나입니다. `outcome`은 `ok`(푸시 서버가 접수함), `gone`(구독이 없어져 지움), `retry`(일시 오류), `rejected`(푸시 서버가 거절했거나 보낼 수 없는 구독)입니다. `status`는 푸시 서버의 응답 상태이고, 응답을 받지 못했으면 `null`입니다. `rejected`가 3번 이상, 하루 넘게 이어진 구독은 지웁니다.
-    친구 요청을 받거나 보낸 요청이 수락되면 등록한 모든 구독으로 알림이 갑니다. 받는 사람마다 한 시간에 `NOTIFICATION_INSTANT_HOURLY_LIMIT`개까지 보냅니다.
+    친구 요청을 받거나 보낸 요청이 수락되면 등록한 모든 구독으로 알림이 갑니다. 받는 사람마다 한 시간에 `NOTIFICATION_INSTANT_HOURLY_LIMIT`개까지 보냅니다. 내 타이머의 시간이 끝나도 알림이 가고, 이 알림에는 상한이 없습니다.
     회원만 부를 수 있고 게스트 토큰은 `403`입니다. 계정을 파기하면 구독도 지웁니다.
 
 ### 공휴일 (Holidays)

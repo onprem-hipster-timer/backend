@@ -133,7 +133,7 @@ function displayElapsed(timer: Timer, now: Date = new Date()): number {
 
 ### 만료
 
-RUNNING 타이머는 `expires_at = started_at + (allocated_duration - elapsed_time)`초에 만료됩니다. 서버는 그 시각에 아무 일도 하지 않고(이벤트도 없음), 만료된 타이머를 다음과 같이 다룹니다.
+RUNNING 타이머는 `expires_at = started_at + (allocated_duration - elapsed_time)`초에 만료됩니다. 서버는 그 시각에 타이머를 바꾸지 않고(이벤트도 없음), 만료된 타이머를 다음과 같이 다룹니다.
 
 | 상황 | 동작 |
 |------|------|
@@ -148,6 +148,7 @@ RUNNING 타이머는 `expires_at = started_at + (allocated_duration - elapsed_ti
 - `PATCH`: `422`로 실패하면 만료를 확정하지 않고 이벤트도 없습니다.
 - `stop`·`cancel`: 만료를 확정한 뒤 처리합니다. 결과의 `elapsed_time`은 `allocated_duration`이고, 이벤트는 `expire` 다음에 `stop`·`cancel`이 옵니다.
 - 사용자가 멈춘 PAUSED 타이머는 시간이 지나도 만료되지 않습니다.
+- 소유자에게 푸시 구독이 있으면 만료 시각에 종료 알림이 기기로 갑니다. 알림은 타이머를 바꾸지 않습니다 ([푸시 알림](../development/notification.ko.md)).
 - `status` 필터(`GET /v1/timers?status=...`)와 활성 타이머 조회는 저장된 상태로 고릅니다. 아직 확정되지 않은 만료 타이머는 `status=RUNNING`에 걸리지만 응답 본문은 `PAUSED`입니다.
 
 ---
