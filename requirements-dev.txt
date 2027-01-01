@@ -76,7 +76,9 @@ cross-web==0.7.0
 cryptography==50.0.2
     # via
     #   -r requirements.txt
+    #   http-ece
     #   joserfc
+    #   py-vapid
     #   pyjwt
 fastapi==0.168.3
     # via -r requirements.txt
@@ -94,6 +96,8 @@ h11==0.16.0
     #   httpcore
     #   httpcore2
     #   uvicorn
+http-ece==1.2.3
+    # via -r requirements.txt
 httpcore==1.0.9
     # via
     #   -r requirements.txt
@@ -207,6 +211,8 @@ pluggy==1.6.0
 psycopg==3.3.10
     # via -r requirements.txt
 psycopg-binary==3.3.10
+    # via -r requirements.txt
+py-vapid==1.9.6
     # via -r requirements.txt
 pycparser==3.0
     # via

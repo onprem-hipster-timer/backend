@@ -24,6 +24,10 @@ cryptography
 # HTTP Client
 httpx
 
+# Web Push (app/webpush/)
+http-ece  # 본문 암호화 (aes128gcm)
+py-vapid  # VAPID 서명
+
 # Validation & Settings
 pydantic
 pydantic-settings
