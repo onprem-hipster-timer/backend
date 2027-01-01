@@ -162,6 +162,7 @@ Push notifications to installed web apps and browsers. Push is off when any of t
 | `APP_BASE_URL` | Frontend URL opened when a notification is clicked. Startup fails unless it is an http(s) URL without spaces or control characters. Required when push is on | - |
 | `PUSH_ENDPOINT_ALLOWED_HOSTS` | Push service hosts accepted in subscription endpoints, separated by commas. An entry starting with `*.` covers every host below it. Checked both when registering and when sending. When empty, no subscription is accepted; startup fails if an entry is not a host name, for example with a scheme, port or path | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com` |
 | `PUSH_SUBSCRIPTION_LIMIT` | Subscriptions per user (1 or more). Beyond it, the subscriptions registered least recently are deleted first | `20` |
+| `NOTIFICATION_INSTANT_HOURLY_LIMIT` | Instant notifications (friend request, request accepted) sent to each recipient per hour (1 or more). Notifications beyond it are not sent, and not sent later either | `20` |
 
 With push on, startup fails if the two keys are not a pair or `APP_BASE_URL` is empty.
 

@@ -156,7 +156,7 @@ session: Session = CommittingSession
 - 도메인 이벤트 큐(`collect_event`, 커밋 전에 같은 트랜잭션에서 처리)와는 별개입니다 ([도메인 이벤트](domain-events.ko.md)).
 - 쓰기 라우트는 `CommittingSession`(`Depends(get_db_committing, scope="function")`, `app/db/session.py`)을 씁니다. `scope="function"`이 빠지면 커밋과 publish가 응답 뒤로 밀립니다. `get_db_transactional` 자체에 `scope`를 주면 세션이 둘로 나뉘므로 그러지 않습니다.
 - `message`는 JSON 그대로 보낼 수 있는 dict여야 합니다 (`WSServerMessage(...).model_dump(mode="json")`). 타이머 이벤트 조립은 `app/domain/timer/realtime.py`를 참고합니다.
-- sink는 lifespan에서 `REALTIME_BACKEND`에 맞는 publisher로 연결됩니다 (`app/main.py`). 테스트에서는 `after_commit_items` fixture(`tests/conftest.py`)가 sink를 기록용 리스트로 바꿉니다.
+- sink는 lifespan에서 `REALTIME_BACKEND`에 맞는 publisher로 연결됩니다 (`app/main.py`). `kick`이 있는 항목은 publisher가 아니라 푸시 알림 발송을 깨우는 waker(`app/wakeup/waker.py`)로 갑니다. 테스트에서는 `after_commit_items` fixture(`tests/conftest.py`)가 sink를 기록용 리스트로 바꿉니다.
 
 ---
 
