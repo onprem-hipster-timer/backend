@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 import app.core.config as app_config
 from app.core.auth import oidc_client
+from app.crud.account_deletion import delete_user_data
 from app.db.session import _session_manager
 from app.domain.push.dependencies import get_push_sender
 from app.main import app
@@ -294,3 +295,16 @@ class TestMemberOnly:
         assert _rows() == {}
         assert sender.sent == []
         assert call(tokens.member()) == (404 if method == "DELETE" else 204 if method == "PUT" else 200)
+
+
+class TestAccountPurge:
+    def test_계정을_파기하면_그_사용자의_구독만_지운다(self, users):
+        _put(users.as_user("user-a"), _device("a"))
+        _put(users.as_user("user-a"), _device("b"))
+        _put(users.as_user("user-b"), _device("c"))
+
+        with Session(_session_manager.engine) as session:
+            delete_user_data(session, "user-a", None)
+            session.commit()
+
+        assert list(_rows()) == ["c"]

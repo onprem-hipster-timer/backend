@@ -31,6 +31,7 @@ from app.models import (
     Meeting,
     MeetingParticipant,
     MeetingTimeSlot,
+    PushSubscription,
     ResourceVisibility,
     Schedule,
     ScheduleException,
@@ -230,6 +231,14 @@ def _populate(multi_user_e2e):
     a.put(f"/v1/visibility/timer/{timer_id}", json={"level": "friends"})
     a.put(f"/v1/visibility/todo/{parent_id}", json={"level": "public"})
 
+    # a의 푸시 구독
+    with _db() as session:
+        session.add(PushSubscription(
+            owner_id="user-a", endpoint="https://push.example.com/a", p256dh="p", auth="a", vapid_key_id="k",
+            locale="ko-KR", timezone="Asia/Seoul",
+        ))
+        session.commit()
+
     # a 소유 미팅에 b가 참여
     a_meeting = _make_meeting(a)
     a.put(f"/v1/visibility/meeting/{a_meeting}", json={"level": "public"})
@@ -288,6 +297,7 @@ def _rows_with_sub(session: Session, sub: str) -> dict[str, int]:
         "resource_visibility": count(select(ResourceVisibility).where(ResourceVisibility.owner_id == sub)),
         "visibility_allow_list": count(select(VisibilityAllowList).where(VisibilityAllowList.allowed_user_id == sub)),
         "visibility_allow_email": count(select(VisibilityAllowEmail).where(func.lower(VisibilityAllowEmail.email) == "alice@example.com")),
+        "push_subscription": count(select(PushSubscription).where(PushSubscription.owner_id == sub)),
         "friendship": count(select(Friendship).where((Friendship.requester_id == sub) | (Friendship.addressee_id == sub))),
     }
 
