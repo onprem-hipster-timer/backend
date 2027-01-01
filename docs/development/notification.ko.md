@@ -412,7 +412,7 @@ sequenceDiagram
 | `DELETE /v1/push/subscriptions` | 구독 삭제 |
 | `POST /v1/push/test` | 내 모든 구독으로 시험 알림 전송 |
 
-본문과 응답은 [REST API](../api/rest-api.md#푸시-push)에 있습니다.
+본문과 응답은 [REST API](../api/rest-api.md)에 있습니다.
 
 ### 10.2 설정
 
