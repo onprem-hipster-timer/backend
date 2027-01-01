@@ -24,7 +24,7 @@ from app.crud import visibility as visibility_crud
 from app.domain.dateutil.service import ensure_utc_naive
 from app.domain.schedule.exceptions import ScheduleNotFoundError
 from app.domain.tag.service import TagService
-from app.domain.timer.events import TimerCancelled, TimerCompleted
+from app.domain.timer.events import TimerCancelled, TimerCompleted, TimerExpiryChanged
 from app.domain.timer.expiry import expired_fields
 from app.domain.timer.exceptions import (
     AllocatedDurationTooShortError,
@@ -67,6 +67,13 @@ class TimerService:
         enqueue_timer_event(
             self.session, self.current_user, action, self._realtime_recipients(timer.id), timer=timer
         )
+
+    def _dispatch_expiry_changed(self, timer_id: UUID) -> None:
+        """TimerExpiryChanged를 수집하고 dispatch (핸들러: app/domain/notification/event_handlers.py)"""
+        collect_event(self.session, TimerExpiryChanged(
+            owner_id=self.owner_id, origin=EventOrigin.TIMER, timer_id=timer_id,
+        ))
+        flush_and_dispatch_events(self.session)
 
     @staticmethod
     def _add_running_segment_to_elapsed(timer: TimerSession, now: datetime) -> None:
@@ -155,6 +162,7 @@ class TimerService:
             self.session.refresh(timer)
 
         self._enqueue_realtime(TimerAction.START, timer)
+        self._dispatch_expiry_changed(timer.id)
         return timer
 
     def get_timer(self, timer_id: UUID) -> TimerSession:
@@ -394,6 +402,7 @@ class TimerService:
         self.session.flush()
         self.session.refresh(timer)
         self._enqueue_realtime(TimerAction.PAUSE, timer)
+        self._dispatch_expiry_changed(timer.id)
         return timer
 
     def resume_timer(self, timer_id: UUID) -> TimerSession:
@@ -444,6 +453,7 @@ class TimerService:
         self.session.flush()
         self.session.refresh(timer)
         self._enqueue_realtime(TimerAction.RESUME, timer)
+        self._dispatch_expiry_changed(timer.id)
         return timer
 
     def stop_timer(self, timer_id: UUID) -> TimerSession:
@@ -659,6 +669,7 @@ class TimerService:
             self.session.refresh(timer)
 
         self._enqueue_realtime(TimerAction.UPDATE, timer)
+        self._dispatch_expiry_changed(timer.id)
         return timer
 
     def delete_timer(self, timer_id: UUID) -> None:
@@ -684,6 +695,7 @@ class TimerService:
         enqueue_timer_event(
             self.session, self.current_user, TimerAction.DELETE, recipients, timer_id=timer_id
         )
+        self._dispatch_expiry_changed(timer_id)
 
     def to_read_dto(
             self,
