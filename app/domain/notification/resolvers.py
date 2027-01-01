@@ -13,6 +13,10 @@ from typing import Literal
 
 from sqlmodel import Session
 
+import app.core.config as app_config
+from app.crud import user_profile as profile_crud
+from app.crud.friendship import get_friendship
+from app.models.friendship import FriendshipStatus
 from app.models.notification import Notification, NotificationKind
 
 
@@ -43,6 +47,8 @@ Resolver = Callable[[Session, Notification, datetime], Decision]
 
 RESOLVERS: dict[str, Resolver] = {}
 
+FRIEND_TTL_SECONDS = 24 * 60 * 60
+
 
 def resolver(kind: NotificationKind) -> Callable[[Resolver], Resolver]:
     """종류의 리졸버 등록 데코레이터 — @resolver(NotificationKind.FRIEND_REQUEST)"""
@@ -58,3 +64,36 @@ def resolve(session: Session, notification: Notification, now: datetime) -> Deci
     """종류의 리졸버에게 묻는다. 리졸버가 없는 종류는 보내지 않는다"""
     fn = RESOLVERS.get(notification.kind)
     return fn(session, notification, now) if fn else Skip("unknown_kind")
+
+
+@resolver(NotificationKind.FRIEND_REQUEST)
+def resolve_friend_request(session: Session, notification: Notification, now: datetime) -> Decision:
+    """아직 대기 중인 요청이면 요청받은 사람에게 보낸다"""
+    friendship = get_friendship(session, notification.resource_id)
+    if friendship is None or friendship.status != FriendshipStatus.PENDING:
+        return Skip("request_not_pending")
+    if profile_crud.is_dormant(session, friendship.requester_id):
+        return Skip("requester_dormant")
+    name = _display_name(session, friendship.requester_id)
+    return _friend_message("친구 요청을 받았어요", f"{name}님이 친구 요청을 보냈어요." if name else "누가 보냈는지 확인해 보세요.")
+
+
+@resolver(NotificationKind.FRIEND_ACCEPTED)
+def resolve_friend_accepted(session: Session, notification: Notification, now: datetime) -> Decision:
+    """아직 친구면 요청을 보낸 사람에게 보낸다"""
+    friendship = get_friendship(session, notification.resource_id)
+    if friendship is None or friendship.status != FriendshipStatus.ACCEPTED:
+        return Skip("not_friends")
+    if profile_crud.is_dormant(session, friendship.addressee_id):
+        return Skip("accepter_dormant")
+    name = _display_name(session, friendship.addressee_id)
+    return _friend_message("새 친구가 생겼어요", f"{name}님이 친구 요청을 수락했어요." if name else "보낸 친구 요청을 상대가 수락했어요.")
+
+
+def _display_name(session: Session, sub: str) -> str | None:
+    profile = profile_crud.get_by_sub(session, sub)
+    return profile.display_name if profile else None
+
+
+def _friend_message(title: str, body: str) -> Send:
+    return Send(title=title, body=body, url=app_config.settings.APP_BASE_URL, ttl=FRIEND_TTL_SECONDS)

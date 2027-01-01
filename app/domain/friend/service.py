@@ -13,6 +13,7 @@ from app.core.error_handlers import DomainException
 from app.crud import friendship as crud
 from app.crud import user_profile as profile_crud
 from app.crud import visibility as visibility_crud
+from app.domain.friend.events import FriendRequestSent, FriendshipAccepted
 from app.domain.friend.exceptions import (
     FriendshipNotFoundError,
     FriendRequestAlreadyExistsError,
@@ -25,6 +26,8 @@ from app.domain.friend.exceptions import (
 )
 from app.domain.friend.model import Friendship, FriendshipStatus
 from app.domain.friend.schema.dto import FriendRead, PendingRequestRead
+from app.shared.events import EventOrigin
+from app.shared.uow import collect_event, flush_and_dispatch_events
 
 
 class FriendService:
@@ -51,6 +54,7 @@ class FriendService:
         - 이미 친구인 경우 불가
         - 이미 요청이 존재하는 경우 불가
         - 차단 관계인 경우 불가
+        - 요청받은 사람에게 알림 (FriendRequestSent → app/domain/notification/event_handlers.py)
 
         :param addressee_id: 친구 요청 대상 사용자 ID
         :return: 생성된 친구 관계
@@ -84,6 +88,10 @@ class FriendService:
             self.session.rollback()
             raise FriendRequestAlreadyExistsError()
 
+        collect_event(self.session, FriendRequestSent(
+            owner_id=self.owner_id, origin=EventOrigin.FRIEND, friendship_id=friendship.id,
+        ))
+        flush_and_dispatch_events(self.session)
         return friendship
 
     def try_send_friend_request(self, addressee_id: str) -> Friendship | None:
@@ -109,6 +117,7 @@ class FriendService:
         비즈니스 로직:
         - 요청 수신자만 수락 가능
         - PENDING 상태인 요청만 수락 가능
+        - 요청을 보낸 사람에게 알림 (FriendshipAccepted → app/domain/notification/event_handlers.py)
 
         :param friendship_id: 친구 관계 ID
         :return: 업데이트된 친구 관계
@@ -133,6 +142,10 @@ class FriendService:
             FriendshipStatus.ACCEPTED,
         )
 
+        collect_event(self.session, FriendshipAccepted(
+            owner_id=self.owner_id, origin=EventOrigin.FRIEND, friendship_id=friendship.id,
+        ))
+        flush_and_dispatch_events(self.session)
         return friendship
 
     def reject_friend_request(self, friendship_id: UUID) -> None:
