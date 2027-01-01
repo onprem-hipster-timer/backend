@@ -12,6 +12,7 @@ from app.api.v1.graphql import create_graphql_router
 from app.api.v1.guests import router as guests_router
 from app.api.v1.holidays import router as holidays_router
 from app.api.v1.meetings import router as meetings_router, shared_router as meetings_shared_router
+from app.api.v1.push import router as push_router
 from app.api.v1.schedules import router as schedules_router
 from app.api.v1.tags import router as tags_router
 from app.api.v1.timers import router as timers_router
@@ -37,6 +38,7 @@ for r in (
         friends_router,
         users_router,
         visibility_router,
+        push_router,
 ):
     authed.include_router(r)
 api_router.include_router(authed)

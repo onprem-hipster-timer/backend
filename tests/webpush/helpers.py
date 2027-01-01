@@ -9,7 +9,7 @@ from py_vapid import Vapid02
 from py_vapid.utils import b64urlencode, num_to_bytes
 
 import app.core.config as app_config
-from app.webpush.sender import SubscriptionInfo
+from app.webpush.sender import PushMessage, SendResult, SubscriptionInfo
 
 
 def _public(private_key: ec.EllipticCurvePrivateKey) -> str:
@@ -48,3 +48,20 @@ class Device:
 
     def decrypt(self, content: bytes) -> dict:
         return json.loads(http_ece.decrypt(content, private_key=self._private_key, auth_secret=self._auth))
+
+
+class FakePushSender:
+    """보낸 구독과 메시지를 기록하고 endpoint마다 정한 결과를 돌려준다 (정하지 않으면 ok)"""
+
+    def __init__(self):
+        self.sent: list[tuple[SubscriptionInfo, PushMessage]] = []
+        self.results: dict[str, SendResult] = {}
+        self.on_send = lambda: None
+
+    def send(self, subscription: SubscriptionInfo, message: PushMessage) -> SendResult:
+        self.sent.append((subscription, message))
+        self.on_send()
+        return self.results.get(subscription.endpoint, SendResult("ok", 201))
+
+    def close(self) -> None:
+        pass
