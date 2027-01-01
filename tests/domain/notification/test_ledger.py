@@ -52,9 +52,10 @@ class TestSchedule:
                 ("user-a", NOW), ("user-b", NOW + HOUR),
             }
 
-    def test_보낸_알림을_같은_시각으로_다시_예약하면_그대로_둔다(self, ledger):
+    @pytest.mark.parametrize("status,sent_at", [(SENDING, None), (SENT, NOW)])
+    def test_보냈거나_보내는_중인_알림을_같은_시각으로_다시_예약하면_그대로_둔다(self, ledger, status, sent_at):
         ledger.schedule("k", NOW, payload={"n": 1})
-        ledger.change("k", status=SENT, sent_at=NOW, attempts=1)
+        ledger.change("k", status=status, claimed_at=NOW, sent_at=sent_at, attempts=1)
         before = ledger.row("k")
 
         ledger.schedule("k", NOW, payload={"n": 2})
@@ -73,9 +74,10 @@ class TestSchedule:
         assert (row.retry_at, row.claimed_at, row.last_error) == (None, None, None)
         assert row.sent_at == NOW
 
-    def test_건너뛴_알림은_같은_시각으로_예약해도_다시_보낸다(self, ledger):
+    @pytest.mark.parametrize("status", [SKIPPED, FAILED])
+    def test_보내지_않고_끝난_알림은_같은_시각으로_예약해도_다시_보낸다(self, ledger, status):
         ledger.schedule("k", NOW)
-        ledger.change("k", status=SKIPPED)
+        ledger.change("k", status=status)
 
         ledger.schedule("k", NOW)
 

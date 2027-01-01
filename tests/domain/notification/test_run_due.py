@@ -301,6 +301,14 @@ class TestRetry:
         row = ledger.row("k")
         assert (row.status, row.due_at, row.attempts, row.last_error) == (PENDING, NOW + HOUR, 0, None)
 
+    def test_보내는_사이에_같은_시각으로_다시_예약해도_한_번만_보낸다(self, ledger):
+        ledger.schedule("k")
+        ledger.sender.on_send = lambda: ledger.schedule("k")
+
+        assert ledger.run() == RunResult(sent=1, skipped=0, failed=0, next_due_at=None)
+        assert ledger.run(NOW + MINUTE).sent == 0
+        assert ledger.sent_to() == ["a"]
+
     def test_보내는_사이에_취소하면_일시_오류여도_다시_시도하지_않는다(self, ledger):
         _respond(ledger, a=SendResult("retry", 503))
         ledger.schedule("k")

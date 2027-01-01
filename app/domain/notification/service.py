@@ -35,7 +35,7 @@ def schedule(
     """owner_id(받는 사람)에게 due_at에 보낼 알림을 예약한다. 같은 dedupe_key로 다시 부르면 예약을 바꾼다
 
     - 푸시가 꺼져 있거나 받는 사람에게 구독이 없으면 아무것도 하지 않는다
-    - 같은 due_at으로 이미 보낸 알림이면 아무것도 하지 않는다
+    - 같은 due_at으로 이미 보냈거나 보내는 중인 알림이면 아무것도 하지 않는다
     """
     if not app_config.settings.push_enabled or not get_subscriptions(session, owner_id):
         return

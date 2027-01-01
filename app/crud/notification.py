@@ -20,7 +20,8 @@ _READY_AT = func.coalesce(Notification.retry_at, Notification.due_at)
 def upsert(session: Session, row: Notification) -> UUID | None:
     """(owner_id, dedupe_key)의 행을 만들거나, 있으면 row의 내용으로 바꾸고 pending으로 돌린다
 
-    저장한 행의 id를 돌려준다 (새로 만들었으면 row.id). 같은 due_at으로 이미 보낸 행이면 그대로 두고 None을 돌려준다.
+    저장한 행의 id를 돌려준다 (새로 만들었으면 row.id). 같은 due_at으로 보냈거나 보내는 중인 행이면 그대로 두고
+    None을 돌려준다.
     sent_at은 마지막으로 보낸 시각이라 지우지 않는다.
     """
     insert = _INSERT[session.get_bind().dialect.name](Notification).values(row.model_dump())
@@ -29,7 +30,10 @@ def upsert(session: Session, row: Notification) -> UUID | None:
     statement = insert.on_conflict_do_update(
         index_elements=["owner_id", "dedupe_key"],
         set_={name: insert.excluded[name] for name in changed},
-        where=not_(and_(Notification.status == NotificationStatus.SENT, Notification.due_at == insert.excluded.due_at)),
+        where=not_(and_(
+            Notification.status.in_((NotificationStatus.SENDING, NotificationStatus.SENT)),
+            Notification.due_at == insert.excluded.due_at,
+        )),
     ).returning(Notification.id)
     return session.execute(statement).scalar_one_or_none()
 
