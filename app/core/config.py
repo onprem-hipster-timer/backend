@@ -170,6 +170,8 @@ class Settings(BaseSettings):
         "fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com"
     )
     PUSH_SUBSCRIPTION_LIMIT: int = Field(default=20, ge=1)  # 사용자당 구독 수. 넘으면 가장 오래 등록되지 않은 구독부터 지운다
+    # 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수. 넘은 알림은 보내지 않는다
+    NOTIFICATION_INSTANT_HOURLY_LIMIT: int = Field(default=20, ge=1)
     APP_BASE_URL: str = ""  # 알림을 눌렀을 때 열 프런트 주소. http(s)만 받는다. 푸시를 켜면 필요하다
 
     # Rate Limit 설정

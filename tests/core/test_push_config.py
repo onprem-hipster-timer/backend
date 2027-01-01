@@ -1,4 +1,4 @@
-"""Web Push 설정 (app/core/config.py VAPID_*, APP_BASE_URL, PUSH_*)과 키 생성 스크립트
+"""Web Push 설정 (app/core/config.py VAPID_*, APP_BASE_URL, PUSH_*, NOTIFICATION_*)과 키 생성 스크립트
 
 맞지 않는 값은 기동(Settings 생성) 때 거절한다.
 """
@@ -27,7 +27,7 @@ def keys() -> dict[str, str]:
 @pytest.fixture
 def push(monkeypatch, keys):
     """푸시를 켠 설정을 기본으로 두고, 넘긴 값만 바꿔 Settings를 만든다"""
-    for name in ("PUSH_ENDPOINT_ALLOWED_HOSTS", "PUSH_SUBSCRIPTION_LIMIT"):
+    for name in ("PUSH_ENDPOINT_ALLOWED_HOSTS", "PUSH_SUBSCRIPTION_LIMIT", "NOTIFICATION_INSTANT_HOURLY_LIMIT"):
         monkeypatch.delenv(name, raising=False)
 
     def make(**values) -> Settings:
@@ -107,6 +107,13 @@ def test_구독_수_상한은_1부터_받는다(push):
     assert push(PUSH_SUBSCRIPTION_LIMIT=1).PUSH_SUBSCRIPTION_LIMIT == 1
     with pytest.raises(ValidationError, match="PUSH_SUBSCRIPTION_LIMIT"):
         push(PUSH_SUBSCRIPTION_LIMIT=0)
+
+
+def test_즉시_알림의_시간당_상한은_1부터_받는다(push):
+    assert push().NOTIFICATION_INSTANT_HOURLY_LIMIT == 20
+    assert push(NOTIFICATION_INSTANT_HOURLY_LIMIT=1).NOTIFICATION_INSTANT_HOURLY_LIMIT == 1
+    with pytest.raises(ValidationError, match="NOTIFICATION_INSTANT_HOURLY_LIMIT"):
+        push(NOTIFICATION_INSTANT_HOURLY_LIMIT=0)
 
 
 def test_허용_호스트의_기본값으로_기동하고_비우면_아무_호스트도_없다(push):
