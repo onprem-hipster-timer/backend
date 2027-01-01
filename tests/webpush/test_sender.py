@@ -101,6 +101,16 @@ class TestRequest:
         assert time.time() < claims["exp"] < time.time() + 24 * 60 * 60
 
 
+    def test_국제화_도메인이면_요청한_호스트의_ASCII_표기를_토큰에_담는다(self, server, sender):
+        sender.send(Device("https://푸시.push.example.net/a").subscription, MESSAGE)
+
+        [request] = server.requests
+        token = request.headers["Authorization"].split("t=", 1)[1]
+        claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
+        assert request.headers["Host"] == "xn--vv4b153a.push.example.net"
+        assert claims["aud"] == "https://xn--vv4b153a.push.example.net"
+
+
 class TestPayload:
     def test_기기의_키로_풀면_선언형_웹_푸시_JSON이다(self, server, sender, device):
         sender.send(device.subscription, MESSAGE)

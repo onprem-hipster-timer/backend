@@ -16,6 +16,8 @@ def allowed_hosts(monkeypatch):
     "https://push.example.com:443/send/a",
     "https://web.push.example.net/a",
     "https://a.b.push.example.net/a",
+    "https://푸시.push.example.net/a",
+    "https://xn--vv4b153a.push.example.net/a",
 ])
 def test_허용한_호스트의_https_주소는_통과한다(endpoint):
     assert is_allowed_endpoint(endpoint) is True
@@ -27,6 +29,12 @@ def test_허용한_호스트의_https_주소는_통과한다(endpoint):
     "https://push.example.com.example.org/a",
     "https://push.example.net/a",
     "https://webpush.example.net/a",
+    "https://.push.example.net/a",
+    "https://a..push.example.net/a",
+    "https://..push.example.net/a",
+    "https://web.push.example.net./a",
+    "https://xn--push-example.com/a",
+    "https://푸시.example.com/a",
     "https://example.org/push.example.com",
     "https://127.0.0.1/a",
     "https://[::1]/a",
@@ -46,6 +54,10 @@ def test_허용_목록에_없는_호스트는_통과하지_못한다(endpoint):
     "https://example.org\\@push.example.com/a",
     " https://push.example.com/a",
     "https://push.example.com/\n",
+    "https://push.example.com/\ud800",
+    "https://\ud800.push.example.net/a",
+    "https://" + "가" * 80 + ".push.example.net/a",
+    "https://[zz]/a",
     "https://",
     "",
 ], ids=repr)

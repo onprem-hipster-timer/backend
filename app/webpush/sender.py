@@ -172,7 +172,7 @@ class WebPushSender:
 
     def _authorization(self, endpoint: str) -> str:
         claims = {
-            "aud": f"https://{httpx.URL(endpoint).host}",
+            "aud": f"https://{httpx.URL(endpoint).raw_host.decode('ascii')}",
             "sub": self._subject,
             "exp": int(time.time()) + VAPID_TOKEN_SECONDS,
         }
