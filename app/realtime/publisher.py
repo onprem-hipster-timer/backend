@@ -15,13 +15,11 @@ publish는 커밋 직후 동기적으로 불린다(대개 스레드풀 워커). 
 """
 import asyncio
 import logging
-import threading
 import time
 from typing import Protocol
 
-import httpx
-
 from app.core import config as app_config
+from app.realtime.worker_client import WorkerClient, create_worker_client
 from app.websocket.manager import connection_manager
 
 logger = logging.getLogger(__name__)
@@ -77,32 +75,21 @@ def _running_loop() -> asyncio.AbstractEventLoop | None:
         return None
 
 
-def _make_client() -> httpx.Client:
-    return httpx.Client()
-
-
 class CloudflarePublisher:
     """
     realtime Worker로 push한다.
 
-    - `Authorization: Bearer <secret>`, 본문 `{"users": [...], "message": {...}}`, 성공은 2xx(202)
+    - `Authorization: Bearer <JWT>` (app/realtime/worker_client.py)
+    - 본문 `{"users": [...], "message": {...}}`, 성공은 2xx(202)
     - users는 PUSH_MAX_USERS명씩 나눠 보낸다
-    - 연결 오류·5xx는 한 번 재시도하고 4xx는 재시도하지 않는다
+    - 토큰을 받지 못함·연결 오류·5xx는 한 번 재시도하고 4xx는 재시도하지 않는다
     - 이벤트당 PUSH_DEADLINE_SECONDS 안에서만 시도한다 (각 시도의 timeout = 남은 시간)
     - 실패는 `realtime_push_failed` 로그만 남긴다
     """
 
-    def __init__(self, url: str, secret: str):
+    def __init__(self, url: str, worker: WorkerClient):
         self._url = url
-        self._secret = secret
-        self._client: httpx.Client | None = None
-        self._lock = threading.Lock()
-
-    def _http(self) -> httpx.Client:
-        with self._lock:
-            if self._client is None:
-                self._client = _make_client()
-            return self._client
+        self._worker = worker
 
     def publish(self, users: set[str], message: dict) -> None:
         if not self._url or not users:
@@ -116,45 +103,22 @@ class CloudflarePublisher:
             logger.exception("realtime_push_failed id=%s users=%d", message.get("id"), len(users))
 
     def _push(self, users: list[str], message: dict, deadline: float) -> None:
-        status: int | None = None
-        error: str | None = None
-        for _ in range(2):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                error = "deadline"
-                break
-            try:
-                response = self._http().post(
-                    self._url,
-                    json={"users": users, "message": message},
-                    headers={"Authorization": f"Bearer {self._secret}"},
-                    timeout=remaining,
-                )
-            except httpx.TransportError as exc:
-                status, error = None, type(exc).__name__
-                continue
-            status, error = response.status_code, None
-            if response.is_success:
-                return
-            if status < 500:
-                break
-        logger.warning(
-            "realtime_push_failed id=%s users=%d status=%s error=%s",
-            message.get("id"), len(users), status, error,
-        )
+        result = self._worker.post(self._url, {"users": users, "message": message}, deadline)
+        if not result.ok:
+            logger.warning(
+                "realtime_push_failed id=%s users=%d status=%s error=%s",
+                message.get("id"), len(users), result.status, result.error,
+            )
 
     def close(self) -> None:
-        with self._lock:
-            if self._client is not None:
-                self._client.close()
-                self._client = None
+        self._worker.close()
 
 
 def create_publisher(loop: asyncio.AbstractEventLoop) -> Publisher:
-    """REALTIME_BACKEND에 맞는 publisher (loop: inprocess가 쓸 이벤트 루프)"""
+    """REALTIME_BACKEND에 맞는 publisher (loop: 앱의 이벤트 루프)"""
     settings = app_config.settings
     if settings.REALTIME_BACKEND == "cloudflare":
-        return CloudflarePublisher(settings.REALTIME_PUSH_URL, settings.REALTIME_PUSH_SECRET)
+        return CloudflarePublisher(settings.REALTIME_PUSH_URL, create_worker_client(loop))
     return InProcessPublisher(loop)
 
 

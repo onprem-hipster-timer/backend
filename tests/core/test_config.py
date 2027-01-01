@@ -452,3 +452,23 @@ class TestMcpSettings:
     def test_앱_주소에_공백이나_제어_문자가_있으면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="MCP_APP_URL에는 공백이나 제어 문자"):
             Settings(MCP_APP_URL=value)
+
+
+class TestServiceAudiences:
+    """서버끼리 부르는 토큰의 audience는 다른 audience 설정과 겹치지 않는다"""
+
+    SERVICE = ["REALTIME_WORKER_AUDIENCE"]
+    OTHERS = ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE", "MCP_RESOURCE"]
+
+    @pytest.mark.parametrize("name", SERVICE)
+    @pytest.mark.parametrize("other", OTHERS)
+    def test_다른_audience_설정과_같으면_기동하지_않는다(self, name, other):
+        value = "https://aud.example.com"
+        with pytest.raises(ValidationError, match=f"{name}는 {other}와 달라야"):
+            Settings(**{name: value, other: value})
+
+    def test_서로_다르거나_모두_비어_있으면_기동한다(self):
+        names = self.SERVICE + self.OTHERS
+        settings = Settings(**{name: f"https://{i}.example.com" for i, name in enumerate(names)})
+        assert [getattr(settings, name) for name in names] == [f"https://{i}.example.com" for i in range(len(names))]
+        assert Settings(**dict.fromkeys(names, "")).REALTIME_WORKER_AUDIENCE == ""

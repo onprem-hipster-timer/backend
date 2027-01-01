@@ -13,12 +13,19 @@ import pytest
 import pytest_asyncio
 
 from app.core.config import Settings
-from app.realtime import publisher as publisher_module
+from app.realtime import publisher as publisher_module, worker_client
 from app.realtime.publisher import CloudflarePublisher, InProcessPublisher, create_publisher
+from app.realtime.worker_client import WorkerClient
 from app.websocket.manager import connection_manager
 
 PUSH_URL = "https://api.example.com/realtime/push"
-SECRET = "push-secret"
+TOKEN = "worker-token"
+WORKER_SETTINGS = {
+    "REALTIME_WORKER_CLIENT_ID": "backend",
+    "REALTIME_WORKER_CLIENT_SECRET": "client-secret",
+    "REALTIME_WORKER_AUDIENCE": "realtime-worker",
+    "OIDC_ISSUER_URL": "https://auth.example.com/",
+}
 MESSAGE = {"id": "event-1", "type": "timer.updated", "from_user": "owner", "payload": {}}
 
 
@@ -104,14 +111,28 @@ class Worker:
 def worker(monkeypatch):
     worker = Worker()
     monkeypatch.setattr(
-        publisher_module, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(worker))
+        worker_client, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(worker))
     )
     return worker
 
 
+class HeldToken:
+    """이미 가지고 있는 토큰. 받는 부분은 tests/realtime/test_worker_client.py가 본다"""
+
+    def cached(self) -> str:
+        return TOKEN
+
+    def discard(self) -> None:
+        pass
+
+
+def _worker_client() -> WorkerClient:
+    return WorkerClient(None, HeldToken())
+
+
 @pytest.fixture
 def cloudflare(worker):
-    publisher = CloudflarePublisher(PUSH_URL, SECRET)
+    publisher = CloudflarePublisher(PUSH_URL, _worker_client())
     yield publisher
     publisher.close()
 
@@ -123,7 +144,7 @@ def test_cloudflare_posts_bearer_and_body(cloudflare, worker):
     request = worker.requests[0]
     assert request.method == "POST"
     assert str(request.url) == PUSH_URL
-    assert request.headers["authorization"] == f"Bearer {SECRET}"
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
     assert worker.bodies() == [{"users": ["user-a", "user-b"], "message": MESSAGE}]
 
 
@@ -190,7 +211,7 @@ def test_cloudflare_stops_at_deadline(cloudflare, worker, monkeypatch):
 
 
 def test_cloudflare_without_url_does_not_call(worker):
-    CloudflarePublisher("", SECRET).publish({"user-a"}, MESSAGE)
+    CloudflarePublisher("", _worker_client()).publish({"user-a"}, MESSAGE)
 
     assert worker.requests == []
 
@@ -223,7 +244,7 @@ def test_create_publisher_follows_setting(monkeypatch, backend, expected):
     monkeypatch.setattr(
         config_module,
         "settings",
-        Settings(REALTIME_BACKEND=backend, REALTIME_PUSH_URL=PUSH_URL, REALTIME_PUSH_SECRET=SECRET),
+        Settings(REALTIME_BACKEND=backend, REALTIME_PUSH_URL=PUSH_URL, **WORKER_SETTINGS),
     )
     loop = asyncio.new_event_loop()
     try:
@@ -232,15 +253,15 @@ def test_create_publisher_follows_setting(monkeypatch, backend, expected):
         loop.close()
 
 
-@pytest.mark.parametrize("url, secret", [("", SECRET), (PUSH_URL, ""), ("", "")])
-def test_production_cloudflare_requires_url_and_secret(url, secret):
-    with pytest.raises(ValueError, match="REALTIME_PUSH"):
-        Settings(
-            ENVIRONMENT="production",
-            REALTIME_BACKEND="cloudflare",
-            REALTIME_PUSH_URL=url,
-            REALTIME_PUSH_SECRET=secret,
-        )
+@pytest.mark.parametrize("name", ["REALTIME_PUSH_URL", *WORKER_SETTINGS])
+def test_production_cloudflare_requires_url_and_worker_client(name):
+    values = {
+        "ENVIRONMENT": "production", "REALTIME_BACKEND": "cloudflare", "REALTIME_PUSH_URL": PUSH_URL, **WORKER_SETTINGS,
+    }
+    assert Settings(**values).REALTIME_BACKEND == "cloudflare"
+
+    with pytest.raises(ValueError, match=f"REALTIME_BACKEND=cloudflare에는 {name} 값이"):
+        Settings(**{**values, name: ""})
 
 
 def test_development_cloudflare_allows_empty_url():
