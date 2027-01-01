@@ -354,7 +354,7 @@ watchdog==6.0.0
     # via mkdocs
 watchfiles==1.1.1
     # via -r requirements.txt
-wcmatch==12.0.3
+wcmatch==13.0
     # via mkdocs-include-markdown-plugin
 websockets==16.0
     # via -r requirements.txt
