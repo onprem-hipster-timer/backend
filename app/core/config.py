@@ -35,7 +35,7 @@ REALTIME_WORKER_SETTINGS = (
     "REALTIME_WORKER_CLIENT_ID", "REALTIME_WORKER_CLIENT_SECRET", "REALTIME_WORKER_AUDIENCE", "OIDC_ISSUER_URL",
 )
 # 서버끼리 부르는 토큰의 audience 설정 (Settings.validate_service_audiences)
-SERVICE_AUDIENCE_SETTINGS = ("REALTIME_WORKER_AUDIENCE",)
+SERVICE_AUDIENCE_SETTINGS = ("REALTIME_WORKER_AUDIENCE", "NOTIFICATION_DISPATCH_JWT_AUDIENCE")
 
 
 def _require_http_url(name: str, value: str) -> None:
@@ -183,6 +183,11 @@ class Settings(BaseSettings):
     PUSH_SUBSCRIPTION_LIMIT: int = Field(default=20, ge=1)  # 사용자당 구독 수. 넘으면 가장 오래 등록되지 않은 구독부터 지운다
     # 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수. 넘은 알림은 보내지 않는다
     NOTIFICATION_INSTANT_HOURLY_LIMIT: int = Field(default=20, ge=1)
+    # POST /internal/notifications/dispatch를 부르는 토큰 (app/api/internal.py). 발급자와 서명 키는 회원 토큰과 같고, aud에
+    # NOTIFICATION_DISPATCH_JWT_AUDIENCE가 있고 sub가 NOTIFICATION_DISPATCH_JWT_SUBJECTS(콤마 구분) 중 하나여야 한다.
+    # 둘 중 하나라도 비어 있으면 그 엔드포인트는 404. NOTIFICATION_DISPATCH_JWT_AUDIENCE는 다른 audience 설정과 달라야 한다
+    NOTIFICATION_DISPATCH_JWT_AUDIENCE: str = ""
+    NOTIFICATION_DISPATCH_JWT_SUBJECTS: str = ""
     APP_BASE_URL: str = ""  # 알림을 눌렀을 때 열 프런트 주소. http(s)만 받는다. 푸시를 켜면 필요하다
 
     # Rate Limit 설정
@@ -455,6 +460,11 @@ class Settings(BaseSettings):
     def kratos_hook_jwt_subjects(self) -> list[str]:
         """KRATOS_HOOK_JWT_SUBJECTS를 리스트로 반환"""
         return [subject.strip() for subject in self.KRATOS_HOOK_JWT_SUBJECTS.split(",") if subject.strip()]
+
+    @property
+    def notification_dispatch_jwt_subjects(self) -> list[str]:
+        """NOTIFICATION_DISPATCH_JWT_SUBJECTS를 리스트로 반환"""
+        return [subject.strip() for subject in self.NOTIFICATION_DISPATCH_JWT_SUBJECTS.split(",") if subject.strip()]
 
     @property
     def push_enabled(self) -> bool:

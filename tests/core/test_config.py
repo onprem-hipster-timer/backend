@@ -457,7 +457,7 @@ class TestMcpSettings:
 class TestServiceAudiences:
     """서버끼리 부르는 토큰의 audience는 다른 audience 설정과 겹치지 않는다"""
 
-    SERVICE = ["REALTIME_WORKER_AUDIENCE"]
+    SERVICE = ["REALTIME_WORKER_AUDIENCE", "NOTIFICATION_DISPATCH_JWT_AUDIENCE"]
     OTHERS = ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE", "MCP_RESOURCE"]
 
     @pytest.mark.parametrize("name", SERVICE)
@@ -466,6 +466,10 @@ class TestServiceAudiences:
         value = "https://aud.example.com"
         with pytest.raises(ValidationError, match=f"{name}는 {other}와 달라야"):
             Settings(**{name: value, other: value})
+
+    def test_서버끼리_부르는_토큰의_audience도_서로_달라야_한다(self):
+        with pytest.raises(ValidationError, match="NOTIFICATION_DISPATCH_JWT_AUDIENCE와 달라야"):
+            Settings(**dict.fromkeys(self.SERVICE, "https://aud.example.com"))
 
     def test_서로_다르거나_모두_비어_있으면_기동한다(self):
         names = self.SERVICE + self.OTHERS

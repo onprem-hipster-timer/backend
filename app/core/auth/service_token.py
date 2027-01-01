@@ -4,7 +4,7 @@
 Authorization: Bearer <JWT>를 회원 토큰과 같은 발급자·서명 키로 검증한다 (app/core/auth/client.py).
 토큰이 없거나 서명·발급자·만료가 맞지 않으면 401, aud나 sub가 맞지 않으면 403.
 
-테스트: tests/domain/guest/test_kratos_hook_token.py
+테스트: tests/domain/guest/test_kratos_hook_token.py, tests/domain/notification/test_dispatch_endpoint.py
 """
 from collections.abc import Collection
 
