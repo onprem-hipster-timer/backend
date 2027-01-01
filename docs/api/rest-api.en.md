@@ -130,6 +130,22 @@ PUT    /v1/guests/me/consent              # Record the guest's consent (guest JW
 
 Guests sign in with `handle` and their password on the authentication server, like members, and get JWTs the same way. Lookup, creation and self-deletion need a Turnstile token (`X-Turnstile-Token` header), and each token is accepted once. Reading and recording consent take no token. Like members, guests create the account and sign in first, then consent. `consent_version`, `consent_required` and `consent_notice` of the consent status mean the same as the fields of the member profile (a guest's `consent_notice.seen_at` is always `null`), and the body of recording consent is the same as the member's `PUT /v1/users/me/consent`, so the optional `analytics` item is recorded by the same rules. With `CONSENT_ENFORCED`, a guest that has not consented to the current version, including a guest just created, gets `428` (`message: "consent_required"`) on guest routes other than reading or recording consent and self-deletion. Guest tokens get `403` on every authenticated route other than the ones above and the guest routes of the resource they belong to. See the [Guest guide](../guides/guest.ko.md).
 
+### Push
+
+```http
+GET    /v1/push/config                    # Whether push is on and the VAPID public key
+PUT    /v1/push/subscriptions             # Register a subscription (replaces the one with the same endpoint)
+DELETE /v1/push/subscriptions             # Delete a subscription
+POST   /v1/push/test                      # Send a test notification to all own subscriptions
+```
+
+!!! info "Push subscriptions"
+    `GET /v1/push/config` returns `{"enabled": true, "vapid_public_key": "..."}`. Without the push settings ([Configuration](../getting-started/configuration.en.md#web-push)), `enabled` is `false`, `vapid_public_key` is `null`, and registering and test sending return `404`.
+    The body of `PUT /v1/push/subscriptions` is `{"endpoint": "https://...", "keys": {"p256dh": "...", "auth": "..."}, "locale": "ko-KR", "timezone": "Asia/Seoul"}` and the response is `204`. `endpoint` and `keys` are the values of the browser's `PushSubscription.toJSON()`. An `endpoint` that is not an https URL of an allowed push service (`PUSH_ENDPOINT_ALLOWED_HOSTS`) returns `422`. Clients register again every time the app opens. Registering the same `endpoint` again replaces its contents and makes the current user its owner. When a user has more subscriptions than `PUSH_SUBSCRIPTION_LIMIT`, the ones registered least recently are deleted first.
+    The body of `DELETE /v1/push/subscriptions` is `{"endpoint": "https://..."}` and the response is `204`. Call it on logout. It returns `404` when the caller has no subscription with that `endpoint`.
+    `POST /v1/push/test` returns `{"results": [{"outcome": "ok", "status": 201}]}`, one item per subscription. `outcome` is `ok` (accepted by the push service), `gone` (the subscription no longer exists and was deleted), `retry` (temporary error) or `rejected` (refused by the push service, or the subscription cannot be sent to). `status` is the push service's response status, or `null` when there was no response. A subscription with 3 or more consecutive `rejected` results spanning more than a day is deleted.
+    Members only; guest tokens get `403`. Purging the account deletes its subscriptions.
+
 ### Holidays
 
 ```http

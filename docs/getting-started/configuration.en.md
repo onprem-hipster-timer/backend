@@ -150,6 +150,27 @@ With `ENVIRONMENT=production` and `REALTIME_BACKEND=cloudflare`, startup fails i
     friend-request matching index and is not exposed through search, lists, or API responses.
     There is no separate HMAC secret setting.
 
+## Web Push
+
+Push notifications to installed web apps and browsers. Push is off when any of the three VAPID values is empty, and `enabled` in `GET /v1/push/config` is `false`.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `VAPID_PUBLIC_KEY` | Public key browsers subscribe with (URL-safe Base64) | - |
+| `VAPID_PRIVATE_KEY` | Private key paired with `VAPID_PUBLIC_KEY`. Keep it out of the repository | - |
+| `VAPID_SUBJECT` | Address where push services can contact the operator. Startup fails unless it is a `mailto:` or `https://` address without spaces or angle brackets | - |
+| `APP_BASE_URL` | Frontend URL opened when a notification is clicked. Startup fails unless it is an http(s) URL without spaces or control characters. Required when push is on | - |
+| `PUSH_ENDPOINT_ALLOWED_HOSTS` | Push service hosts accepted in subscription endpoints, separated by commas. An entry starting with `*.` covers every host below it. Checked both when registering and when sending | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com` |
+| `PUSH_SUBSCRIPTION_LIMIT` | Subscriptions per user (1 or more). Beyond it, the subscriptions registered least recently are deleted first | `20` |
+
+With push on, startup fails if the two keys are not a pair or `APP_BASE_URL` is empty.
+
+Create the keys with the command below and put the two printed lines in the environment. Changing the keys makes existing subscriptions unusable, so every device has to subscribe again.
+
+```bash
+python scripts/generate_vapid_keys.py
+```
+
 ## Rate Limiting
 
 **HTTP Rate Limiting:**

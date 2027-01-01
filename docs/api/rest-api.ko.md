@@ -148,6 +148,22 @@ PUT    /v1/guests/me/consent              # 게스트의 약관 동의 기록 (�
 
 게스트는 `handle`과 비밀번호로 회원처럼 인증 서버에서 로그인하고 JWT를 받습니다. 이름 찾기·생성·자기 삭제에는 Turnstile 토큰(`X-Turnstile-Token` 헤더)이 필요하고, 토큰은 한 번만 쓸 수 있습니다. 약관 동의 조회·기록은 토큰을 받지 않습니다. 게스트는 회원처럼 계정을 만들고 로그인한 뒤 동의합니다. 동의 상태의 `consent_version`·`consent_required`·`consent_notice`는 회원 프로필의 같은 필드와 뜻이 같고(게스트의 `consent_notice.seen_at`은 항상 `null`), 동의 기록의 본문은 회원의 `PUT /v1/users/me/consent`와 같아 선택 항목 `analytics`도 같은 규칙으로 기록합니다. `CONSENT_ENFORCED`면 현재 약관 버전에 동의하지 않은 게스트(방금 만든 게스트 포함)는 동의 조회·기록과 자기 삭제 밖의 게스트 경로가 `428`(`message: "consent_required"`)입니다. 게스트 토큰은 위 경로와 게스트를 받는 리소스 경로(미팅의 조회·참여·가능 시간·결과, [미팅 가이드](../guides/meeting.ko.md#접근-권한)) 외의 모든 인증 경로에서 `403`입니다. 자세한 내용은 [게스트 가이드](../guides/guest.ko.md)를 봅니다.
 
+### 푸시 (Push)
+
+```http
+GET    /v1/push/config                    # 푸시 사용 여부와 VAPID 공개 키
+PUT    /v1/push/subscriptions             # 구독 등록 (endpoint가 같으면 바꿈)
+DELETE /v1/push/subscriptions             # 구독 삭제
+POST   /v1/push/test                      # 내 모든 구독으로 시험 알림 전송
+```
+
+!!! info "푸시 구독"
+    `GET /v1/push/config`의 응답은 `{"enabled": true, "vapid_public_key": "..."}`입니다. 푸시 설정([설정](../getting-started/configuration.ko.md#web-push))이 없으면 `enabled`가 `false`, `vapid_public_key`가 `null`이고, 구독 등록과 시험 전송은 `404`입니다.
+    `PUT /v1/push/subscriptions`의 본문은 `{"endpoint": "https://...", "keys": {"p256dh": "...", "auth": "..."}, "locale": "ko-KR", "timezone": "Asia/Seoul"}`이고 `204`로 답합니다. `endpoint`와 `keys`는 브라우저의 `PushSubscription.toJSON()` 값입니다. `endpoint`가 허용한 푸시 서버(`PUSH_ENDPOINT_ALLOWED_HOSTS`)의 https 주소가 아니면 `422`입니다. 앱을 열 때마다 다시 등록합니다. 같은 `endpoint`를 다시 등록하면 내용을 바꾸고 소유자를 현재 사용자로 둡니다. 사용자의 구독이 `PUSH_SUBSCRIPTION_LIMIT`를 넘으면 가장 오래 등록되지 않은 구독부터 지웁니다.
+    `DELETE /v1/push/subscriptions`의 본문은 `{"endpoint": "https://..."}`이고 `204`로 답합니다. 로그아웃할 때 부릅니다. 그 `endpoint`의 내 구독이 없으면 `404`입니다.
+    `POST /v1/push/test`의 응답은 `{"results": [{"outcome": "ok", "status": 201}]}`이고 구독마다 하나입니다. `outcome`은 `ok`(푸시 서버가 접수함), `gone`(구독이 없어져 지움), `retry`(일시 오류), `rejected`(푸시 서버가 거절했거나 보낼 수 없는 구독)입니다. `status`는 푸시 서버의 응답 상태이고, 응답을 받지 못했으면 `null`입니다. `rejected`가 3번 이상, 하루 넘게 이어진 구독은 지웁니다.
+    회원만 부를 수 있고 게스트 토큰은 `403`입니다. 계정을 파기하면 구독도 지웁니다.
+
 ### 공휴일 (Holidays)
 
 ```http
