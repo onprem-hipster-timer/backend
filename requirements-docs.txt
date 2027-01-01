@@ -41,7 +41,7 @@ beautifulsoup4==4.14.3
     # via mkdocs-swagger-ui-tag
 bracex==3.2.3
     # via wcmatch
-cachetools==8.0.0
+cachetools==8.0.5
     # via -r requirements.txt
 certifi==2026.11.20
     # via
