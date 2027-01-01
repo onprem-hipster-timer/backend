@@ -38,8 +38,9 @@ class Skip:
 
 @dataclass(frozen=True)
 class Reschedule:
-    """due_at으로 미룬다"""
+    """due_at으로 미루고 유효 시간을 expires_at까지로 바꾼다"""
     due_at: datetime
+    expires_at: datetime
 
 
 Decision = Send | Skip | Reschedule

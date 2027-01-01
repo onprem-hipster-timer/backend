@@ -135,7 +135,7 @@ def _deliver(
         logger.info("notification_rescheduled id=%s due_at=%s", notification_id, decision.due_at.isoformat())
         crud.finish(
             session, notification_id, claimed_at, NotificationStatus.PENDING,
-            due_at=decision.due_at, retry_at=None, attempts=attempts - 1,
+            due_at=decision.due_at, expires_at=decision.expires_at, retry_at=None, attempts=attempts - 1,
         )
         return NotificationStatus.PENDING
 

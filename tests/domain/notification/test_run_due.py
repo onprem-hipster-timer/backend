@@ -169,13 +169,23 @@ class TestSkip:
     def test_리졸버가_미루면_그_시각에_보내고_미룬_횟수는_시도로_세지_않는다(self, ledger, decisions):
         ledger.schedule("k")
         for minute in range(5):
-            decisions["k"] = Reschedule(NOW + (minute + 1) * MINUTE)
+            decisions["k"] = Reschedule(NOW + (minute + 1) * MINUTE, NOW + HOUR)
             assert ledger.run(NOW + minute * MINUTE).next_due_at == NOW + (minute + 1) * MINUTE
         assert ledger.sent_to() == []
         del decisions["k"]
 
         assert ledger.run(NOW + 5 * MINUTE).sent == 1
         assert ledger.row("k").attempts == 1
+
+    def test_리졸버가_미루면_유효_시간도_바뀐_값을_따른다(self, ledger, decisions):
+        ledger.schedule("k", expires_at=NOW + MINUTE)
+        decisions["k"] = Reschedule(NOW + HOUR, NOW + HOUR + 90 * SECOND)
+        ledger.run()
+        del decisions["k"]
+
+        assert ledger.row("k").expires_at == NOW + HOUR + 90 * SECOND
+        assert ledger.run(NOW + HOUR).sent == 1
+        assert ledger.sender.sent[0][1].ttl == 90
 
 
 class TestSendResults:
@@ -251,7 +261,7 @@ class TestRetry:
         _respond(ledger, a=SendResult("retry", 503))
         ledger.schedule("k")
         ledger.run()
-        decisions["k"] = Reschedule(NOW + HOUR)
+        decisions["k"] = Reschedule(NOW + HOUR, NOW + 2 * HOUR)
 
         assert ledger.run(NOW + MINUTE).next_due_at == NOW + HOUR
         assert ledger.row("k").retry_at is None
