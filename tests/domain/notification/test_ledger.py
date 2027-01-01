@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from app.crud import notification as crud
+from app.crud.account_deletion import delete_user_data
 from app.domain.notification.service import cancel
 from app.models.notification import NotificationKind, NotificationStatus
 from tests.domain.notification.conftest import HOUR, NOW
@@ -181,3 +182,16 @@ class TestListDue:
 
         with ledger.session() as session:
             assert crud.next_due_at(session) == NOW + HOUR
+
+
+def test_계정을_파기하면_그_사용자가_받을_알림만_지운다(ledger):
+    ledger.subscribe("user-b", "b")
+    ledger.schedule("mine")
+    ledger.schedule("other", owner_id="user-b")
+
+    with ledger.session() as session:
+        delete_user_data(session, "user-a", None)
+        session.commit()
+
+    assert ledger.row("mine") is None
+    assert ledger.row("other") is not None
