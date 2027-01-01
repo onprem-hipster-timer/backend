@@ -4,7 +4,7 @@ Kratos 훅 수신 엔드포인트 (/internal/kratos/hooks/*)
 게스트를 켠 Kratos 설정의 web_hook이 호출한다 (https://onprem-hipster-timer.github.io/auth/features/guest/). 공개 OpenAPI 스키마에 넣지 않는다.
 
 - GUEST_ENABLED가 꺼져 있으면 404 (토큰 확인보다 먼저)
-- Authorization: Bearer <JWT>를 회원 토큰과 같은 발급자·서명 키로 검증한다 (app/core/auth/client.py). 토큰이 없거나
+- Authorization: Bearer <JWT>를 회원 토큰과 같은 발급자·서명 키로 검증한다 (app/core/auth/service_token.py). 토큰이 없거나
   서명·발급자·만료가 맞지 않으면 401, aud에 KRATOS_HOOK_JWT_AUDIENCE가 없거나 sub가 KRATOS_HOOK_JWT_SUBJECTS에 없으면 403
 - 허용은 200 `{}`, 거절은 403과 Kratos 메시지 형식(`messages`). Kratos는 거절을 플로우 메시지로 돌려준다
 
@@ -23,8 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import app.core.config as app_config
-from app.core.auth.audience import ANY_AUDIENCE
-from app.core.auth.client import oidc_client, token_audiences
+from app.core.auth.service_token import verify_service_token
 from app.domain.guest import service
 
 # 거절 메시지의 Kratos text id
@@ -45,19 +44,10 @@ class SettingsHookBody(BaseModel):
 
 
 async def _authorize(authorization: str | None) -> None:
-    """서명·발급자·만료는 verify_token이 보고(401), aud와 sub는 여기서 본다(403)"""
     settings = app_config.settings
     if not settings.GUEST_ENABLED:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    claims = await oidc_client.verify_token(token, ANY_AUDIENCE)
-    if (
-            settings.KRATOS_HOOK_JWT_AUDIENCE not in token_audiences(claims)
-            or claims.get("sub") not in settings.kratos_hook_jwt_subjects
-    ):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    await verify_service_token(authorization, settings.KRATOS_HOOK_JWT_AUDIENCE, settings.kratos_hook_jwt_subjects)
 
 
 def _allowed() -> JSONResponse:
