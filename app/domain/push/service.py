@@ -3,7 +3,7 @@ Push Service
 
 Web Push 구독의 등록·삭제, 시험 전송, 전송 결과에 따른 구독 정리
 
-테스트: tests/domain/push/test_service.py, tests/test_push_subscriptions_e2e.py
+테스트: tests/domain/push/test_service.py, tests/test_push_subscriptions_e2e.py, tests/domain/notification/test_timer_finished.py
 """
 import hashlib
 from datetime import datetime, timedelta
@@ -15,6 +15,7 @@ from sqlmodel import Session
 import app.core.config as app_config
 from app.core.auth import CurrentUser
 from app.crud import push_subscription as crud
+from app.domain.notification.timer_finished import schedule_running_timers
 from app.domain.push.exceptions import PushSubscriptionNotFoundError
 from app.domain.push.schema.dto import PushSubscriptionUpsert
 from app.models.base import utc_now_naive
@@ -74,6 +75,7 @@ class PushService:
         """endpoint의 구독을 만들거나 바꾸고, 소유자를 현재 사용자로 둔다
 
         사용자의 구독이 PUSH_SUBSCRIPTION_LIMIT를 넘으면 가장 오래 등록되지 않은 구독부터 지운다.
+        구독이 없는 동안 시작한 타이머에는 종료 알림이 없으므로, 구독을 만들면 실행 중인 타이머의 종료 알림을 예약한다.
         """
         settings = app_config.settings
         values = {
@@ -86,12 +88,15 @@ class PushService:
             "last_seen_at": utc_now_naive(),
         }
         subscription = crud.get_by_endpoint_for_update(self.session, data.endpoint)
-        if subscription is None:
+        is_new = subscription is None
+        if is_new:
             subscription = self._create(data, values)
         subscription.sqlmodel_update(data.model_dump(), update=values)
         self.session.flush()
         for stale in crud.get_subscriptions(self.session, self.owner_id)[settings.PUSH_SUBSCRIPTION_LIMIT:]:
             crud.delete_subscription(self.session, stale)
+        if is_new:
+            schedule_running_timers(self.session, self.owner_id)
         return subscription
 
     def _create(self, data: PushSubscriptionUpsert, values: dict) -> PushSubscription:

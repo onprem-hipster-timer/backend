@@ -11,6 +11,7 @@ import pytest
 from sqlmodel import select
 
 import app.core.config as app_config
+from app.domain.notification import timer_finished
 from app.domain.timer import event_handlers, service
 from app.domain.timer.schema import dto
 from app.models.notification import Notification, NotificationKind, NotificationStatus
@@ -18,7 +19,7 @@ from app.models.timer import TimerSession
 from app.shared import uow
 from app.webpush.sender import SendResult
 from tests.domain.notification.conftest import NOW, Ledger
-from tests.webpush.helpers import FakePushSender, turn_push_on
+from tests.webpush.helpers import Device, FakePushSender, turn_push_on
 
 MINUTE = timedelta(minutes=1)
 SECOND = timedelta(seconds=1)
@@ -29,10 +30,10 @@ END = START + 25 * MINUTE  # 할당한 25분이 끝나는 시각
 
 @pytest.fixture
 def clock(monkeypatch):
-    """타이머 명령이 읽는 현재 시각(now). 바꾸기 전에는 START에 멈춰 있다"""
+    """타이머 명령과 알림 예약이 읽는 현재 시각(now). 바꾸기 전에는 START에 멈춰 있다"""
     clock = SimpleNamespace(now=START)
     monkeypatch.setattr(service, "datetime", SimpleNamespace(now=lambda tz=None: clock.now))
-    for module in (dto, event_handlers):
+    for module in (dto, event_handlers, timer_finished):
         monkeypatch.setattr(module, "utc_now_naive", lambda: clock.now)
     return clock
 
@@ -81,6 +82,11 @@ class Client:
         return self.call("post", "/v1/schedules", json={
             "title": "일정", "start_time": "2027-01-01T12:00:00Z", "end_time": "2027-01-01T13:00:00Z",
         }).json()["id"]
+
+    def subscribe(self, device: Device) -> None:
+        self.call("put", "/v1/push/subscriptions", json={
+            "endpoint": device.endpoint, "keys": device.keys, "locale": "ko-KR", "timezone": "Asia/Seoul",
+        })
 
 
 @pytest.fixture
@@ -416,3 +422,56 @@ class TestSubscription:
 
         assert _rows(ledger) == []
         assert _kicks(after_commit_items) == []
+
+    def test_타이머가_도는_중에_구독을_만들면_종료_알림을_예약하고_깨운다(self, me, ledger, clock, after_commit_items):
+        timer_id = me.start()
+        clock.now = END - SECOND
+
+        me.subscribe(Device())
+
+        _assert_scheduled(ledger, timer_id, END)
+        assert _kicks(after_commit_items) == [END]
+        assert ledger.run(END).sent == 1
+
+    def test_구독을_만들_때_돌고_있는_타이머가_많아도_모두_예약한다(self, me, ledger):
+        timer_ids = {me.start() for _ in range(12)}
+
+        me.subscribe(Device())
+
+        assert {str(row.resource_id) for row in _rows(ledger)} == timer_ids
+
+    def test_멈췄거나_끝난_타이머와_다른_사람의_타이머는_예약하지_않는다(self, multi_user_e2e, me, ledger, clock):
+        me.start(allocated_duration=10 * 60)  # 끝났지만 아직 확정되지 않은 타이머
+        expired, paused, stopped, cancelled = (me.start(allocated_duration=n * 60) for n in (10, 25, 25, 25))
+        Client(multi_user_e2e.as_user("user-b")).start()
+        clock.now = START + 10 * MINUTE
+        me.pause(expired)
+        me.pause(paused)
+        me.finish(stopped, "stop")
+        me.finish(cancelled, "cancel")
+
+        me.subscribe(Device())
+
+        assert _rows(ledger) == []
+
+    def test_이미_있는_구독을_다시_등록하면_예약하지_않는다(self, me, ledger):
+        device = Device()
+        me.subscribe(device)
+        timer_id = me.start()
+        with ledger.session() as session:
+            session.delete(_row(ledger, timer_id))
+            session.commit()
+
+        me.subscribe(device)
+
+        assert _rows(ledger) == []
+
+    def test_기기를_하나_더_등록해도_알림은_하나다(self, me, ledger):
+        me.subscribe(Device("https://push.example.com/a"))
+        timer_id = me.start()
+
+        me.subscribe(Device("https://push.example.com/b"))
+
+        _assert_scheduled(ledger, timer_id, END)
+        ledger.run(END)
+        assert sorted(ledger.sent_to()) == ["a", "b"]
