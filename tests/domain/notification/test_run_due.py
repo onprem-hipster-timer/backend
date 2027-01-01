@@ -221,6 +221,41 @@ class TestRetry:
         assert ledger.run(NOW + MINUTE).sent == 1
         assert (ledger.row("k").attempts, ledger.row("k").last_error) == (2, None)
 
+    def test_재시도로_보낸_알림을_원래_시각으로_다시_예약해도_한_번만_보낸다(self, ledger):
+        _respond(ledger, a=SendResult("retry", 503))
+        ledger.schedule("k")
+        ledger.run()
+        assert (ledger.row("k").due_at, ledger.row("k").retry_at) == (NOW, NOW + MINUTE)
+        _respond(ledger, a=SendResult("ok", 201))
+        ledger.run(NOW + MINUTE)
+        ledger.sender.sent.clear()
+
+        ledger.schedule("k")
+
+        assert ledger.run(NOW + 2 * MINUTE) == RunResult(sent=0, skipped=0, failed=0, next_due_at=None)
+        assert ledger.row("k").status == SENT
+        assert ledger.sent_to() == []
+
+    def test_재시도를_기다리는_알림을_다른_시각으로_예약하면_새_시각에_보낸다(self, ledger):
+        _respond(ledger, a=SendResult("retry", 429, 300.0))
+        ledger.schedule("k")
+        ledger.run()
+        _respond(ledger, a=SendResult("ok", 201))
+
+        ledger.schedule("k", NOW + MINUTE)
+
+        assert ledger.run(NOW + MINUTE).sent == 1
+        assert ledger.row("k").attempts == 1
+
+    def test_재시도_때_리졸버가_미루면_재시도_시각은_지운다(self, ledger, decisions):
+        _respond(ledger, a=SendResult("retry", 503))
+        ledger.schedule("k")
+        ledger.run()
+        decisions["k"] = Reschedule(NOW + HOUR)
+
+        assert ledger.run(NOW + MINUTE).next_due_at == NOW + HOUR
+        assert ledger.row("k").retry_at is None
+
     def test_3번까지_시도하고_failed로_닫는다(self, ledger):
         _respond(ledger, a=SendResult("retry", 503))
         ledger.schedule("k")

@@ -11,6 +11,7 @@ from app.models.notification import NotificationKind, NotificationStatus
 from tests.domain.notification.conftest import HOUR, NOW
 
 MINUTE = timedelta(minutes=1)
+SECOND = timedelta(seconds=1)
 PENDING, SENDING, SENT, SKIPPED, FAILED = NotificationStatus
 
 
@@ -28,7 +29,7 @@ class TestSchedule:
         row = ledger.row("k")
         assert (row.owner_id, row.kind, row.resource_id) == ("user-a", NotificationKind.FRIEND_REQUEST, resource_id)
         assert (row.due_at, row.expires_at, row.payload) == (NOW, NOW + HOUR, {"n": 1})
-        assert (row.status, row.attempts, row.claimed_at, row.sent_at) == (PENDING, 0, None, None)
+        assert (row.status, row.attempts, row.retry_at, row.claimed_at, row.sent_at) == (PENDING, 0, None, None, None)
 
     def test_같은_키로_다시_예약하면_행을_늘리지_않고_내용을_바꾼다(self, ledger):
         ledger.schedule("k", NOW, payload={"n": 1})
@@ -63,13 +64,13 @@ class TestSchedule:
     @pytest.mark.parametrize("status", [SENT, SENDING, SKIPPED, FAILED])
     def test_끝났거나_보내는_중인_알림을_다른_시각으로_예약하면_처음부터_다시_보낸다(self, ledger, status):
         ledger.schedule("k", NOW)
-        ledger.change("k", status=status, attempts=3, claimed_at=NOW, sent_at=NOW, last_error="503")
+        ledger.change("k", status=status, attempts=3, retry_at=NOW + 2 * HOUR, claimed_at=NOW, sent_at=NOW, last_error="503")
 
         ledger.schedule("k", NOW + HOUR)
 
         row = ledger.row("k")
         assert (row.status, row.due_at, row.attempts) == (PENDING, NOW + HOUR, 0)
-        assert (row.claimed_at, row.last_error) == (None, None)
+        assert (row.retry_at, row.claimed_at, row.last_error) == (None, None, None)
         assert row.sent_at == NOW
 
     def test_건너뛴_알림은_같은_시각으로_예약해도_다시_보낸다(self, ledger):
@@ -129,8 +130,15 @@ class TestClaim:
         ledger.schedule("k", NOW)
         ledger.schedule("k", NOW + HOUR)
 
-        assert self._claim(ledger, seen_due_at=NOW) is False
+        assert self._claim(ledger, seen_due_at=NOW, now=NOW + HOUR) is False
         assert ledger.row("k").status == PENDING
+
+    def test_읽은_뒤에_다른_실행이_재시도로_미뤘으면_그_시각부터_잡는다(self, ledger):
+        ledger.schedule("k")
+        ledger.change("k", retry_at=NOW + MINUTE)
+
+        assert self._claim(ledger, now=NOW + 59 * SECOND) is False
+        assert self._claim(ledger, now=NOW + MINUTE) is True
 
 
 class TestFinish:
@@ -172,6 +180,22 @@ class TestListDue:
         with ledger.session() as session:
             assert [n.dedupe_key for n in crud.list_due(session, NOW, 10)] == ["-10", "-5", "0"]
             assert [n.dedupe_key for n in crud.list_due(session, NOW, 2)] == ["-10", "-5"]
+
+    def test_재시도를_기다리는_행은_재시도_시각으로_고르고_줄_세운다(self, ledger):
+        for key, due_at, retry_at in [
+            ("retry", NOW - HOUR, NOW), ("waiting", NOW - 2 * HOUR, NOW + SECOND), ("new", NOW - MINUTE, None),
+        ]:
+            ledger.schedule(key, due_at)
+            ledger.change(key, retry_at=retry_at)
+
+        with ledger.session() as session:
+            assert [n.dedupe_key for n in crud.list_due(session, NOW, 10)] == ["new", "retry"]
+            assert [n.dedupe_key for n in crud.list_due(session, NOW, 1)] == ["new"]
+            assert crud.count_overdue(session, NOW) == 1
+        for key in ("retry", "new"):
+            ledger.change(key, status=SENT)
+        with ledger.session() as session:
+            assert crud.next_due_at(session) == NOW + SECOND
 
     def test_남은_pending의_가장_이른_시각을_돌려주고_없으면_None이다(self, ledger):
         with ledger.session() as session:

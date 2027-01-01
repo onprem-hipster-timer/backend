@@ -41,6 +41,7 @@ class Notification(UUIDBase, TimestampMixin, table=True):
     dedupe_key: str  # 알림 하나의 고정 키
     resource_id: UUID | None = Field(default=None, nullable=True)  # 리졸버가 다시 읽을 원본의 id
     due_at: NaiveDatetime  # 보낼 시각(UTC)
+    retry_at: NaiveDatetime | None = Field(default=None, nullable=True)  # 일시 오류 뒤 다시 보낼 시각(UTC). due_at보다 뒤다
     expires_at: NaiveDatetime  # 이 시각(UTC)부터는 보내지 않는다
     status: NotificationStatus = Field(
         default=NotificationStatus.PENDING,

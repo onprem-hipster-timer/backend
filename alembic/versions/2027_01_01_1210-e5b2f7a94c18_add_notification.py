@@ -37,6 +37,7 @@ def upgrade() -> None:
         sa.Column('dedupe_key', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column('resource_id', sa.Uuid(), nullable=True),
         sa.Column('due_at', sa.DateTime(), nullable=False),
+        sa.Column('retry_at', sa.DateTime(), nullable=True),
         sa.Column('expires_at', sa.DateTime(), nullable=False),
         sa.Column('status', sa.Enum('pending', 'sending', 'sent', 'skipped', 'failed',
                                     name='notificationstatus', native_enum=False), nullable=False),

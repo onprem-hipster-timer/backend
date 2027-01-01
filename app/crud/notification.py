@@ -13,6 +13,8 @@ from sqlmodel import Session, select
 from app.models.notification import INSTANT_KINDS, Notification, NotificationStatus
 
 _INSERT = {"sqlite": sqlite.insert, "postgresql": postgresql.insert}
+# pending 행을 보낼 수 있게 되는 시각
+_READY_AT = func.coalesce(Notification.retry_at, Notification.due_at)
 
 
 def upsert(session: Session, row: Notification) -> UUID | None:
@@ -22,8 +24,8 @@ def upsert(session: Session, row: Notification) -> UUID | None:
     sent_at은 마지막으로 보낸 시각이라 지우지 않는다.
     """
     insert = _INSERT[session.get_bind().dialect.name](Notification).values(row.model_dump())
-    changed = ("kind", "resource_id", "due_at", "expires_at", "status", "payload", "attempts", "claimed_at",
-               "last_error", "updated_at")
+    changed = ("kind", "resource_id", "due_at", "retry_at", "expires_at", "status", "payload", "attempts",
+               "claimed_at", "last_error", "updated_at")
     statement = insert.on_conflict_do_update(
         index_elements=["owner_id", "dedupe_key"],
         set_={name: insert.excluded[name] for name in changed},
@@ -60,31 +62,32 @@ def skip_expired(session: Session, now: datetime, error: str) -> list[UUID]:
     return list(session.execute(statement).scalars())
 
 
-def count_overdue(session: Session, due_before: datetime) -> int:
-    """due_at이 due_before보다 이른데 아직 pending인 행의 수"""
+def count_overdue(session: Session, ready_before: datetime) -> int:
+    """ready_before보다 먼저 보낼 수 있었는데 아직 pending인 행의 수"""
     statement = select(func.count()).select_from(Notification).where(
-        Notification.status == NotificationStatus.PENDING, Notification.due_at < due_before,
+        Notification.status == NotificationStatus.PENDING, _READY_AT < ready_before,
     )
     return session.exec(statement).one()
 
 
 def list_due(session: Session, now: datetime, limit: int) -> list[Notification]:
-    """보낼 시각이 된 pending 행. due_at이 이른 것부터"""
+    """보낼 시각이 된 pending 행. 이른 것부터"""
     statement = (
         select(Notification)
-        .where(Notification.status == NotificationStatus.PENDING, Notification.due_at <= now)
-        .order_by(Notification.due_at)
+        .where(Notification.status == NotificationStatus.PENDING, _READY_AT <= now)
+        .order_by(_READY_AT)
         .limit(limit)
     )
     return list(session.exec(statement).all())
 
 
 def claim(session: Session, notification_id: UUID, seen_due_at: datetime, now: datetime) -> bool:
-    """읽었을 때의 due_at 그대로 pending이면 sending으로 바꾼다. 바꿨으면 True"""
+    """읽었을 때의 due_at 그대로 pending이고 보낼 시각이 됐으면 sending으로 바꾼다. 바꿨으면 True"""
     statement = update(Notification).where(
         Notification.id == notification_id,
         Notification.status == NotificationStatus.PENDING,
         Notification.due_at == seen_due_at,
+        _READY_AT <= now,
     ).values(status=NotificationStatus.SENDING, claimed_at=now, attempts=Notification.attempts + 1)
     return session.execute(statement).rowcount == 1
 
@@ -113,8 +116,8 @@ def finish(
 
 
 def next_due_at(session: Session) -> datetime | None:
-    """남은 pending 행의 가장 이른 due_at"""
-    return session.exec(select(func.min(Notification.due_at)).where(
+    """남은 pending 행을 보낼 수 있게 되는 가장 이른 시각"""
+    return session.exec(select(func.min(_READY_AT)).where(
         Notification.status == NotificationStatus.PENDING,
     )).one()
 

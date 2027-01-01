@@ -38,7 +38,7 @@ STUCK_AFTER = timedelta(minutes=2)
 MAX_ATTEMPTS = 3
 # 일시 오류 뒤 다시 보낼 때까지의 최소 시간. 푸시 서버의 Retry-After가 더 길면 그 시간을 따른다
 RETRY_DELAY_SECONDS = 60.0
-# due_at이 이보다 오래 지난 pending 행은 깨우기가 밀린 것으로 보고 수를 로그에 남긴다
+# 보낼 시각이 이보다 오래 지난 pending 행은 깨우기가 밀린 것으로 보고 수를 로그에 남긴다
 OVERDUE_AFTER = timedelta(minutes=5)
 INSTANT_WINDOW = timedelta(hours=1)
 
@@ -50,13 +50,13 @@ class RunResult:
     sent: int
     skipped: int
     failed: int
-    next_due_at: datetime | None  # 남은 pending 행의 가장 이른 due_at
+    next_due_at: datetime | None  # 남은 pending 행을 보낼 수 있게 되는 가장 이른 시각
 
 
 def run_due(
         now: datetime, *, limit: int = 100, sender_factory: Callable[[], PushSender] = create_push_sender,
 ) -> RunResult:
-    """now까지 보낼 알림을 due_at 순으로 limit개까지 처리한다"""
+    """now까지 보낼 알림을 이른 것부터 limit개까지 처리한다"""
     started = monotonic()
 
     def clock() -> datetime:
@@ -135,7 +135,7 @@ def _deliver(
         logger.info("notification_rescheduled id=%s due_at=%s", notification_id, decision.due_at.isoformat())
         crud.finish(
             session, notification_id, claimed_at, NotificationStatus.PENDING,
-            due_at=decision.due_at, attempts=attempts - 1,
+            due_at=decision.due_at, retry_at=None, attempts=attempts - 1,
         )
         return NotificationStatus.PENDING
 
@@ -169,7 +169,7 @@ def _deliver(
         logger.warning("notification_retry id=%s statuses=%s delay=%d", notification_id, statuses, delay)
         crud.finish(
             session, notification_id, claimed_at, NotificationStatus.PENDING, statuses,
-            due_at=at + timedelta(seconds=delay),
+            retry_at=at + timedelta(seconds=delay),
         )
         return NotificationStatus.PENDING
     logger.warning("notification_failed id=%s statuses=%s", notification_id, statuses)
