@@ -150,7 +150,7 @@ async def lifespan(app: FastAPI):
         # 6-2. 알림 waker 시작 (푸시를 켠 경우에만)
         if settings.push_enabled:
             await _waker.start()
-            logger.info("✅ Notification waker started")
+            logger.info("✅ Notification waker started: %s", settings.NOTIFICATION_WAKER)
         else:
             logger.info("ℹ️  Web Push disabled")
 

@@ -183,6 +183,11 @@ class Settings(BaseSettings):
     PUSH_SUBSCRIPTION_LIMIT: int = Field(default=20, ge=1)  # 사용자당 구독 수. 넘으면 가장 오래 등록되지 않은 구독부터 지운다
     # 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수. 넘은 알림은 보내지 않는다
     NOTIFICATION_INSTANT_HOURLY_LIMIT: int = Field(default=20, ge=1)
+    # 알림 발송을 깨우는 방식 (app/wakeup/waker.py). inprocess: 이 프로세스의 태스크가 시각에 맞춰 보낸다,
+    # external: 밖의 예약 서비스가 POST /internal/notifications/dispatch를 부른다
+    NOTIFICATION_WAKER: Literal["inprocess", "external"] = "inprocess"
+    # external: 다음에 보낼 시각을 알릴 예약 서비스의 주소 (REALTIME_WORKER_*의 토큰을 싣는다). 비어 있으면 알리지 않는다
+    NOTIFICATION_WAKE_URL: str = ""
     # POST /internal/notifications/dispatch를 부르는 토큰 (app/api/internal.py). 발급자와 서명 키는 회원 토큰과 같고, aud에
     # NOTIFICATION_DISPATCH_JWT_AUDIENCE가 있고 sub가 NOTIFICATION_DISPATCH_JWT_SUBJECTS(콤마 구분) 중 하나여야 한다.
     # 둘 중 하나라도 비어 있으면 그 엔드포인트는 404. NOTIFICATION_DISPATCH_JWT_AUDIENCE는 다른 audience 설정과 달라야 한다
@@ -312,6 +317,16 @@ class Settings(BaseSettings):
             missing = [name for name in ("REALTIME_PUSH_URL", *REALTIME_WORKER_SETTINGS) if not getattr(self, name)]
             if missing:
                 raise ValueError(f"REALTIME_BACKEND=cloudflare에는 {', '.join(missing)} 값이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
+    def validate_notification_waker(self) -> Self:
+        """external 모드의 wake 주소가 http(s) 주소가 아니거나, 주소가 있는데 Worker 호출 토큰 설정이 없으면 기동 실패"""
+        if self.NOTIFICATION_WAKER == "external" and self.NOTIFICATION_WAKE_URL:
+            _require_http_url("NOTIFICATION_WAKE_URL", self.NOTIFICATION_WAKE_URL)
+            missing = [name for name in REALTIME_WORKER_SETTINGS if not getattr(self, name)]
+            if missing:
+                raise ValueError(f"NOTIFICATION_WAKE_URL에는 {', '.join(missing)} 값이 필요합니다")
         return self
 
     @model_validator(mode="after")

@@ -476,3 +476,40 @@ class TestServiceAudiences:
         settings = Settings(**{name: f"https://{i}.example.com" for i, name in enumerate(names)})
         assert [getattr(settings, name) for name in names] == [f"https://{i}.example.com" for i in range(len(names))]
         assert Settings(**dict.fromkeys(names, "")).REALTIME_WORKER_AUDIENCE == ""
+
+
+class TestNotificationWakerSettings:
+    """알림 발송을 깨우는 방식의 기동 검증"""
+
+    WORKER = {
+        "REALTIME_WORKER_CLIENT_ID": "backend",
+        "REALTIME_WORKER_CLIENT_SECRET": "client-secret",
+        "REALTIME_WORKER_AUDIENCE": "realtime-worker",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+    }
+    EXTERNAL = {"NOTIFICATION_WAKER": "external", "NOTIFICATION_WAKE_URL": "https://api.example.com/realtime/wake"}
+
+    def test_기본값은_inprocess다(self):
+        assert Settings().NOTIFICATION_WAKER == "inprocess"
+
+    @pytest.mark.parametrize("value", ["", "External", "cloudflare"])
+    def test_모르는_값이면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="NOTIFICATION_WAKER"):
+            Settings(NOTIFICATION_WAKER=value)
+
+    def test_external은_wake_주소가_없으면_다른_설정_없이_기동한다(self):
+        assert Settings(NOTIFICATION_WAKER="external").NOTIFICATION_WAKE_URL == ""
+
+    @pytest.mark.parametrize("name", list(WORKER))
+    def test_wake_주소가_있으면_토큰을_받는_설정이_모두_있어야_한다(self, name):
+        assert Settings(**self.EXTERNAL, **self.WORKER).NOTIFICATION_WAKER == "external"
+        with pytest.raises(ValidationError, match=f"NOTIFICATION_WAKE_URL에는 {name} 값이"):
+            Settings(**self.EXTERNAL, **{**self.WORKER, name: ""})
+
+    @pytest.mark.parametrize("url", ["api.example.com/wake", "ftp://api.example.com", "https://a.example.com/ wake"])
+    def test_wake_주소가_http_주소가_아니면_기동하지_않는다(self, url):
+        with pytest.raises(ValidationError, match="NOTIFICATION_WAKE_URL"):
+            Settings(**{**self.EXTERNAL, "NOTIFICATION_WAKE_URL": url}, **self.WORKER)
+
+    def test_inprocess는_wake_주소를_보지_않는다(self):
+        assert Settings(NOTIFICATION_WAKE_URL="https://api.example.com/realtime/wake").NOTIFICATION_WAKER == "inprocess"

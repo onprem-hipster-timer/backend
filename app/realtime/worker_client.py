@@ -5,7 +5,7 @@ backend가 Worker를 부르는 모든 요청(소켓 push, 알림 wake)이 같은
 함께 쓴다. 토큰은 app/core/auth/client_credentials.py로 받고, Worker가 401로 답하면 버려 다음 호출이 새로 받는다.
 
 계약과 설정: docs/development/realtime-adapter.ko.md
-테스트: tests/realtime/test_worker_client.py
+테스트: tests/realtime/test_worker_client.py, tests/wakeup/test_external_waker.py
 """
 import asyncio
 import threading
