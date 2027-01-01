@@ -8,7 +8,7 @@
 """
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlmodel import Session
@@ -16,6 +16,8 @@ from sqlmodel import Session
 import app.core.config as app_config
 from app.crud import user_profile as profile_crud
 from app.crud.friendship import get_friendship
+from app.crud.timer import get_timer_by_id
+from app.domain.timer.expiry import end_reference_time
 from app.models.friendship import FriendshipStatus
 from app.models.notification import Notification, NotificationKind
 
@@ -49,6 +51,8 @@ Resolver = Callable[[Session, Notification, datetime], Decision]
 RESOLVERS: dict[str, Resolver] = {}
 
 FRIEND_TTL_SECONDS = 24 * 60 * 60
+# 종료 알림은 종료 기준 시각부터 이 시간 안에만 보낸다
+TIMER_FINISHED_VALID_FOR = timedelta(minutes=10)
 
 
 def resolver(kind: NotificationKind) -> Callable[[Resolver], Resolver]:
@@ -89,6 +93,33 @@ def resolve_friend_accepted(session: Session, notification: Notification, now: d
         return Skip("accepter_dormant")
     name = _display_name(session, friendship.addressee_id)
     return _friend_message("새 친구가 생겼어요", f"{name}님이 친구 요청을 수락했어요." if name else "보낸 친구 요청을 상대가 수락했어요.")
+
+
+@resolver(NotificationKind.TIMER_FINISHED)
+def resolve_timer_finished(session: Session, notification: Notification, now: datetime) -> Decision:
+    """종료 기준 시각이 됐으면 보내고, 아직이면 그 시각으로 미룬다. 타이머 행은 바꾸지 않는다"""
+    timer = get_timer_by_id(session, notification.resource_id)
+    ends_at = end_reference_time(timer)
+    if ends_at is None:
+        return Skip("timer_stopped")
+    if ends_at > now:
+        return Reschedule(ends_at, ends_at + TIMER_FINISHED_VALID_FOR)
+    duration = _duration(timer.allocated_duration)
+    return Send(
+        title="집중 시간이 끝났어요",
+        body=f"{timer.title} · {duration}" if timer.title else f"{duration} 타이머가 끝났어요.",
+        url=app_config.settings.APP_BASE_URL,
+        ttl=int(TIMER_FINISHED_VALID_FOR.total_seconds()),
+        urgency="high",
+    )
+
+
+def _duration(seconds: int) -> str:
+    """초를 "25분", "1분 30초", "45초"로"""
+    minutes, rest = divmod(seconds, 60)
+    if not minutes:
+        return f"{rest}초"
+    return f"{minutes}분 {rest}초" if rest else f"{minutes}분"
 
 
 def _display_name(session: Session, sub: str) -> str | None:

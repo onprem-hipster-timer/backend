@@ -17,6 +17,7 @@ class NotificationKind(str, Enum):
     """알림 종류"""
     FRIEND_REQUEST = "friend.request"  # 친구 요청을 받음
     FRIEND_ACCEPTED = "friend.accepted"  # 보낸 친구 요청이 수락됨
+    TIMER_FINISHED = "timer.finished"  # 내 타이머의 시간이 끝남
 
 
 # 사건이 일어난 즉시 보내는 종류. 받는 사람마다 시간당 NOTIFICATION_INSTANT_HOURLY_LIMIT개까지 보낸다
