@@ -44,7 +44,7 @@ cryptography==50.0.2
     #   -r requirements.in
     #   joserfc
     #   pyjwt
-fastapi==0.168.1
+fastapi==0.168.3
     # via -r requirements.in
 graphql-core==3.3.2
     # via strawberry-graphql
@@ -123,7 +123,7 @@ python-dotenv==1.2.4
     #   -r requirements.in
     #   pydantic-settings
     #   uvicorn
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via
     #   -r requirements.in
     #   mcp
@@ -142,7 +142,7 @@ sqlalchemy==2.1.10
     #   -r requirements.in
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.50
+sqlmodel==0.0.51
     # via -r requirements.in
 sse-starlette==3.7.1
     # via mcp
@@ -184,11 +184,11 @@ tzdata==2026.6
     # via
     #   -r requirements.in
     #   python-dateutil
-uvicorn==0.55.0
+uvicorn==0.56.0
     # via
     #   -r requirements.in
     #   mcp
-uvloop==0.23.0 ; sys_platform != "win32"
+uvloop==0.24.0 ; sys_platform != "win32"
     # via
     #   -r requirements.in
     #   uvicorn
