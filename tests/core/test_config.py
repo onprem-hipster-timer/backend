@@ -452,3 +452,64 @@ class TestMcpSettings:
     def test_앱_주소에_공백이나_제어_문자가_있으면_기동하지_않는다(self, value):
         with pytest.raises(ValidationError, match="MCP_APP_URL에는 공백이나 제어 문자"):
             Settings(MCP_APP_URL=value)
+
+
+class TestServiceAudiences:
+    """서버끼리 부르는 토큰의 audience는 다른 audience 설정과 겹치지 않는다"""
+
+    SERVICE = ["REALTIME_WORKER_AUDIENCE", "NOTIFICATION_DISPATCH_JWT_AUDIENCE"]
+    OTHERS = ["OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE", "MCP_RESOURCE"]
+
+    @pytest.mark.parametrize("name", SERVICE)
+    @pytest.mark.parametrize("other", OTHERS)
+    def test_다른_audience_설정과_같으면_기동하지_않는다(self, name, other):
+        value = "https://aud.example.com"
+        with pytest.raises(ValidationError, match=f"{name}는 {other}와 달라야"):
+            Settings(**{name: value, other: value})
+
+    def test_서버끼리_부르는_토큰의_audience도_서로_달라야_한다(self):
+        with pytest.raises(ValidationError, match="NOTIFICATION_DISPATCH_JWT_AUDIENCE와 달라야"):
+            Settings(**dict.fromkeys(self.SERVICE, "https://aud.example.com"))
+
+    def test_서로_다르거나_모두_비어_있으면_기동한다(self):
+        names = self.SERVICE + self.OTHERS
+        settings = Settings(**{name: f"https://{i}.example.com" for i, name in enumerate(names)})
+        assert [getattr(settings, name) for name in names] == [f"https://{i}.example.com" for i in range(len(names))]
+        assert Settings(**dict.fromkeys(names, "")).REALTIME_WORKER_AUDIENCE == ""
+
+
+class TestNotificationWakerSettings:
+    """알림 발송을 깨우는 방식의 기동 검증"""
+
+    WORKER = {
+        "REALTIME_WORKER_CLIENT_ID": "backend",
+        "REALTIME_WORKER_CLIENT_SECRET": "client-secret",
+        "REALTIME_WORKER_AUDIENCE": "realtime-worker",
+        "OIDC_ISSUER_URL": "https://auth.example.com/",
+    }
+    EXTERNAL = {"NOTIFICATION_WAKER": "external", "NOTIFICATION_WAKE_URL": "https://api.example.com/realtime/wake"}
+
+    def test_기본값은_inprocess다(self):
+        assert Settings().NOTIFICATION_WAKER == "inprocess"
+
+    @pytest.mark.parametrize("value", ["", "External", "cloudflare"])
+    def test_모르는_값이면_기동하지_않는다(self, value):
+        with pytest.raises(ValidationError, match="NOTIFICATION_WAKER"):
+            Settings(NOTIFICATION_WAKER=value)
+
+    def test_external은_wake_주소가_없으면_다른_설정_없이_기동한다(self):
+        assert Settings(NOTIFICATION_WAKER="external").NOTIFICATION_WAKE_URL == ""
+
+    @pytest.mark.parametrize("name", list(WORKER))
+    def test_wake_주소가_있으면_토큰을_받는_설정이_모두_있어야_한다(self, name):
+        assert Settings(**self.EXTERNAL, **self.WORKER).NOTIFICATION_WAKER == "external"
+        with pytest.raises(ValidationError, match=f"NOTIFICATION_WAKE_URL에는 {name} 값이"):
+            Settings(**self.EXTERNAL, **{**self.WORKER, name: ""})
+
+    @pytest.mark.parametrize("url", ["api.example.com/wake", "ftp://api.example.com", "https://a.example.com/ wake"])
+    def test_wake_주소가_http_주소가_아니면_기동하지_않는다(self, url):
+        with pytest.raises(ValidationError, match="NOTIFICATION_WAKE_URL"):
+            Settings(**{**self.EXTERNAL, "NOTIFICATION_WAKE_URL": url}, **self.WORKER)
+
+    def test_inprocess는_wake_주소를_보지_않는다(self):
+        assert Settings(NOTIFICATION_WAKE_URL="https://api.example.com/realtime/wake").NOTIFICATION_WAKER == "inprocess"

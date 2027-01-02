@@ -23,7 +23,7 @@ class AudiencePolicy:
         return values.isdisjoint(self.rejected)
 
 
-# aud를 보지 않는 규칙. aud를 따로 확인하는 호출부(Kratos 훅)가 쓴다
+# aud를 보지 않는 규칙. aud를 따로 확인하는 호출부(app/core/auth/service_token.py)가 쓴다
 ANY_AUDIENCE = AudiencePolicy()
 
 

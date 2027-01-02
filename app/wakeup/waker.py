@@ -2,29 +2,38 @@
 알림 발송(run_due)을 깨우는 Waker
 
 kick(due_at)은 "늦어도 이 시각에는 장부를 보라"는 신호다. 커밋 직후 동기적으로 불리고(스레드풀 워커일 수도 있다)
-어떤 경우에도 예외를 던지지 않는다.
+어떤 경우에도 예외를 던지지 않는다. NOTIFICATION_WAKER로 고른다.
 
-InProcessWaker는 이 프로세스의 asyncio 태스크다. 시작할 때 한 번 돌고, 그 뒤로는 다음 due_at이나 kick이 알린 시각까지 잔다.
+InProcessWaker(inprocess, 기본)는 이 프로세스의 asyncio 태스크다. 시작할 때 한 번 돌고, 그 뒤로는 다음 due_at이나 kick이 알린 시각까지 잔다.
 한 번에 MAX_SLEEP_SECONDS를 넘겨 자지 않으므로, 다른 프로세스가 만든 예약도 그 안에 발견한다.
 
-테스트: tests/wakeup/test_waker.py
+ExternalWaker(external)는 이 프로세스에서 아무것도 돌리지 않고, kick이 받은 시각을 밖의 예약 서비스에 알린다.
+시각이 되면 예약 서비스가 POST /internal/notifications/dispatch(app/api/internal.py)를 부른다.
+
+계약과 설정: docs/development/notification.ko.md
+테스트: tests/wakeup/test_waker.py, tests/wakeup/test_external_waker.py
 """
 import asyncio
 import logging
 import math
+import time
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Protocol
 
 from starlette.concurrency import run_in_threadpool
 
+import app.core.config as app_config
 from app.domain.notification.dispatcher import run_due
 from app.models.base import utc_now_naive
+from app.realtime.worker_client import WorkerClient, create_worker_client
 
 logger = logging.getLogger(__name__)
 
 MAX_SLEEP_SECONDS = 60.0
+# wake 요청에 쓰는 시간 상한 (토큰 요청과 재시도 포함). 커밋 뒤 응답 전에 실행되므로 짧게 둔다
+WAKE_DEADLINE_SECONDS = 2.0
 
 
 class Waker(Protocol):
@@ -102,6 +111,42 @@ class InProcessWaker:
             return False
 
 
+class ExternalWaker:
+    """
+    url(예약 서비스)에 `{"due_at": "<UTC ISO 8601>"}`를 POST한다. 토큰과 재시도는 app/realtime/worker_client.py
+
+    - url이 비어 있으면 아무것도 하지 않는다. 그때는 예약 서비스의 주기 호출만으로 발송한다
+    - 실패는 `notification_wake_failed` 로그만 남긴다. 행은 장부에 남아 다음 dispatch가 보낸다
+    """
+
+    def __init__(self, url: str, client: WorkerClient):
+        self._url = url
+        self._client = client
+
+    def kick(self, due_at: datetime) -> None:
+        if not self._url:
+            return
+        try:
+            body = {"due_at": due_at.replace(tzinfo=UTC).isoformat()}
+            result = self._client.post(self._url, body, time.monotonic() + WAKE_DEADLINE_SECONDS)
+            if not result.ok:
+                logger.warning(
+                    "notification_wake_failed due_at=%s status=%s error=%s",
+                    body["due_at"], result.status, result.error,
+                )
+        except Exception:
+            logger.exception("notification_wake_failed")
+
+    async def start(self) -> None:
+        pass
+
+    async def stop(self) -> None:
+        self._client.close()
+
+
 def create_waker(loop: asyncio.AbstractEventLoop) -> Waker:
-    """기한이 된 알림을 보내는 Waker (loop: 태스크가 도는 이벤트 루프)"""
+    """NOTIFICATION_WAKER에 맞는 Waker (loop: 앱의 이벤트 루프)"""
+    settings = app_config.settings
+    if settings.NOTIFICATION_WAKER == "external":
+        return ExternalWaker(settings.NOTIFICATION_WAKE_URL, create_worker_client(loop))
     return InProcessWaker(loop, lambda: run_due(utc_now_naive()).next_due_at)

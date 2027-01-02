@@ -30,6 +30,12 @@ _HOST_LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 _ALLOWED_HOST = re.compile(rf"(\*\.)?{_HOST_LABEL}(\.{_HOST_LABEL})*")
 # MCP scope 설정의 이름. 읽기·쓰기·공개 범위 순서 (Settings.mcp_scopes)
 MCP_SCOPE_SETTINGS = ("MCP_READ_SCOPE", "MCP_WRITE_SCOPE", "MCP_VISIBILITY_SCOPE")
+# realtime Worker를 부르는 토큰을 받는 데 필요한 설정
+REALTIME_WORKER_SETTINGS = (
+    "REALTIME_WORKER_CLIENT_ID", "REALTIME_WORKER_CLIENT_SECRET", "REALTIME_WORKER_AUDIENCE", "OIDC_ISSUER_URL",
+)
+# 서버끼리 부르는 토큰의 audience 설정 (Settings.validate_service_audiences)
+SERVICE_AUDIENCE_SETTINGS = ("REALTIME_WORKER_AUDIENCE", "NOTIFICATION_DISPATCH_JWT_AUDIENCE")
 
 
 def _require_http_url(name: str, value: str) -> None:
@@ -159,7 +165,12 @@ class Settings(BaseSettings):
     # 실시간 전달 (docs/development/realtime-adapter.ko.md)
     REALTIME_BACKEND: Literal["inprocess", "cloudflare"] = "inprocess"  # inprocess: /v1/ws/timers 연결로 전달, cloudflare: realtime Worker로 push
     REALTIME_PUSH_URL: str = ""  # cloudflare: Worker의 push 엔드포인트 (예: https://api.example.com/realtime/push)
-    REALTIME_PUSH_SECRET: str = ""  # cloudflare: Worker의 PUSH_SECRET과 같은 값
+    # backend가 realtime Worker를 부를 때 싣는 토큰을 받는 클라이언트 (app/realtime/worker_client.py). OIDC_ISSUER_URL discovery의
+    # token_endpoint에서 client_credentials로 받는다. AUDIENCE는 Worker의 BACKEND_JWT_AUDIENCE와 같은 값이고,
+    # Worker의 BACKEND_JWT_SUBJECTS에 CLIENT_ID가 있어야 한다
+    REALTIME_WORKER_CLIENT_ID: str = ""
+    REALTIME_WORKER_CLIENT_SECRET: str = ""
+    REALTIME_WORKER_AUDIENCE: str = ""  # 다른 audience 설정과 달라야 한다
 
     # Web Push (app/webpush/). VAPID 세 값 중 하나라도 비어 있으면 푸시 기능이 꺼진다. 키는 scripts/generate_vapid_keys.py로 만든다
     VAPID_PUBLIC_KEY: str = ""  # 브라우저가 구독할 때 쓰는 공개 키 (GET /v1/push/config로 알린다)
@@ -172,6 +183,16 @@ class Settings(BaseSettings):
     PUSH_SUBSCRIPTION_LIMIT: int = Field(default=20, ge=1)  # 사용자당 구독 수. 넘으면 가장 오래 등록되지 않은 구독부터 지운다
     # 받는 사람마다 한 시간에 보내는 즉시 알림(친구 요청·수락) 수. 넘은 알림은 보내지 않는다
     NOTIFICATION_INSTANT_HOURLY_LIMIT: int = Field(default=20, ge=1)
+    # 알림 발송을 깨우는 방식 (app/wakeup/waker.py). inprocess: 이 프로세스의 태스크가 시각에 맞춰 보낸다,
+    # external: 밖의 예약 서비스가 POST /internal/notifications/dispatch를 부른다
+    NOTIFICATION_WAKER: Literal["inprocess", "external"] = "inprocess"
+    # external: 다음에 보낼 시각을 알릴 예약 서비스의 주소 (REALTIME_WORKER_*의 토큰을 싣는다). 비어 있으면 알리지 않는다
+    NOTIFICATION_WAKE_URL: str = ""
+    # POST /internal/notifications/dispatch를 부르는 토큰 (app/api/internal.py). 발급자와 서명 키는 회원 토큰과 같고, aud에
+    # NOTIFICATION_DISPATCH_JWT_AUDIENCE가 있고 sub가 NOTIFICATION_DISPATCH_JWT_SUBJECTS(콤마 구분) 중 하나여야 한다.
+    # 둘 중 하나라도 비어 있으면 그 엔드포인트는 404. NOTIFICATION_DISPATCH_JWT_AUDIENCE는 다른 audience 설정과 달라야 한다
+    NOTIFICATION_DISPATCH_JWT_AUDIENCE: str = ""
+    NOTIFICATION_DISPATCH_JWT_SUBJECTS: str = ""
     APP_BASE_URL: str = ""  # 알림을 눌렀을 때 열 프런트 주소. http(s)만 받는다. 푸시를 켜면 필요하다
 
     # Rate Limit 설정
@@ -291,13 +312,31 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_realtime(self) -> Self:
-        """프로덕션에서 cloudflare 모드인데 push 주소·시크릿이 없으면 기동 실패 (이벤트가 조용히 사라지지 않게)"""
-        if (
-                self.ENVIRONMENT == "production"
-                and self.REALTIME_BACKEND == "cloudflare"
-                and not (self.REALTIME_PUSH_URL and self.REALTIME_PUSH_SECRET)
-        ):
-            raise ValueError("REALTIME_BACKEND=cloudflare에는 REALTIME_PUSH_URL과 REALTIME_PUSH_SECRET이 필요합니다")
+        """프로덕션에서 cloudflare 모드인데 push 주소나 Worker 호출 토큰 설정이 없으면 기동 실패 (이벤트가 조용히 사라지지 않게)"""
+        if self.ENVIRONMENT == "production" and self.REALTIME_BACKEND == "cloudflare":
+            missing = [name for name in ("REALTIME_PUSH_URL", *REALTIME_WORKER_SETTINGS) if not getattr(self, name)]
+            if missing:
+                raise ValueError(f"REALTIME_BACKEND=cloudflare에는 {', '.join(missing)} 값이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
+    def validate_notification_waker(self) -> Self:
+        """external 모드의 wake 주소가 http(s) 주소가 아니거나, 주소가 있는데 Worker 호출 토큰 설정이 없으면 기동 실패"""
+        if self.NOTIFICATION_WAKER == "external" and self.NOTIFICATION_WAKE_URL:
+            _require_http_url("NOTIFICATION_WAKE_URL", self.NOTIFICATION_WAKE_URL)
+            missing = [name for name in REALTIME_WORKER_SETTINGS if not getattr(self, name)]
+            if missing:
+                raise ValueError(f"NOTIFICATION_WAKE_URL에는 {', '.join(missing)} 값이 필요합니다")
+        return self
+
+    @model_validator(mode="after")
+    def validate_service_audiences(self) -> Self:
+        """서버끼리 부르는 토큰의 audience가 다른 audience 설정과 같으면 기동 실패 (aud로 토큰의 쓰임새를 가른다)"""
+        for name in SERVICE_AUDIENCE_SETTINGS:
+            value = getattr(self, name)
+            for other in ("OIDC_AUDIENCE", "KRATOS_HOOK_JWT_AUDIENCE", "MCP_RESOURCE", *SERVICE_AUDIENCE_SETTINGS):
+                if value and other != name and value == getattr(self, other):
+                    raise ValueError(f"{name}는 {other}와 달라야 합니다")
         return self
 
     @model_validator(mode="after")
@@ -436,6 +475,11 @@ class Settings(BaseSettings):
     def kratos_hook_jwt_subjects(self) -> list[str]:
         """KRATOS_HOOK_JWT_SUBJECTS를 리스트로 반환"""
         return [subject.strip() for subject in self.KRATOS_HOOK_JWT_SUBJECTS.split(",") if subject.strip()]
+
+    @property
+    def notification_dispatch_jwt_subjects(self) -> list[str]:
+        """NOTIFICATION_DISPATCH_JWT_SUBJECTS를 리스트로 반환"""
+        return [subject.strip() for subject in self.NOTIFICATION_DISPATCH_JWT_SUBJECTS.split(",") if subject.strip()]
 
     @property
     def push_enabled(self) -> bool:

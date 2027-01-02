@@ -150,7 +150,7 @@ async def lifespan(app: FastAPI):
         # 6-2. 알림 waker 시작 (푸시를 켠 경우에만)
         if settings.push_enabled:
             await _waker.start()
-            logger.info("✅ Notification waker started")
+            logger.info("✅ Notification waker started: %s", settings.NOTIFICATION_WAKER)
         else:
             logger.info("ℹ️  Web Push disabled")
 
@@ -267,7 +267,7 @@ app.add_middleware(OriginVerifyMiddleware)
 # API Router 등록 (REST + GraphQL + WebSocket 모두 포함)
 app.include_router(api_router)
 
-# 내부 작업 (/internal/*). 스케줄러가 공유 토큰으로 호출한다
+# 내부 작업 (/internal/*). 스케줄러가 엔드포인트마다 정한 토큰으로 호출한다
 app.include_router(internal.router)
 # Kratos 훅 수신 (/internal/kratos/hooks/*). 게스트를 켠 Kratos가 Bearer 토큰으로 호출한다. GUEST_ENABLED가 꺼져 있으면 404
 app.include_router(kratos_hooks.router)

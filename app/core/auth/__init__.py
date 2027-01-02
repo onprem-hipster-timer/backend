@@ -7,6 +7,8 @@ CurrentUser 컨텍스트를 제공한다. 책임별로 분리:
 - model:        CurrentUser (인증 주체 모델)
 - audience:     AudiencePolicy (토큰 aud 규칙) / app_audience_policy (앱 토큰의 규칙)
 - client:       OIDCClient / oidc_client (discovery·JWKS·토큰 검증)
+- client_credentials: ClientCredentials (이 서버가 다른 서버를 부를 때 싣는 토큰)
+- service_token: verify_service_token (다른 서버가 내부 엔드포인트를 부를 때 싣는 토큰의 확인)
 - dependencies: get_current_user / get_optional_current_user / get_current_user_synced,
                 ensure_member (게스트 토큰 거부) / require_schema_id (schema_id 클레임 필수) /
                 authenticate_request (토큰 검증만) / verify_access_token (토큰 문자열 검증)
